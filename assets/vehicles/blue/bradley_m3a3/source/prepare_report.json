@@ -1,0 +1,360 @@
+{
+  "source": "assets/vehicles/blue/low_poly_m3a3_bradley.glb",
+  "before": {
+    "nodes": 532,
+    "mesh_nodes": 231,
+    "draw_calls": 231,
+    "triangles": 23522,
+    "materials": 15,
+    "images": 15
+  },
+  "source_groups": {
+    "wheel_R": 10,
+    "hull_None": 97,
+    "turret_None": 63,
+    "tow_None": 5,
+    "gun_None": 5,
+    "cap_R": 10,
+    "prop_None": 19,
+    "track_L": 1,
+    "wheel_L": 10,
+    "track_R": 1,
+    "cap_L": 10
+  },
+  "scale": 1.1102334502917925,
+  "source_extent_units": [
+    3.0625,
+    5.899660110473633,
+    3.781251162290573
+  ],
+  "atlas": {
+    "size": 512,
+    "pad": 2,
+    "texture_alpha_min": 0.0,
+    "cells": {
+      "material_0": {
+        "atlas_xy": [
+          187,
+          2
+        ],
+        "size": [
+          141,
+          139
+        ],
+        "crop_xy": [
+          0,
+          117
+        ],
+        "source_size": [
+          256,
+          256
+        ],
+        "roughness": 1.0
+      },
+      "material_1": {
+        "atlas_xy": [
+          2,
+          2
+        ],
+        "size": [
+          181,
+          224
+        ],
+        "crop_xy": [
+          0,
+          32
+        ],
+        "source_size": [
+          256,
+          256
+        ],
+        "roughness": 0.5289290192070788
+      },
+      "material_2": {
+        "atlas_xy": [
+          2,
+          230
+        ],
+        "size": [
+          63,
+          76
+        ],
+        "crop_xy": [
+          0,
+          52
+        ],
+        "source_size": [
+          128,
+          128
+        ],
+        "roughness": 1.0
+      },
+      "material_3": {
+        "atlas_xy": [
+          275,
+          230
+        ],
+        "size": [
+          7,
+          7
+        ],
+        "crop_xy": [
+          0,
+          9
+        ],
+        "source_size": [
+          16,
+          16
+        ],
+        "roughness": 0.399742193160707
+      },
+      "material_4": {
+        "atlas_xy": [
+          294,
+          230
+        ],
+        "size": [
+          4,
+          4
+        ],
+        "crop_xy": [
+          0,
+          0
+        ],
+        "source_size": [
+          4,
+          4
+        ],
+        "roughness": 1.0
+      },
+      "material_5": {
+        "atlas_xy": [
+          332,
+          2
+        ],
+        "size": [
+          92,
+          79
+        ],
+        "crop_xy": [
+          0,
+          49
+        ],
+        "source_size": [
+          128,
+          128
+        ],
+        "roughness": 0.4403852979244066
+      },
+      "material_6": {
+        "atlas_xy": [
+          218,
+          230
+        ],
+        "size": [
+          20,
+          20
+        ],
+        "crop_xy": [
+          0,
+          12
+        ],
+        "source_size": [
+          32,
+          32
+        ],
+        "roughness": 1.0
+      },
+      "material_7": {
+        "atlas_xy": [
+          155,
+          230
+        ],
+        "size": [
+          32,
+          32
+        ],
+        "crop_xy": [
+          0,
+          0
+        ],
+        "source_size": [
+          32,
+          32
+        ],
+        "roughness": 1.0
+      },
+      "material_8": {
+        "atlas_xy": [
+          115,
+          230
+        ],
+        "size": [
+          36,
+          32
+        ],
+        "crop_xy": [
+          0,
+          32
+        ],
+        "source_size": [
+          64,
+          64
+        ],
+        "roughness": 1.0
+      },
+      "material_9": {
+        "atlas_xy": [
+          69,
+          230
+        ],
+        "size": [
+          42,
+          49
+        ],
+        "crop_xy": [
+          0,
+          15
+        ],
+        "source_size": [
+          64,
+          64
+        ],
+        "roughness": 1.0
+      },
+      "material_10": {
+        "atlas_xy": [
+          259,
+          230
+        ],
+        "size": [
+          12,
+          11
+        ],
+        "crop_xy": [
+          0,
+          5
+        ],
+        "source_size": [
+          16,
+          16
+        ],
+        "roughness": 1.0
+      },
+      "material_11": {
+        "atlas_xy": [
+          242,
+          230
+        ],
+        "size": [
+          13,
+          12
+        ],
+        "crop_xy": [
+          0,
+          4
+        ],
+        "source_size": [
+          16,
+          16
+        ],
+        "roughness": 1.0
+      },
+      "material_12": {
+        "atlas_xy": [
+          428,
+          2
+        ],
+        "size": [
+          75,
+          76
+        ],
+        "crop_xy": [
+          0,
+          52
+        ],
+        "source_size": [
+          128,
+          128
+        ],
+        "roughness": 1.0
+      },
+      "material_13": {
+        "atlas_xy": [
+          286,
+          230
+        ],
+        "size": [
+          4,
+          5
+        ],
+        "crop_xy": [
+          0,
+          11
+        ],
+        "source_size": [
+          16,
+          16
+        ],
+        "roughness": 1.0
+      },
+      "material_14": {
+        "atlas_xy": [
+          191,
+          230
+        ],
+        "size": [
+          23,
+          29
+        ],
+        "crop_xy": [
+          0,
+          3
+        ],
+        "source_size": [
+          32,
+          32
+        ],
+        "roughness": 1.0
+      }
+    }
+  },
+  "uv_outside_0_1_max": 0.0,
+  "track_path_estimate_m": {
+    "L": 12.858973937062906,
+    "R": 12.858973937062906
+  },
+  "case_25mm": {
+    "nodes": 1,
+    "mesh_nodes": 1,
+    "draw_calls": 1,
+    "triangles": 40,
+    "materials": 1,
+    "images": 0
+  },
+  "after": {
+    "nodes": 25,
+    "mesh_nodes": 25,
+    "draw_calls": 25,
+    "triangles": 18364,
+    "materials": 1,
+    "images": 3
+  },
+  "track_reference": {
+    "nodes": 2,
+    "mesh_nodes": 2,
+    "draw_calls": 2,
+    "triangles": 3706,
+    "materials": 1,
+    "images": 3
+  },
+  "track_link": {
+    "nodes": 1,
+    "mesh_nodes": 1,
+    "draw_calls": 1,
+    "triangles": 52,
+    "materials": 1,
+    "images": 3
+  },
+  "gun_tip_offset_from_axis_m": 0.04668036289513111
+}

@@ -1,0 +1,153 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://content/maps/labs/lab_medical.gd" id="1_lab"]
+[ext_resource type="Script" path="res://game/core/entity_registry.gd" id="2_registry"]
+[ext_resource type="Script" path="res://game/ui/tactical_camera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://game/ui/selection_controller.gd" id="4_selection"]
+[ext_resource type="Script" path="res://game/ui/hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://game/core/simulation_clock.gd" id="6_clock"]
+[ext_resource type="Script" path="res://game/core/command_dispatcher.gd" id="7_dispatcher"]
+[ext_resource type="Script" path="res://game/ui/command_input.gd" id="8_command_input"]
+[ext_resource type="Script" path="res://game/combat/damage_service.gd" id="9_damage"]
+[ext_resource type="Script" path="res://game/ai/perception_service.gd" id="10_perception"]
+[ext_resource type="Script" path="res://game/ai/autonomous_fire.gd" id="11_autonomous"]
+[ext_resource type="Script" path="res://game/ui/sight_debug_view.gd" id="12_sight_debug"]
+[ext_resource type="Script" path="res://game/ai/cover_service.gd" id="13_cover"]
+[ext_resource type="Script" path="res://game/ai/autonomous_cover.gd" id="14_autonomous_cover"]
+[ext_resource type="Script" path="res://game/ui/cover_debug_view.gd" id="15_cover_debug"]
+[ext_resource type="Script" path="res://game/ai/suppression_service.gd" id="17_suppression"]
+[ext_resource type="Script" path="res://game/ai/peek_controller.gd" id="18_peek"]
+[ext_resource type="Script" path="res://game/ai/squad_controller.gd" id="19_squad"]
+[ext_resource type="Script" path="res://game/ai/bounding_advance.gd" id="20_bounds"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0, 0, 0, 0.55)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+
+[node name="LabMedical" type="Node3D"]
+script = ExtResource("1_lab")
+
+[node name="Services" type="Node" parent="."]
+
+[node name="EntityRegistry" type="Node" parent="Services"]
+script = ExtResource("2_registry")
+
+[node name="SimulationClock" type="Node" parent="Services"]
+script = ExtResource("6_clock")
+
+[node name="CommandDispatcher" type="Node" parent="Services"]
+script = ExtResource("7_dispatcher")
+
+[node name="DamageService" type="Node" parent="Services"]
+script = ExtResource("9_damage")
+
+[node name="PerceptionService" type="Node" parent="Services"]
+script = ExtResource("10_perception")
+
+[node name="AutonomousFire" type="Node" parent="Services"]
+script = ExtResource("11_autonomous")
+
+[node name="CoverService" type="Node" parent="Services"]
+script = ExtResource("13_cover")
+
+[node name="AutonomousCover" type="Node" parent="Services"]
+script = ExtResource("14_autonomous_cover")
+
+[node name="SuppressionService" type="Node" parent="Services"]
+script = ExtResource("17_suppression")
+
+[node name="PeekController" type="Node" parent="Services"]
+script = ExtResource("18_peek")
+
+[node name="SquadController" type="Node" parent="Services"]
+script = ExtResource("19_squad")
+
+[node name="BoundingAdvance" type="Node" parent="Services"]
+script = ExtResource("20_bounds")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="World"]
+
+[node name="Units" type="Node3D" parent="World"]
+
+[node name="Markers" type="Node3D" parent="World"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="World"]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="World"]
+position = Vector3(0, 20, 0)
+rotation_degrees = Vector3(-55, 35, 0)
+shadow_enabled = true
+
+[node name="Presentation" type="Node" parent="."]
+
+[node name="TacticalCamera" type="Node3D" parent="Presentation"]
+position = Vector3(3, 0, -2)
+script = ExtResource("3_camera")
+bounds_half_extent = 30.0
+
+[node name="Camera" type="Camera3D" parent="Presentation/TacticalCamera"]
+position = Vector3(0, 36, 36)
+rotation_degrees = Vector3(-45, 0, 0)
+current = true
+far = 500.0
+
+[node name="SelectionController" type="Node" parent="Presentation"]
+script = ExtResource("4_selection")
+
+[node name="CommandInput" type="Node" parent="Presentation"]
+script = ExtResource("8_command_input")
+
+[node name="SightDebugView" type="MeshInstance3D" parent="Presentation"]
+script = ExtResource("12_sight_debug")
+
+[node name="CoverDebugView" type="MeshInstance3D" parent="Presentation"]
+script = ExtResource("15_cover_debug")
+
+[node name="HudLayer" type="CanvasLayer" parent="Presentation"]
+
+[node name="Hud" type="Control" parent="Presentation/HudLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_hud")
+
+[node name="Panel" type="PanelContainer" parent="Presentation/HudLayer/Hud"]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 312.0
+offset_bottom = 40.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="InfoLabel" type="Label" parent="Presentation/HudLayer/Hud/Panel"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ExplosiveDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/explosive_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+explosive_id = "vehicle_cookoff"
+lethal_radius = 4.0
+blast_damage = 150.0
+fragment_count = 300
+fragment_range = 30.0
+fragment_damage = 35.0
+suppression_radius = 25.0
+suppression_pressure = 0.7
+knockdown_radius = 8.0
+stagger_radius = 15.0
+push_near = 1.0
+push_far = 0.5
+contact_radius = 1.0
+crater_radius = 0.0
+crater_depth = 0.0
+breaks_structures = true
+charge_kg = 2.0
+visual_charge_kg = 2.5

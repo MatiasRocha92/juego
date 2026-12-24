@@ -1,0 +1,420 @@
+class_name ExplosionEffect
+extends Node3D
+
+## Lo que se ve de una explosión (RTS-025; JUG-120, D314). Solo presentación: el daño ya lo resolvió
+## ExplosionService y el cráter físico lo pone CraterService (JUG-105).
+## - Destello: una luz muy breve y un núcleo blanco anaranjado (una explosión en tierra casi no tiene
+##   bola de fuego: es tierra y polvo lanzados).
+## - La onda expansiva dibujada (JUG-120) se quitó en JUG-124: costaba rendimiento.
+## - Chorros de tierra: con GPU los hace el humo volumétrico (SmokeVolumes, `jet_velocities`); sin GPU,
+##   lenguas de bocanadas con gravedad (JUG-122). Siempre: trocitos estirados por la velocidad
+##   (EjectaStreaks) que chocan con el terreno y las casas.
+## - Sacudida de la cámara cuando la onda llega a ella (a la velocidad del sonido), según la distancia.
+## Con `solids` (SolidField) nada atraviesa el terreno ni las casas; sin él, se mueve libre.
+
+const FLASH_SECONDS: float = 0.09
+const FLASH_COLOR: Color = Color(1.0, 0.78, 0.45)
+const DIRT_COLOR: Color = Color(0.22, 0.18, 0.14)
+const DUST_COLOR: Color = Color(0.52, 0.47, 0.4)
+const SOUND_SPEED: float = 343.0
+## Sacudida de cámara por kg^(1/3) a 10 m; cae con la distancia.
+const SHAKE_PER_ROOT_KG: float = 0.25
+const FIRE_LIGHT_SECONDS: float = 0.45
+const FIRE_LIGHT_COLOR: Color = Color(1.0, 0.45, 0.12)
+## Luces con sombra: solo desde estos kilos (visuales), y como mucho MAX_SHADOWED explosiones a la vez.
+const SHADOW_MIN_KG: float = 0.3
+const MAX_SHADOWED: int = 3
+## JUG-137: impactos de tierra que cae: base y por kg^(1/3) (visuales).
+const IMPACTS_BASE: float = 4.0
+const IMPACTS_PER_ROOT: float = 30.0
+## JUG-259 (video de artillería en cámara lenta, logs/jug259/referencia): las explosiones grandes (artillería, cohetes,
+## mortero pesado) no son todas iguales. Cada una elige una forma con su semilla visual:
+## - FAN: la de siempre, corona de chorros de tierra en abanico;
+## - BUTTERFLY: el proyectil llega acostado y revienta hacia los costados: dos lóbulos de hollín negro con fuego
+##   dentro a lo largo de un eje, una falda de polvo claro muy ancha y baja y la columna blanca fina en el medio;
+## - COLUMN: entra empinado con espoleta de retardo: chorro vertical alto con fuego, columna blanca alta que termina
+##   en una nube oscura arriba y base negra compacta;
+## - SOOT: nube de hollín negro, más ancha que alta, que hierve y sube despacio (poca tierra);
+## - EARTH: suelo blando, mucha tierra oscura: más chorros, más terrones y algo de hollín a los costados.
+## Solo presentación: el daño, la metralla y el cráter no cambian.
+enum Style { FAN, BUTTERFLY, COLUMN, SOOT, EARTH }
+const STYLE_NAMES: PackedStringArray = ["abanico", "mariposa", "columna", "hollín", "tierra"]
+## Desde estos kilos (visuales) se elige forma; las más chicas, siempre FAN.
+const STYLE_MIN_KG: float = 2.0
+## Peso de cada forma (en el orden de Style).
+const STYLE_WEIGHTS: PackedFloat32Array = [0.2, 0.35, 0.2, 0.13, 0.12]
+## Probabilidad de la columna blanca central por forma (en el orden de Style) y su alto (m por kg^(1/3)).
+const COLUMN_CHANCE: PackedFloat32Array = [0.55, 1.0, 1.0, 0.3, 0.5]
+const COLUMN_M_PER_ROOT: float = 4.2
+## Las herramientas y las pruebas fijan la forma (−1: al azar).
+static var forced_style: int = -1
+
+var flash: OmniLight3D
+## JUG-132: luz naranja del fuego interior (dura lo que el fuego, FIRE_LIGHT_SECONDS).
+var fire_light: OmniLight3D
+## JUG-132: terrones y piedras grandes.
+var clods: EjectaClods
+## JUG-137 (D331): tierra que cae sin dibujarse: solo sus impactos (bocanadas de polvo).
+var impacts: EjectaImpacts
+var core: MeshInstance3D
+## JUG-122: chorros de tierra (terrones con gravedad) y trocitos estirados.
+var jets: DustPuffs
+var streaks: EjectaStreaks
+## JUG-123 (D317): con humo volumétrico (SmokeVolumes), los chorros y el polvo del anillo los hace el
+## fluido: aquí no se dibujan bocanadas, solo los trocitos. `jet_velocities` dice al fluido hacia dónde.
+## JUG-126: ancho del dibujo (ExplosiveDefinition.visual_spread).
+var spread: float = 1.0
+static var volumetric_smoke: bool = false
+var jet_velocities: Array[Vector3] = []
+var start_point: Vector3
+## JUG-259: forma elegida, eje de los lóbulos (horizontal, unitario) y alto de la columna blanca (m; 0 sin columna).
+var style: Style = Style.FAN
+var axis: Vector3 = Vector3.RIGHT
+var column_m: float = 0.0
+## JUG-260: hacia dónde venía el proyectil (cero: sin dirección). La mariposa revienta a los costados de la trayectoria
+## (la vaina se abre de lado) y la tierra sale algo más hacia adelante (FORWARD_BIAS).
+var incoming: Vector3 = Vector3.ZERO
+const FORWARD_BIAS: float = 0.18
+## JUG-262: estallido en el aire (spawn_airburst) y dónde pegó la metralla en el suelo.
+var airburst: bool = false
+var ground_hits := PackedVector3Array()
+const AXIS_JITTER_RAD: float = 0.35
+var _age: float = 0.0
+var _flash_energy: float = 0.0
+var _fire_energy: float = 0.0
+var _holds_shadow: bool = false
+static var _shadowed_lights: int = 0
+
+
+## `definition`: el proyectil (su carga da el tamaño). `rng_seed`: variación visual (no la de la batalla).
+## JUG-260: `incoming`: hacia dónde venía el proyectil (cero: sin dirección).
+static func spawn(parent: Node3D, origin: Vector3, definition: ExplosiveDefinition, solids: SolidField = null,
+		rng_seed: int = 0, incoming: Vector3 = Vector3.ZERO) -> ExplosionEffect:
+	var effect := ExplosionEffect.new()
+	effect.incoming = incoming
+	parent.add_child(effect)
+	effect.global_position = origin
+	effect._build(origin, definition, solids, rng_seed)
+	return effect
+
+
+## JUG-262: estallido en el aire en `origin` (espoleta de proximidad): destello y bola en alto, sin tierra lanzada;
+## esquirlas al rojo que bajan hacia donde la metralla pegó en el suelo (`ground_hits`, las de la simulación).
+static func spawn_airburst(parent: Node3D, origin: Vector3, definition: ExplosiveDefinition, solids: SolidField,
+		rng_seed: int, ground_hits: PackedVector3Array) -> ExplosionEffect:
+	var effect := ExplosionEffect.new()
+	effect.airburst = true
+	effect.ground_hits = ground_hits
+	parent.add_child(effect)
+	effect.global_position = origin
+	effect._build(origin, definition, solids, rng_seed)
+	return effect
+
+
+func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField, rng_seed: int) -> void:
+	var charge := maxf(definition.visual_kg(), 0.05)
+	spread = maxf(definition.visual_spread, 1.0)
+	var root := pow(charge, 1.0 / 3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rng_seed if rng_seed != 0 else hash(origin)
+	# El origen, apenas sobre el suelo y fuera de lo sólido (si el cráter lo dejó dentro).
+	var start := origin + Vector3.UP * 0.3
+	if airburst:
+		start = origin
+	elif solids != null:
+		for i in 8:
+			if not solids.is_solid(start):
+				break
+			start += Vector3.UP * SolidField.CELL
+	flash = OmniLight3D.new()
+	flash.light_color = FLASH_COLOR
+	flash.omni_range = 6.0 + 9.0 * root
+	_flash_energy = 4.0 + 4.0 * root
+	flash.light_energy = _flash_energy
+	# JUG-132 (D326): el destello y el fuego proyectan sombras de lo que está cerca (paredes, árboles,
+	# soldados), desde un poco más arriba que el estallido para que las sombras caigan hacia fuera.
+	# Solo las explosiones medianas y grandes, y pocas a la vez (cada luz con sombra es cara).
+	var shadowed := charge >= SHADOW_MIN_KG and _shadowed_lights < MAX_SHADOWED
+	flash.shadow_enabled = shadowed
+	add_child(flash)
+	flash.global_position = start + Vector3.UP * (0.8 + 0.4 * root)
+	fire_light = OmniLight3D.new()
+	fire_light.light_color = FIRE_LIGHT_COLOR
+	fire_light.omni_range = 5.0 + 6.0 * root
+	_fire_energy = 2.0 + 2.5 * root
+	fire_light.light_energy = _fire_energy
+	fire_light.shadow_enabled = shadowed
+	add_child(fire_light)
+	fire_light.global_position = start + Vector3.UP * (1.0 + 0.6 * root)
+	if shadowed:
+		_shadowed_lights += 1
+		_holds_shadow = true
+	core = _core_mesh(0.6 + 1.1 * root)
+	core.scale = Vector3(spread, 1.0, spread)
+	add_child(core)
+	core.global_position = start + Vector3.UP * 0.3
+	jets = DustPuffs.new()
+	jets.solids = solids
+	jets.top_level = true
+	jets.gravity = 7.5
+	jets.drag = 0.45
+	jets.lift = 0.0
+	jets.core = 1.3
+	add_child(jets)
+	jets.global_transform = Transform3D.IDENTITY
+	streaks = EjectaStreaks.new()
+	streaks.solids = solids
+	add_child(streaks)
+	clods = EjectaClods.new()
+	clods.solids = solids
+	add_child(clods)
+	impacts = EjectaImpacts.new()
+	impacts.solids = solids
+	add_child(impacts)
+	start_point = start
+	if airburst:
+		# La bola de un estallido en el aire es redonda y más grande que la de suelo (no la aplasta la tierra).
+		core.scale = Vector3.ONE * 1.4
+		spread = 1.4
+		_spray_airburst(start, root, rng)
+		_shake_camera(origin, root * 0.8)
+		return
+	_choose_style(charge, root, rng)
+	_throw_dirt(start, root, rng)
+	_shake_camera(origin, root)
+
+
+## JUG-122: tierra lanzada como en las fotos de referencia. Unos chorros en abanico (3–5): cada uno es una
+## fila de terrones en la misma dirección a velocidades distintas, así que se estira en una lengua oscura y
+## luego cae. Más cientos de trocitos que salen rápido, estirados por la velocidad, que caen y se paran.
+func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> void:
+	var scale := sqrt(root)
+	# JUG-126: con `spread` > 1, más chorros y más abiertos, con la misma subida (no más altos).
+	var lobes := rng.randi_range(3, 5) + roundi((spread - 1.0) * 3.0)
+	var lobe_dirs: Array[Vector3] = []
+	var jet_speed := 21.0
+	match style:
+		Style.BUTTERFLY:
+			# Hacia los dos costados del eje, bajos (55–75° de la vertical).
+			lobes = rng.randi_range(2, 3) * 2
+			var axis_yaw := atan2(axis.z, axis.x)
+			for k in lobes:
+				var side := PI if k % 2 == 1 else 0.0
+				var yaw := axis_yaw + side + rng.randf_range(-0.45, 0.45)
+				var tilt := deg_to_rad(rng.randf_range(50.0, 72.0))
+				lobe_dirs.append(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
+			jet_speed = 15.0
+		Style.COLUMN:
+			lobes = rng.randi_range(3, 4)
+			for k in lobes:
+				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes
+				var tilt := deg_to_rad(rng.randf_range(4.0, 18.0))
+				lobe_dirs.append(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
+			jet_speed = 24.0
+		Style.SOOT:
+			lobes = rng.randi_range(2, 3)
+			for k in lobes:
+				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes
+				var tilt := deg_to_rad(rng.randf_range(20.0, 45.0))
+				lobe_dirs.append(_widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))))
+			jet_speed = 11.0
+		_:
+			if style == Style.EARTH:
+				lobes += 2
+			for k in lobes:
+				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes
+				var tilt := deg_to_rad(rng.randf_range(8.0, 42.0))
+				lobe_dirs.append(_widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))))
+	var ahead := GroundMath.flat(incoming)
+	if ahead.length_squared() > 0.0001:
+		for k in lobe_dirs.size():
+			lobe_dirs[k] = (lobe_dirs[k] + ahead.normalized() * FORWARD_BIAS * GroundMath.flat(lobe_dirs[k]).length()).normalized() * lobe_dirs[k].length()
+	for dir0 in lobe_dirs:
+		jet_velocities.append(dir0 * jet_speed * scale)
+	var per_lobe := 0 if volumetric_smoke else roundi(16.0 * root)
+	for dir0 in lobe_dirs:
+		for i in per_lobe:
+			var f := float(i) / maxf(per_lobe - 1, 1)
+			var dir := (dir0 + Vector3(rng.randf_range(-0.08, 0.08), rng.randf_range(-0.05, 0.05), rng.randf_range(-0.08, 0.08))).normalized()
+			# Los rápidos van en la punta del chorro; los lentos quedan en la base.
+			var speed := lerpf(3.0, 21.0, pow(f, 0.8)) * scale * rng.randf_range(0.9, 1.1)
+			var size := lerpf(1.1, 0.6, f) * root
+			jets.add(start + dir * rng.randf_range(0.0, 0.5), dir * speed, rng.randf_range(2.2, 3.6) * scale,
+				Vector2(size, size * 2.6), DIRT_COLOR.lerp(Color(0.12, 0.1, 0.08), rng.randf() * 0.6), 0.95, rng)
+	var bits := mini(roundi(200.0 * root), EjectaStreaks.MAX_STREAKS)
+	for i in bits:
+		var dir: Vector3
+		if i % 2 == 0:
+			dir = (lobe_dirs[i % lobes] + Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.15, 0.15), rng.randf_range(-0.3, 0.3))).normalized()
+		else:
+			var yaw := rng.randf() * TAU
+			var tilt := deg_to_rad(rng.randf_range(20.0, 80.0))
+			dir = _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
+		var speed := rng.randf_range(10.0, 34.0) * scale
+		streaks.add(start + dir * 0.3, dir * speed, rng.randf_range(2.5, 4.0), rng.randf_range(0.04, 0.12) * scale,
+			Color(0.1, 0.085, 0.07, 0.9).lerp(Color(0.25, 0.21, 0.17, 0.85), rng.randf() * 0.5))
+	# JUG-129 (D323): esquirlas de la vaina al rojo. Más rápidas y finas que la tierra, en todas las
+	# direcciones (algunas casi al ras); brillan unas décimas y se apagan en el aire.
+	var sparks := mini(roundi(45.0 * root), EjectaStreaks.MAX_STREAKS - streaks.count())
+	for i in sparks:
+		var yaw := rng.randf() * TAU
+		# Inclinación desde la vertical: de 25° a 88° (la vaina revienta sobre todo hacia los lados).
+		var tilt := deg_to_rad(rng.randf_range(25.0, 88.0))
+		var dir := _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))).normalized()
+		var speed := rng.randf_range(35.0, 70.0) * scale
+		streaks.add(start + dir * 0.2 + Vector3.UP * 0.3, dir * speed, rng.randf_range(1.2, 2.0), rng.randf_range(0.02, 0.035) * scale,
+			Color(0.12, 0.1, 0.08, 0.7), rng.randf_range(0.25, 0.6))
+	# JUG-132: terrones y piedras grandes, lentos y en ángulo alto: caen uno o dos segundos después.
+	var big := mini(roundi((3.0 + 6.0 * root) * (1.7 if style == Style.EARTH else 1.0)), EjectaClods.MAX_CLODS)
+	for i in big:
+		var yaw := rng.randf() * TAU
+		var tilt := deg_to_rad(rng.randf_range(15.0, 50.0))
+		var dir := _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))).normalized()
+		var size := rng.randf_range(0.12, 0.32) * scale
+		var shade := rng.randf_range(0.6, 1.0)
+		clods.add(start + dir * 0.4 + Vector3.UP * 0.3, dir * rng.randf_range(9.0, 17.0) * scale, size,
+			Color(0.24 * shade, 0.19 * shade, 0.14 * shade), rng)
+	# JUG-137: tierra que vuelve a caer alrededor, sin dibujarla: solo los golpes. La mitad sale con los
+	# chorros (cae donde caen ellos) y la otra mitad hacia cualquier lado; los lentos caen cerca y antes.
+	var falling := mini(roundi((IMPACTS_BASE + IMPACTS_PER_ROOT * root) * (1.5 if style == Style.EARTH else 1.0)), EjectaImpacts.MAX_IMPACTS)
+	var ground_y := start.y - 0.3
+	for i in falling:
+		var dir: Vector3
+		var speed: float
+		if i % 2 == 0:
+			dir = (lobe_dirs[i % lobes] + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.1, 0.1), rng.randf_range(-0.25, 0.25))).normalized()
+			speed = rng.randf_range(4.0, 12.0) * scale
+		else:
+			var yaw := rng.randf() * TAU
+			var tilt := deg_to_rad(rng.randf_range(15.0, 75.0))
+			dir = _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))).normalized()
+			speed = rng.randf_range(3.0, 10.0) * scale
+		impacts.add(start + dir * 0.3, dir * speed, rng.randf_range(0.07, 0.24) * scale, ground_y)
+
+
+## JUG-262: esquirlas de un estallido en el aire: al rojo, rápidas, hacia los puntos del suelo donde pegó la metralla
+## de la simulación (una de cada pocas: son cientos) y unas cuantas hacia cualquier lado.
+const AIRBURST_SPARKS_PER_ROOT: float = 110.0
+func _spray_airburst(start: Vector3, root: float, rng: RandomNumberGenerator) -> void:
+	var count := mini(roundi(AIRBURST_SPARKS_PER_ROOT * root), EjectaStreaks.MAX_STREAKS - streaks.count())
+	for i in count:
+		var dir: Vector3
+		if not ground_hits.is_empty() and i % 4 != 3:
+			var target := ground_hits[rng.randi() % ground_hits.size()]
+			dir = (target - start).normalized()
+		else:
+			dir = Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 0.4), rng.randf_range(-1.0, 1.0)).normalized()
+		var speed := rng.randf_range(60.0, 120.0)
+		streaks.add(start + dir * 0.3, dir * speed, rng.randf_range(0.8, 1.4), rng.randf_range(0.02, 0.04),
+			Color(0.12, 0.1, 0.08, 0.7), rng.randf_range(0.3, 0.7))
+
+
+## JUG-259: elige la forma (Style), el eje de los lóbulos y si lleva columna blanca, con la semilla visual.
+func _choose_style(charge: float, root: float, rng: RandomNumberGenerator) -> void:
+	var yaw := rng.randf() * TAU
+	axis = Vector3(cos(yaw), 0.0, sin(yaw))
+	var flight := GroundMath.flat(incoming)
+	if flight.length_squared() > 0.0001:
+		axis = flight.normalized().cross(Vector3.UP).normalized().rotated(Vector3.UP, rng.randf_range(-AXIS_JITTER_RAD, AXIS_JITTER_RAD))
+	if forced_style >= 0:
+		style = forced_style as Style
+	elif charge < STYLE_MIN_KG:
+		style = Style.FAN
+	else:
+		var total := 0.0
+		for w in STYLE_WEIGHTS:
+			total += w
+		var pick := rng.randf() * total
+		style = Style.FAN
+		for i in STYLE_WEIGHTS.size():
+			pick -= STYLE_WEIGHTS[i]
+			if pick <= 0.0:
+				style = i as Style
+				break
+	column_m = 0.0
+	if charge >= STYLE_MIN_KG and rng.randf() < COLUMN_CHANCE[style]:
+		column_m = COLUMN_M_PER_ROOT * root * rng.randf_range(0.8, 1.2) * (1.6 if style == Style.COLUMN else 1.0)
+
+
+## Lo que el fluido de humo necesita para dibujar la forma (SmokeVolumes.add_blast).
+func style_extras() -> Dictionary:
+	return {"style": style, "axis": axis, "column_m": column_m}
+
+
+func style_name() -> String:
+	return STYLE_NAMES[style]
+
+
+## JUG-126: abre una dirección de lanzamiento hacia los lados: la parte horizontal se multiplica por
+## `spread` (la componente vertical queda igual), así que va más lejos sin subir más. Sin normalizar.
+func _widen(dir: Vector3) -> Vector3:
+	# Además se inclina un poco: los chorros casi verticales también se abren.
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if spread > 1.0 and flat.length_squared() > 0.0001:
+		flat = flat.normalized() * (flat.length() + 0.25 * (spread - 1.0)) * spread
+	return Vector3(flat.x, dir.y, flat.z)
+
+
+func _core_mesh(size: float) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = size * 0.5
+	mesh.height = size
+	mesh.radial_segments = 16
+	mesh.rings = 8
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.9, 0.7, 1.0)
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return instance
+
+
+func _shake_camera(origin: Vector3, root: float) -> void:
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d() if viewport != null else null
+	if camera == null:
+		return
+	var rig := camera.get_parent() as TacticalCamera
+	if rig == null:
+		return
+	# La sacudida es de la onda en el suelo cerca de lo que se mira (el pivote), no en la cámara alta.
+	var distance := maxf(rig.global_position.distance_to(origin), 1.0)
+	var strength := SHAKE_PER_ROOT_KG * root * clampf(10.0 / distance, 0.0, 1.5)
+	if strength < 0.02:
+		return
+	rig.add_shake(strength, distance / SOUND_SPEED)
+
+
+func _process(delta: float) -> void:
+	_age += delta
+	var t := clampf(_age / FLASH_SECONDS, 0.0, 1.0)
+	if flash != null:
+		flash.light_energy = _flash_energy * (1.0 - t) * (1.0 - t)
+		flash.visible = t < 1.0
+	if fire_light != null:
+		var ft := clampf(_age / FIRE_LIGHT_SECONDS, 0.0, 1.0)
+		# Titila un poco mientras se apaga.
+		fire_light.light_energy = _fire_energy * (1.0 - ft) * (0.8 + 0.2 * sin(_age * 70.0))
+		fire_light.visible = ft < 1.0
+		if ft >= 1.0:
+			_release_shadow()
+	if core != null:
+		core.visible = t < 1.0
+		core.scale = Vector3(spread, 1.0, spread) * lerpf(0.6, 1.3, t)
+		(core.material_override as StandardMaterial3D).albedo_color.a = 1.0 - t
+	if t >= 1.0 and _age >= FIRE_LIGHT_SECONDS and jets.count() == 0 and streaks.count() == 0 \
+			and clods.count() == 0 and impacts.count() == 0:
+		queue_free()
+
+
+func _release_shadow() -> void:
+	if _holds_shadow:
+		_holds_shadow = false
+		_shadowed_lights -= 1
+
+
+func _exit_tree() -> void:
+	_release_shadow()

@@ -1,0 +1,339 @@
+{
+	"files": {
+		"far/far_02.wav": {
+			"clipped": 0.0,
+			"duration": 0.470395833333333,
+			"loudness_db": -25.4718858455636,
+			"peak": 0.755889892578125,
+			"quality": true,
+			"stamp": "1797055615:90360",
+			"warnings": [
+				{
+					"at_s": 0.0727291666666667,
+					"code": "click",
+					"severity": 1.0,
+					"text": "Hay 1 clic (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"far/far_03.wav": {
+			"clipped": 1,
+			"duration": 129.032,
+			"loudness_db": -17.3693444311345,
+			"peak": 0.999969482421875,
+			"quality": true,
+			"stamp": "1797454498:24774188",
+			"warnings": [
+				{
+					"at_s": 1.68710416666667,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 44 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				},
+				{
+					"at_s": 0.0,
+					"code": "too_long",
+					"severity": 0,
+					"text": "Dura 129 s. Si es un disparo o un golpe, conviene recortarlo; los sonidos largos o en bucle se guardan mejor como Ogg."
+				}
+			]
+		},
+		"far/far_04.wav": {
+			"clipped": 0,
+			"duration": 0.235479166666667,
+			"loudness_db": -17.2308152508619,
+			"peak": 0.562774658203125,
+			"quality": true,
+			"stamp": "1797454650:45256",
+			"warnings": []
+		},
+		"far/far_05.wav": {
+			"clipped": 0,
+			"duration": 0.3248125,
+			"loudness_db": -19.3726218556482,
+			"peak": 0.59088134765625,
+			"quality": true,
+			"stamp": "1797454650:62408",
+			"warnings": []
+		},
+		"far/far_06.wav": {
+			"clipped": 0,
+			"duration": 0.266333333333333,
+			"loudness_db": -20.5619393225785,
+			"peak": 0.451263427734375,
+			"quality": true,
+			"stamp": "1797454650:51180",
+			"warnings": []
+		},
+		"far/far_07.wav": {
+			"clipped": 0,
+			"duration": 0.335083333333333,
+			"loudness_db": -19.4365356202395,
+			"peak": 0.3582763671875,
+			"quality": true,
+			"stamp": "1797454650:64380",
+			"warnings": []
+		},
+		"far/far_08.wav": {
+			"clipped": 0,
+			"duration": 0.260833333333333,
+			"loudness_db": -19.5283484616139,
+			"peak": 0.439849853515625,
+			"quality": true,
+			"stamp": "1797454650:50124",
+			"warnings": []
+		},
+		"far/far_09.wav": {
+			"clipped": 0,
+			"duration": 0.279229166666667,
+			"loudness_db": -18.6127234758326,
+			"peak": 0.45068359375,
+			"quality": true,
+			"stamp": "1797454650:53656",
+			"warnings": []
+		},
+		"far/far_10.wav": {
+			"clipped": 0,
+			"duration": 0.279229166666667,
+			"loudness_db": -16.8429246860182,
+			"peak": 0.68585205078125,
+			"quality": true,
+			"stamp": "1797454650:53656",
+			"warnings": []
+		},
+		"far/far_11.wav": {
+			"clipped": 0,
+			"duration": 0.3245,
+			"loudness_db": -16.8589480114453,
+			"peak": 0.587432861328125,
+			"quality": true,
+			"stamp": "1797454650:62348",
+			"warnings": []
+		},
+		"far/far_12.wav": {
+			"clipped": 0,
+			"duration": 0.0000208333333333333,
+			"loudness_db": -74.6107502378854,
+			"peak": 0.00494384765625,
+			"quality": true,
+			"stamp": "1797454650:48",
+			"warnings": [
+				{
+					"at_s": 0.0,
+					"code": "silent",
+					"severity": 2,
+					"text": "Todo el archivo está en silencio (nada pasa de -45 dB)."
+				}
+			]
+		},
+		"far/far_13.wav": {
+			"clipped": 0,
+			"duration": 0.528395833333333,
+			"loudness_db": -20.9397325035316,
+			"peak": 0.388946533203125,
+			"quality": true,
+			"stamp": "1797454650:101496",
+			"warnings": []
+		},
+		"far/far_14.wav": {
+			"clipped": 0,
+			"duration": 14.599625,
+			"loudness_db": -21.2793940499645,
+			"peak": 0.973358154296875,
+			"quality": true,
+			"stamp": "1797454650:2803172",
+			"warnings": [
+				{
+					"at_s": 0.361645833333333,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 3 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"main/main_03.wav": {
+			"clipped": 0.0,
+			"duration": 0.338458333333333,
+			"loudness_db": -24.6324712497348,
+			"peak": 0.499237060546875,
+			"quality": true,
+			"stamp": "1797054460:65028",
+			"warnings": [
+				{
+					"at_s": 0.338458333333333,
+					"code": "abrupt_end",
+					"severity": 1.0,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		},
+		"main/main_05.wav": {
+			"clipped": 0.0,
+			"duration": 0.405020833333333,
+			"loudness_db": -21.2507109614268,
+			"peak": 0.516998291015625,
+			"quality": true,
+			"stamp": "1797054524:77808",
+			"warnings": [
+				{
+					"at_s": 0.405020833333333,
+					"code": "abrupt_end",
+					"severity": 1.0,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		},
+		"main/main_07.wav": {
+			"clipped": 0.0,
+			"duration": 0.287375,
+			"loudness_db": -20.7754015775979,
+			"peak": 0.527435302734375,
+			"quality": true,
+			"stamp": "1797055033:55220",
+			"warnings": [
+				{
+					"at_s": 0.287375,
+					"code": "abrupt_end",
+					"severity": 1.0,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		},
+		"main/main_09.wav": {
+			"clipped": 0.0,
+			"duration": 0.328,
+			"loudness_db": -25.6579334849203,
+			"peak": 0.51141357421875,
+			"quality": true,
+			"stamp": "1797055033:63020",
+			"warnings": [
+				{
+					"at_s": 0.009375,
+					"code": "click",
+					"severity": 1.0,
+					"text": "Hay 1 clic (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"main/main_10.wav": {
+			"clipped": 0.0,
+			"duration": 0.179833333333333,
+			"loudness_db": -23.5960281690402,
+			"peak": 0.52032470703125,
+			"quality": true,
+			"stamp": "1797055033:34572",
+			"warnings": []
+		},
+		"main/main_11.wav": {
+			"clipped": 0.0,
+			"duration": 0.371604166666667,
+			"loudness_db": -22.0039159178396,
+			"peak": 0.520355224609375,
+			"quality": true,
+			"stamp": "1797055033:71392",
+			"warnings": [
+				{
+					"at_s": 0.371604166666667,
+					"code": "abrupt_end",
+					"severity": 1.0,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				},
+				{
+					"at_s": 0.0111666666666667,
+					"code": "click",
+					"severity": 1.0,
+					"text": "Hay 1 clic (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"main/main_12.wav": {
+			"clipped": 0.0,
+			"duration": 0.332229166666667,
+			"loudness_db": -25.004366138032,
+			"peak": 0.481842041015625,
+			"quality": true,
+			"stamp": "1797055033:63832",
+			"warnings": []
+		},
+		"main/main_13.wav": {
+			"clipped": 0.0,
+			"duration": 0.262604166666667,
+			"loudness_db": -21.1734926194195,
+			"peak": 0.486358642578125,
+			"quality": true,
+			"stamp": "1797055033:50464",
+			"warnings": []
+		},
+		"main/main_14.wav": {
+			"clipped": 0.0,
+			"duration": 0.15525,
+			"loudness_db": -23.8765068746365,
+			"peak": 0.505401611328125,
+			"quality": true,
+			"stamp": "1797055033:29852",
+			"warnings": []
+		},
+		"main/main_15.wav": {
+			"clipped": 0.0,
+			"duration": 0.236166666666667,
+			"loudness_db": -21.6731267994347,
+			"peak": 0.49786376953125,
+			"quality": true,
+			"stamp": "1797055033:45388",
+			"warnings": []
+		},
+		"main/main_16.wav": {
+			"clipped": 0.0,
+			"duration": 0.222958333333333,
+			"loudness_db": -22.6047072117557,
+			"peak": 0.450897216796875,
+			"quality": true,
+			"stamp": "1797055033:42852",
+			"warnings": []
+		},
+		"main/main_17.wav": {
+			"clipped": 0.0,
+			"duration": 0.273125,
+			"loudness_db": -17.3177864339268,
+			"peak": 0.494781494140625,
+			"quality": true,
+			"stamp": "1797055033:52484",
+			"warnings": [
+				{
+					"at_s": 0.0371458333333333,
+					"code": "click",
+					"severity": 1.0,
+					"text": "Hay 2 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"tail/tail_08.wav": {
+			"clipped": 0.0,
+			"duration": 7.0,
+			"loudness_db": -25.7809546039232,
+			"peak": 0.25543212890625,
+			"quality": true,
+			"stamp": "1797392811:1344078",
+			"warnings": []
+		},
+		"tail/tail_09.wav": {
+			"clipped": 0.0,
+			"duration": 4.0,
+			"loudness_db": -24.6051508481852,
+			"peak": 0.26171875,
+			"quality": true,
+			"stamp": "1797392811:768078",
+			"warnings": []
+		},
+		"tail/tail_14.wav": {
+			"clipped": 0,
+			"duration": 3.283625,
+			"loudness_db": -27.7625039026296,
+			"peak": 0.24920654296875,
+			"quality": true,
+			"stamp": "1797392941:315272",
+			"warnings": []
+		}
+	},
+	"version": 1
+}

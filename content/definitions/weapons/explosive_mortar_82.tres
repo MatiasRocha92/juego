@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="ExplosiveDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/explosive_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+explosive_id = "mortar_82"
+lethal_radius = 8.0
+blast_damage = 300.0
+fragment_count = 900
+fragment_range = 30.0
+fragment_damage = 40.0
+suppression_radius = 40.0
+suppression_pressure = 1.0
+knockdown_radius = 14.0
+stagger_radius = 25.0
+push_near = 2.0
+push_far = 0.6
+knockdown_seconds = Vector2(10, 5)
+stagger_seconds = Vector2(6, 3)
+drop_weapon_chance = 1.0
+contact_radius = 4.5
+contact_amputation_chance = 0.8
+contact_major_share = 0.7
+near_distal_chance = 0.25
+near_major_chance = 0.15
+devastation_radius = 3.0
+devastation_limbs = Vector2i(2, 4)
+devastation_part_shares = Vector3(0.15, 0.35, 0.5)
+devastation_face_chance = 0.5
+devastation_torso_chance = 0.6
+crater_radius = 1.3
+crater_depth = 0.4
+charge_kg = 0.4
+visual_charge_kg = 0.8
+launch_kind = 1
+flight_time_s = 6.0
+battery_distance_m = 800.0

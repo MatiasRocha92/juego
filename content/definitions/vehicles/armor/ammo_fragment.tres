@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "he_fragment"
+display_name = "Esquirla de explosión"
+kind = 4
+caliber_mm = 6.0
+penetration_near_mm = 6.0
+near_range_m = 0.0
+penetration_far_mm = 6.0
+far_range_m = 0.0
+ricochet_start_deg = 70.0
+ricochet_full_deg = 82.0
+core_damage = 12.0
+core_person_damage = 40.0
+spall_fragments = 3
+spall_damage = 6.0
+spall_person_damage = 25.0
+external_damage = 6.0
+track_damage = 1.5

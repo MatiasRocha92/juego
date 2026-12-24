@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StructureMaterial" format=3]
+
+[ext_resource type="Script" path="res://game/destruction/structure_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+material_id = "concrete_slab"
+display_name = "Forjado de hormigón"
+density = 2400.0
+compression = 2000000.0
+tension = 6000.0
+shear = 9000.0
+blast_z = 0.6
+color = Color(0.6, 0.6, 0.58, 1)

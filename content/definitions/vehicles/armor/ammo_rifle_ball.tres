@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "rifle_ball"
+display_name = "Fusil (bala común)"
+kind = 0
+caliber_mm = 7.62
+penetration_near_mm = 6.0
+near_range_m = 10.0
+penetration_far_mm = 3.0
+far_range_m = 500.0
+ricochet_start_deg = 55.0
+ricochet_full_deg = 70.0
+core_damage = 8.0
+core_person_damage = 40.0
+spall_fragments = 2
+spall_damage = 4.0
+spall_person_damage = 15.0
+external_damage = 3.0
+track_damage = 0.3

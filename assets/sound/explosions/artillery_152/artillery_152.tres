@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SoundEventDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_event_definition.gd" id="1_vsnf1"]
+
+[resource]
+script = ExtResource("1_vsnf1")
+event_id = "artillery_152"
+display_name = "Obús de 152 mm"
+volume_db = 12.0
+pitch_random_semitones = 1.0
+volume_variation_db = 1.5
+echo_amount = 0.0
+priority = 80
+explosive_ids = PackedStringArray("artillery_152")
+weapon_ids = PackedStringArray()
+material_ids = PackedStringArray()
+source_ids = PackedStringArray()
+reference_distance_m = 193.0
+debris_range_m = 85.0

@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="ExplosiveDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/explosive_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+explosive_id = "grad_122"
+lethal_radius = 14.0
+blast_damage = 450.0
+fragment_count = 1300
+fragment_range = 45.0
+fragment_damage = 40.0
+suppression_radius = 55.0
+suppression_pressure = 1.0
+knockdown_radius = 24.0
+stagger_radius = 40.0
+push_near = 2.0
+push_far = 0.6
+knockdown_seconds = Vector2(10, 5)
+stagger_seconds = Vector2(6, 3)
+drop_weapon_chance = 1.0
+contact_radius = 9.0
+contact_amputation_chance = 0.8
+contact_major_share = 0.7
+near_distal_chance = 0.25
+near_major_chance = 0.15
+devastation_radius = 6.5
+devastation_limbs = Vector2i(3, 4)
+devastation_part_shares = Vector3(0.15, 0.35, 0.5)
+devastation_face_chance = 0.7
+devastation_torso_chance = 0.8
+crater_radius = 2.0
+crater_depth = 0.7
+charge_kg = 6.4
+visual_spread = 1.6
+launch_kind = 3
+flight_time_s = 12.0
+battery_distance_m = 2500.0
+salvo_count = 12
+salvo_interval_s = 0.5
+salvo_spread_m = 60.0

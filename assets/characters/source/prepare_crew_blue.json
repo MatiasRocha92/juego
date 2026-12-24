@@ -1,0 +1,233 @@
+{
+  "source": "modelos_3d\\soldados\\ucraniano\\se_gunner_late_war_thunder_crew.glb",
+  "scale": 1.06,
+  "ratio": 0.5,
+  "size": 2048,
+  "triangles_original": 13059,
+  "materials_original": [
+    "28621f35-4b25-49dd-b5a4-d59388176d8a",
+    "83bf4bbb-9c73-453c-b2ab-d01ee4b5cdd0"
+  ],
+  "hand_triangles_removed": 1398,
+  "height_m": 1.754,
+  "landmarks_moved_m": {
+    "knee.L": 0.0102,
+    "ankle.L": 0.0102,
+    "knee.R": 0.0055,
+    "ankle.R": 0.0089
+  },
+  "bones": {
+    "Hips": {
+      "stretch": 0.808,
+      "turn_deg": 7.0
+    },
+    "Spine": {
+      "stretch": 1.027,
+      "turn_deg": 1.8
+    },
+    "Chest": {
+      "stretch": 1.049,
+      "turn_deg": 0.8
+    },
+    "Neck": {
+      "stretch": 0.924,
+      "turn_deg": 3.0
+    },
+    "Head": {
+      "stretch": 1.0,
+      "turn_deg": 1.2
+    },
+    "Clavicle.L": {
+      "stretch": 1.096,
+      "turn_deg": 28.4
+    },
+    "ArmUpper.L": {
+      "stretch": 1.362,
+      "turn_deg": 70.9
+    },
+    "ArmLower.L": {
+      "stretch": 0.753,
+      "turn_deg": 59.2
+    },
+    "Hand.L": {
+      "stretch": 1.0,
+      "turn_deg": 36.0
+    },
+    "Clavicle.R": {
+      "stretch": 1.096,
+      "turn_deg": 26.0
+    },
+    "ArmUpper.R": {
+      "stretch": 1.346,
+      "turn_deg": 69.6
+    },
+    "ArmLower.R": {
+      "stretch": 0.785,
+      "turn_deg": 75.0
+    },
+    "Hand.R": {
+      "stretch": 1.0,
+      "turn_deg": 21.1
+    },
+    "LegUpper.L": {
+      "stretch": 1.053,
+      "turn_deg": 13.5
+    },
+    "LegLower.L": {
+      "stretch": 1.039,
+      "turn_deg": 1.0
+    },
+    "Foot.L": {
+      "stretch": 1.0,
+      "turn_deg": 4.8
+    },
+    "LegUpper.R": {
+      "stretch": 1.057,
+      "turn_deg": 13.5
+    },
+    "LegLower.R": {
+      "stretch": 1.053,
+      "turn_deg": 4.3
+    },
+    "Foot.R": {
+      "stretch": 1.0,
+      "turn_deg": 7.0
+    }
+  },
+  "landmarks": {
+    "hips": [
+      0.0,
+      0.01,
+      0.8918
+    ],
+    "spine": [
+      0.0,
+      0.02,
+      1.0068
+    ],
+    "chest": [
+      0.0,
+      0.03,
+      1.2268
+    ],
+    "neck": [
+      0.0,
+      0.03,
+      1.3618
+    ],
+    "head": [
+      0.0,
+      0.02,
+      1.4418
+    ],
+    "head_top": [
+      0.0,
+      0.0,
+      1.6548
+    ],
+    "clavicle.L": [
+      0.06,
+      0.03,
+      1.3668
+    ],
+    "shoulder.L": [
+      0.17,
+      0.06,
+      1.2598
+    ],
+    "elbow.L": [
+      0.353,
+      -0.032,
+      1.1198
+    ],
+    "wrist.L": [
+      0.484,
+      -0.222,
+      1.0428
+    ],
+    "hand_tip.L": [
+      0.5,
+      -0.36,
+      0.9868
+    ],
+    "hip.L": [
+      0.078,
+      0.01,
+      0.8918
+    ],
+    "knee.L": [
+      0.1492,
+      -0.0386,
+      0.4968
+    ],
+    "ankle.L": [
+      0.1709,
+      0.0513,
+      0.0968
+    ],
+    "toe.L": [
+      0.175,
+      -0.13,
+      0.0168
+    ],
+    "knee.R": [
+      -0.1537,
+      -0.0411,
+      0.4968
+    ],
+    "ankle.R": [
+      -0.1777,
+      0.0561,
+      0.0968
+    ]
+  },
+  "sleeve_pieces": 24,
+  "unpose_error_m": 6.661338147750939e-16,
+  "hand_triangles_added": 1009,
+  "hand_tint": {
+    "crew_skin_srgb": [
+      0.596,
+      0.39,
+      0.292
+    ],
+    "soldier_skin_srgb": [
+      0.446,
+      0.326,
+      0.276
+    ]
+  },
+  "pants_mean_luminance": 0.2604,
+  "materials_before_atlas": [
+    "28621f35-4b25-49dd-b5a4-d59388176d8a",
+    "83bf4bbb-9c73-453c-b2ab-d01ee4b5cdd0",
+    "soldier_blue_atlas"
+  ],
+  "roughness_mean_raw": 0.6216639876365662,
+  "triangles": 11598,
+  "vertices": 10642,
+  "materials": [
+    "crew_blue_atlas"
+  ],
+  "vertex_groups": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Clavicle.L",
+    "Clavicle.R",
+    "ArmUpper.L",
+    "ArmUpper.R",
+    "ArmLower.L",
+    "ArmLower.R",
+    "Hand.L",
+    "Hand.R",
+    "LegUpper.L",
+    "LegUpper.R",
+    "LegLower.L",
+    "LegLower.R",
+    "Foot.L",
+    "Foot.R"
+  ],
+  "max_influences": 4
+}

@@ -1,0 +1,148 @@
+{
+	"steps": [
+		{
+			"created": [
+				"main/main_02.wav"
+			],
+			"moved": [],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar main_02.wav",
+			"time": "2026-12-16 19:15:52"
+		},
+		{
+			"created": [
+				"main/main_03.wav"
+			],
+			"moved": [
+				[
+					"main/main_02.wav",
+					"_quitados/main/main_02.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: main_02.wav",
+			"time": "2026-12-16 19:16:33"
+		},
+		{
+			"created": [
+				"main/main_04.wav"
+			],
+			"moved": [
+				[
+					"main/main_01.mp3",
+					"_quitados/main/main_01.mp3"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: main_01.mp3",
+			"time": "2026-12-16 19:49:17"
+		},
+		{
+			"created": [
+				"main/main_05.wav"
+			],
+			"moved": [],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar main_05.wav",
+			"time": "2026-12-16 19:49:40"
+		},
+		{
+			"created": [
+				"main/main_06.wav"
+			],
+			"moved": [
+				[
+					"main/main_05.wav",
+					"_quitados/main/main_05.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: main_05.wav",
+			"time": "2026-12-16 19:51:04"
+		},
+		{
+			"created": [
+				"main/main_07.wav"
+			],
+			"moved": [
+				[
+					"main/main_06.wav",
+					"_quitados/main/main_06.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: main_06.wav",
+			"time": "2026-12-16 19:51:35"
+		},
+		{
+			"created": [
+				"whistle/whistle_01.wav"
+			],
+			"moved": [],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar whistle_01.wav",
+			"time": "2026-12-16 19:51:53"
+		},
+		{
+			"created": [
+				"whistle/whistle_02.wav"
+			],
+			"moved": [
+				[
+					"whistle/whistle_01.wav",
+					"_quitados/whistle/whistle_01.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: whistle_01.wav",
+			"time": "2026-12-16 19:54:29"
+		},
+		{
+			"created": [
+				"tail/tail_01.wav"
+			],
+			"moved": [],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar tail_01.wav",
+			"time": "2026-12-16 19:55:22"
+		},
+		{
+			"created": [
+				"tail/tail_02.wav"
+			],
+			"moved": [
+				[
+					"tail/tail_01.wav",
+					"_quitados/tail/tail_01.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: tail_01.wav",
+			"time": "2026-12-16 19:56:34"
+		},
+		{
+			"created": [
+				"debris/debris_01.wav"
+			],
+			"moved": [],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar debris_01.wav",
+			"time": "2026-12-16 19:56:55"
+		},
+		{
+			"created": [
+				"debris/debris_02.wav"
+			],
+			"moved": [
+				[
+					"debris/debris_01.wav",
+					"_quitados/debris/debris_01.wav"
+				]
+			],
+			"origins": "[main/main_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_02.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_03.wav]\n\norigen=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Call for Fire – U.S. Air Force Special Tactics Operators Direct AC-130 Gunship Strikes.ogg convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_05.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_06.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[main/main_07.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[whistle/whistle_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[debris/debris_01.wav]\n\norigen=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nfuente=\"sin anotar (DANGER CLOSE A-10 Thunderbolt II fires AGM-65 Maverick Missiles.mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: debris_01.wav",
+			"time": "2026-12-16 19:57:28"
+		}
+	],
+	"version": 1
+}

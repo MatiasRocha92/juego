@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/units/soldier.gd" id="1_soldier"]
+[ext_resource type="Script" path="res://game/units/locomotion.gd" id="2_locomotion"]
+[ext_resource type="Script" path="res://game/combat/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://game/combat/weapon_component.gd" id="4_weapon"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/rifle_provisional.tres" id="5_rifle"]
+[ext_resource type="Script" path="res://game/combat/fire_control.gd" id="6_fire_control"]
+[ext_resource type="Script" path="res://game/units/posture.gd" id="7_posture"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_visor"]
+size = Vector3(0.4, 0.14, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_visor"]
+albedo_color = Color(0.08, 0.08, 0.1, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ring"]
+top_radius = 0.6
+bottom_radius = 0.6
+height = 0.02
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ring"]
+shading_mode = 0
+albedo_color = Color(1, 0.9, 0.2, 1)
+
+[node name="Soldier" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 65
+script = ExtResource("1_soldier")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_body")
+
+[node name="Visor" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.55, -0.3)
+mesh = SubResource("BoxMesh_visor")
+surface_material_override/0 = SubResource("StandardMaterial3D_visor")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.02, 0)
+visible = false
+mesh = SubResource("CylinderMesh_ring")
+surface_material_override/0 = SubResource("StandardMaterial3D_ring")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.6
+target_desired_distance = 0.3
+height = 1.8
+radius = 0.4
+neighbor_distance = 5.0
+max_neighbors = 10
+time_horizon_agents = 1.0
+max_speed = 3.5
+avoidance_enabled = true
+
+[node name="Locomotion" type="Node" parent="." node_paths=PackedStringArray("agent")]
+script = ExtResource("2_locomotion")
+agent = NodePath("../NavigationAgent3D")
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("3_health")
+
+[node name="Weapon" type="Node" parent="."]
+script = ExtResource("4_weapon")
+definition = ExtResource("5_rifle")
+
+[node name="FireControl" type="Node" parent="." node_paths=PackedStringArray("weapon")]
+script = ExtResource("6_fire_control")
+weapon = NodePath("../Weapon")
+
+[node name="Posture" type="Node" parent="."]
+script = ExtResource("7_posture")

@@ -1,0 +1,70 @@
+{
+  "side": "blue",
+  "ratio": 0.7,
+  "size": 2048,
+  "parts": {
+    "blue uniform 8": [
+      1587,
+      1275
+    ],
+    "blue uniform 5": [
+      1587,
+      1545
+    ],
+    "blue uniform 6": [
+      1587,
+      1575
+    ],
+    "blue uniform 2": [
+      344,
+      344
+    ],
+    "blue uniform 1": [
+      1061,
+      1061
+    ],
+    "blue uniform 4": [
+      1588,
+      1586
+    ],
+    "blue uniform 7": [
+      1244,
+      904
+    ],
+    "blue uniform 3": [
+      1588,
+      1536
+    ],
+    "blue uniform 0": [
+      1402,
+      1020
+    ]
+  },
+  "triangles": [
+    11988,
+    10846
+  ],
+  "materials_before": [
+    "Material.004",
+    "Material.009",
+    "object_3",
+    "mat0",
+    "mat1",
+    "mat2",
+    "mat3",
+    "mat4",
+    "mat5",
+    "mat6",
+    "Material.006",
+    "Material.010",
+    "Material.011",
+    "Material.005",
+    "object_1",
+    "Material.008",
+    "Material.007",
+    "vm_boots"
+  ],
+  "materials_after": [
+    "soldier_blue_atlas"
+  ]
+}

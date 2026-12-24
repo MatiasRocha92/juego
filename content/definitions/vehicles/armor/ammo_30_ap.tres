@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "30_ap_3ubr6"
+display_name = "30 mm perforante (3UBR6, 2A42)"
+kind = 1
+caliber_mm = 30.0
+penetration_near_mm = 63.0
+near_range_m = 100.0
+penetration_far_mm = 51.0
+far_range_m = 1200.0
+ricochet_start_deg = 68.0
+ricochet_full_deg = 80.0
+core_damage = 100.0
+core_person_damage = 250.0
+spall_fragments = 16
+spall_damage = 24.0
+spall_person_damage = 55.0
+external_damage = 35.0
+track_damage = 15.0

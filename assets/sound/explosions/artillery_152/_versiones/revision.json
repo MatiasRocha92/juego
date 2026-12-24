@@ -1,0 +1,112 @@
+{
+	"files": {
+		"debris/debris_02.wav": {
+			"clipped": 0,
+			"duration": 11.0479791666667,
+			"loudness_db": -18.5196656532399,
+			"peak": 0.92926025390625,
+			"quality": true,
+			"stamp": "1797461847:2121256",
+			"warnings": [
+				{
+					"at_s": 11.0479791666667,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				},
+				{
+					"at_s": 5.78460416666667,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 2 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"main/main_03.wav": {
+			"clipped": 0,
+			"duration": 1.5636875,
+			"loudness_db": -15.1005641404548,
+			"peak": 0.985015869140625,
+			"quality": true,
+			"stamp": "1797459393:300272",
+			"warnings": []
+		},
+		"main/main_04.wav": {
+			"clipped": 0,
+			"duration": 5.63772916666667,
+			"loudness_db": -13.5212090909924,
+			"peak": 0.998382568359375,
+			"quality": true,
+			"stamp": "1797461357:1082488",
+			"warnings": [
+				{
+					"at_s": 0.162458333333333,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 2 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				},
+				{
+					"at_s": 0.0,
+					"code": "same_channels",
+					"severity": 0,
+					"text": "Los dos canales son casi iguales: es un sonido mono guardado como estéreo. Usá «Pasar a mono» (ocupa la mitad y los sonidos del mundo deben ser mono)."
+				}
+			]
+		},
+		"main/main_07.wav": {
+			"clipped": 80,
+			"duration": 3.34733333333333,
+			"loudness_db": -12.0925024370048,
+			"peak": 1.0,
+			"quality": true,
+			"stamp": "1797461495:642732",
+			"warnings": [
+				{
+					"at_s": 0.0115208333333333,
+					"code": "clipping",
+					"severity": 2,
+					"text": "Satura en 14 lugares: las ondas llegan al máximo y quedan cortadas (suena áspero o roto). Si ya venía así de la grabación, no tiene arreglo: buscá otra; si es por subir la ganancia, bajala o normalizá a -1 dB."
+				},
+				{
+					"at_s": 0.011625,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 1 clic (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"tail/tail_02.wav": {
+			"clipped": 0,
+			"duration": 7.20658333333333,
+			"loudness_db": -25.7412396409734,
+			"peak": 0.407684326171875,
+			"quality": true,
+			"stamp": "1797461794:1383708",
+			"warnings": [
+				{
+					"at_s": 0.0,
+					"code": "stereo_imbalance",
+					"severity": 1,
+					"text": "Un canal suena 57.8 dB más fuerte que el otro (el izquierdo). En el juego los sonidos del mundo van en mono: usá «Pasar a mono»."
+				}
+			]
+		},
+		"whistle/whistle_02.wav": {
+			"clipped": 0,
+			"duration": 0.7060625,
+			"loudness_db": -17.3682728191917,
+			"peak": 0.621978759765625,
+			"quality": true,
+			"stamp": "1797461669:135608",
+			"warnings": [
+				{
+					"at_s": 0.7060625,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		}
+	},
+	"version": 1
+}

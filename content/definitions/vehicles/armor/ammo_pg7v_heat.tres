@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "pg7v_heat"
+display_name = "RPG-7 PG-7V (carga hueca 85 mm)"
+kind = 5
+caliber_mm = 85.0
+penetration_near_mm = 260.0
+near_range_m = 10.0
+penetration_far_mm = 260.0
+far_range_m = 900.0
+ricochet_start_deg = 60.0
+ricochet_full_deg = 70.0
+core_damage = 240.0
+core_person_damage = 400.0
+spall_fragments = 14
+spall_damage = 38.0
+spall_person_damage = 75.0
+external_damage = 45.0
+track_damage = 35.0
+spall_half_angle_deg = 14.0
+incendiary_factor = 2.0
+overpressure_damage = 20.0
+core_length_m = 4.0

@@ -1,0 +1,124 @@
+{
+  "side": "blue",
+  "input": "C:\\Users\\matyc\\Desktop\\juego\\assets\\characters\\source\\rifle_blue_unoptimized.glb",
+  "materials_before": [
+    "polymer",
+    "polycarbonate",
+    "h-190",
+    "odg",
+    "odg pol",
+    "stell"
+  ],
+  "images_before": [],
+  "pieces": {
+    "Magazine": {
+      "mesh": "Cube.008",
+      "vertices": 1570,
+      "triangles": 700,
+      "primitives_before": 2
+    },
+    "Muzzle": {
+      "mesh": "Cylinder.007",
+      "vertices": 387,
+      "triangles": 217,
+      "primitives_before": 1
+    },
+    "Rifle body": {
+      "mesh": "Cylinder",
+      "vertices": 12573,
+      "triangles": 5000,
+      "primitives_before": 5
+    }
+  },
+  "atlas": {
+    "kind": "palette",
+    "size": 128,
+    "cells": {
+      "polymer": {
+        "cell": [
+          0,
+          0
+        ],
+        "base_linear": [
+          0.02029,
+          0.02029,
+          0.02029
+        ],
+        "metallic": 0.0,
+        "roughness": 0.7
+      },
+      "polycarbonate": {
+        "cell": [
+          1,
+          0
+        ],
+        "base_linear": [
+          0.44797,
+          0.44797,
+          0.44797
+        ],
+        "metallic": 0.0,
+        "roughness": 0.7
+      },
+      "h-190": {
+        "cell": [
+          2,
+          0
+        ],
+        "base_linear": [
+          0.01096,
+          0.01096,
+          0.01096
+        ],
+        "metallic": 0.5,
+        "roughness": 0.5
+      },
+      "odg": {
+        "cell": [
+          3,
+          0
+        ],
+        "base_linear": [
+          0.11193,
+          0.10462,
+          0.07819
+        ],
+        "metallic": 0.5,
+        "roughness": 0.5
+      },
+      "odg pol": {
+        "cell": [
+          0,
+          1
+        ],
+        "base_linear": [
+          0.11193,
+          0.10462,
+          0.07819
+        ],
+        "metallic": 0.0,
+        "roughness": 0.7
+      },
+      "stell": {
+        "cell": [
+          1,
+          1
+        ],
+        "base_linear": [
+          0.20331,
+          0.20331,
+          0.20331
+        ],
+        "metallic": 0.5,
+        "roughness": 0.5
+      }
+    }
+  },
+  "materials_after": [
+    "rifle_blue_atlas"
+  ],
+  "images_after": [
+    "rifle_blue_atlas_color 128x128",
+    "rifle_blue_atlas_orm 128x128"
+  ]
+}

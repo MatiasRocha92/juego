@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ExplosiveDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/explosive_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+explosive_id = "warhead_pg7vl"
+lethal_radius = 2.2
+blast_damage = 160.0
+fragment_count = 220
+fragment_range = 18
+fragment_damage = 30.0
+suppression_radius = 25.0
+suppression_pressure = 0.7
+knockdown_radius = 3.5
+stagger_radius = 7.0
+push_near = 1.0
+push_far = 0.4
+drop_weapon_chance = 0.6
+contact_radius = 0.8
+crater_radius = 0.4
+crater_depth = 0.12
+charge_kg = 1.1
+breaks_structures = true
+shaped_charge = true

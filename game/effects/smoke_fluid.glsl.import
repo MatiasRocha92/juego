@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cgs55gqx4ionu"
+path="res://.godot/imported/smoke_fluid.glsl-07357055ed489ea5fe156f144857af86.res"
+
+[deps]
+
+source_file="res://game/effects/smoke_fluid.glsl"
+dest_files=["res://.godot/imported/smoke_fluid.glsl-07357055ed489ea5fe156f144857af86.res"]
+
+[params]
+

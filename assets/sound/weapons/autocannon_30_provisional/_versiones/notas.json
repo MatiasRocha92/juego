@@ -1,0 +1,15 @@
+{
+	"files": {
+		"_quitados/shot/shot_03.wav": {
+			"previous": "_quitados/shot/shot_02.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:22:56"
+		},
+		"shot/shot_04.wav": {
+			"previous": "_quitados/shot/shot_03.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:24:59"
+		}
+	},
+	"version": 1
+}

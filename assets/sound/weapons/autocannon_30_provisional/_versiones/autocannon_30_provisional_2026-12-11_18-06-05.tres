@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SoundEventDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_event_definition.gd" id="1_kcceb"]
+
+[resource]
+script = ExtResource("1_kcceb")
+event_id = "autocannon_30_provisional"
+display_name = "Cañón automático de 30 mm"
+category = 0
+volume_db = -8.0
+audible_range_m = 2500.0
+pitch_random_semitones = 0.6
+explosive_ids = PackedStringArray()
+weapon_ids = PackedStringArray("autocannon_30_provisional")
+material_ids = PackedStringArray()
+max_instances = 12

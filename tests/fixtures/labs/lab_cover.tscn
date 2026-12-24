@@ -1,0 +1,399 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/fixtures/labs/lab_cover.gd" id="1_lab"]
+[ext_resource type="Script" path="res://game/core/entity_registry.gd" id="2_registry"]
+[ext_resource type="Script" path="res://game/ui/tactical_camera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://game/ui/selection_controller.gd" id="4_selection"]
+[ext_resource type="Script" path="res://game/ui/hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://game/core/simulation_clock.gd" id="6_clock"]
+[ext_resource type="Script" path="res://game/core/command_dispatcher.gd" id="7_dispatcher"]
+[ext_resource type="Script" path="res://game/ui/command_input.gd" id="8_command_input"]
+[ext_resource type="Script" path="res://game/combat/damage_service.gd" id="9_damage"]
+[ext_resource type="Script" path="res://game/ai/perception_service.gd" id="10_perception"]
+[ext_resource type="Script" path="res://game/ai/autonomous_fire.gd" id="11_autonomous"]
+[ext_resource type="Script" path="res://game/ui/sight_debug_view.gd" id="12_sight_debug"]
+[ext_resource type="Script" path="res://game/ai/cover_service.gd" id="13_cover"]
+[ext_resource type="Script" path="res://game/ai/autonomous_cover.gd" id="14_autonomous_cover"]
+[ext_resource type="Script" path="res://game/ui/cover_debug_view.gd" id="15_cover_debug"]
+[ext_resource type="Script" path="res://game/ai/suppression_service.gd" id="17_suppression"]
+[ext_resource type="Script" path="res://game/ai/peek_controller.gd" id="18_peek"]
+[ext_resource type="Script" path="res://game/ai/squad_controller.gd" id="19_squad"]
+[ext_resource type="Script" path="res://game/ai/bounding_advance.gd" id="20_bounds"]
+[ext_resource type="Script" path="res://game/ai/cover_point.gd" id="16_cover_point"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(64, 0.2, 104)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(64, 0.2, 104)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.36, 0.42, 0.26, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_low_wall"]
+size = Vector3(6, 1.3, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_low_wall"]
+size = Vector3(6, 1.3, 0.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_low_wall"]
+albedo_color = Color(0.62, 0.58, 0.5, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tall_wall"]
+size = Vector3(4, 2.5, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_tall_wall"]
+size = Vector3(4, 2.5, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(0.6, 2.5, 3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_pillar"]
+size = Vector3(0.6, 2.5, 3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wall"]
+albedo_color = Color(0.55, 0.55, 0.57, 1)
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0, 0, 0, 0.55)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="LabCover" type="Node3D"]
+script = ExtResource("1_lab")
+
+[node name="Services" type="Node" parent="."]
+
+[node name="EntityRegistry" type="Node" parent="Services"]
+script = ExtResource("2_registry")
+
+[node name="SimulationClock" type="Node" parent="Services"]
+script = ExtResource("6_clock")
+
+[node name="CommandDispatcher" type="Node" parent="Services"]
+script = ExtResource("7_dispatcher")
+
+[node name="DamageService" type="Node" parent="Services"]
+script = ExtResource("9_damage")
+
+[node name="PerceptionService" type="Node" parent="Services"]
+script = ExtResource("10_perception")
+
+[node name="AutonomousFire" type="Node" parent="Services"]
+script = ExtResource("11_autonomous")
+
+[node name="CoverService" type="Node" parent="Services"]
+script = ExtResource("13_cover")
+
+[node name="AutonomousCover" type="Node" parent="Services"]
+script = ExtResource("14_autonomous_cover")
+
+[node name="SuppressionService" type="Node" parent="Services"]
+script = ExtResource("17_suppression")
+
+[node name="PeekController" type="Node" parent="Services"]
+script = ExtResource("18_peek")
+
+[node name="SquadController" type="Node" parent="Services"]
+script = ExtResource("19_squad")
+
+[node name="BoundingAdvance" type="Node" parent="Services"]
+script = ExtResource("20_bounds")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="World"]
+
+[node name="Ground" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(0, -0.1, 12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/Ground"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/Ground"]
+mesh = SubResource("BoxMesh_ground")
+surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="LowWallWest" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(-8, 0.65, -16)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/LowWallWest"]
+shape = SubResource("BoxShape3D_low_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/LowWallWest"]
+mesh = SubResource("BoxMesh_low_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_low_wall")
+
+[node name="LowWallEast" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(8, 0.65, -16)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/LowWallEast"]
+shape = SubResource("BoxShape3D_low_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/LowWallEast"]
+mesh = SubResource("BoxMesh_low_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_low_wall")
+
+[node name="TallWall" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(0, 1.25, -16)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/TallWall"]
+shape = SubResource("BoxShape3D_tall_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/TallWall"]
+mesh = SubResource("BoxMesh_tall_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_wall")
+
+[node name="Pillar" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(12, 1.25, -19)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/Pillar"]
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/Pillar"]
+mesh = SubResource("BoxMesh_pillar")
+surface_material_override/0 = SubResource("StandardMaterial3D_wall")
+
+[node name="NorthLowWallWest" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(-8, 0.65, 36)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/NorthLowWallWest"]
+shape = SubResource("BoxShape3D_low_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/NorthLowWallWest"]
+mesh = SubResource("BoxMesh_low_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_low_wall")
+
+[node name="NorthLowWallEast" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(8, 0.65, 36)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/NorthLowWallEast"]
+shape = SubResource("BoxShape3D_low_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/NorthLowWallEast"]
+mesh = SubResource("BoxMesh_low_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_low_wall")
+
+[node name="NorthTallWall" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(0, 1.25, 36)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/NorthTallWall"]
+shape = SubResource("BoxShape3D_tall_wall")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/NorthTallWall"]
+mesh = SubResource("BoxMesh_tall_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_wall")
+
+[node name="NorthPillar" type="StaticBody3D" parent="World/NavigationRegion3D"]
+position = Vector3(-12, 1.25, 39)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="World/NavigationRegion3D/NorthPillar"]
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="World/NavigationRegion3D/NorthPillar"]
+mesh = SubResource("BoxMesh_pillar")
+surface_material_override/0 = SubResource("StandardMaterial3D_wall")
+
+[node name="CoverPoints" type="Node3D" parent="World"]
+
+[node name="LowEastA" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(6, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallEast")
+
+[node name="LowEastB" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(8, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallEast")
+
+[node name="LowEastC" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(10, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallEast")
+
+[node name="LowWestA" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(-10, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallWest")
+
+[node name="LowWestB" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(-8, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallWest")
+
+[node name="LowWestC" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(-6, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/LowWallWest")
+
+[node name="PillarA" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(11.1, 0, -18.3)
+rotation_degrees = Vector3(0, -90, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/Pillar")
+peek_offsets = Array[Vector3]([Vector3(1.3, 0, 0)])
+
+[node name="PillarB" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(11.1, 0, -19.7)
+rotation_degrees = Vector3(0, -90, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/Pillar")
+peek_offsets = Array[Vector3]([Vector3(-1.8, 0, 0)])
+
+[node name="TallA" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(-1, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/TallWall")
+peek_offsets = Array[Vector3]([Vector3(2, 0, 0)])
+
+[node name="TallB" type="Marker3D" parent="World/CoverPoints"]
+position = Vector3(1, 0, -16.9)
+rotation_degrees = Vector3(0, 180, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/TallWall")
+peek_offsets = Array[Vector3]([Vector3(-2, 0, 0)])
+
+[node name="NorthCoverPoints" type="Node3D" parent="World"]
+
+[node name="NorthLowWestA" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-6, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallWest")
+
+[node name="NorthLowWestB" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-8, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallWest")
+
+[node name="NorthLowWestC" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-10, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallWest")
+
+[node name="NorthLowEastA" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(10, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallEast")
+
+[node name="NorthLowEastB" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(8, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallEast")
+
+[node name="NorthLowEastC" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(6, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthLowWallEast")
+
+[node name="NorthPillarA" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-11.1, 0, 38.3)
+rotation_degrees = Vector3(0, 90, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthPillar")
+peek_offsets = Array[Vector3]([Vector3(1.3, 0, 0)])
+
+[node name="NorthPillarB" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-11.1, 0, 39.7)
+rotation_degrees = Vector3(0, 90, 0)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthPillar")
+peek_offsets = Array[Vector3]([Vector3(-1.8, 0, 0)])
+
+[node name="NorthTallA" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(1, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthTallWall")
+peek_offsets = Array[Vector3]([Vector3(2, 0, 0)])
+
+[node name="NorthTallB" type="Marker3D" parent="World/NorthCoverPoints"]
+position = Vector3(-1, 0, 36.9)
+script = ExtResource("16_cover_point")
+cover_owner = NodePath("../../NavigationRegion3D/NorthTallWall")
+peek_offsets = Array[Vector3]([Vector3(-2, 0, 0)])
+
+[node name="Units" type="Node3D" parent="World"]
+
+[node name="Markers" type="Node3D" parent="World"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="World"]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="World"]
+position = Vector3(0, 20, 0)
+rotation_degrees = Vector3(-55, 35, 0)
+shadow_enabled = true
+
+[node name="Presentation" type="Node" parent="."]
+
+[node name="TacticalCamera" type="Node3D" parent="Presentation"]
+position = Vector3(0, 0, 10)
+script = ExtResource("3_camera")
+
+[node name="Camera" type="Camera3D" parent="Presentation/TacticalCamera"]
+position = Vector3(0, 36, 36)
+rotation_degrees = Vector3(-45, 0, 0)
+current = true
+far = 500.0
+
+[node name="SelectionController" type="Node" parent="Presentation"]
+script = ExtResource("4_selection")
+
+[node name="CommandInput" type="Node" parent="Presentation"]
+script = ExtResource("8_command_input")
+
+[node name="SightDebugView" type="MeshInstance3D" parent="Presentation"]
+script = ExtResource("12_sight_debug")
+
+[node name="CoverDebugView" type="MeshInstance3D" parent="Presentation"]
+script = ExtResource("15_cover_debug")
+
+[node name="HudLayer" type="CanvasLayer" parent="Presentation"]
+
+[node name="Hud" type="Control" parent="Presentation/HudLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_hud")
+
+[node name="Panel" type="PanelContainer" parent="Presentation/HudLayer/Hud"]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 312.0
+offset_bottom = 40.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="InfoLabel" type="Label" parent="Presentation/HudLayer/Hud/Panel"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3

@@ -1,0 +1,450 @@
+{
+  "source": "assets/vehicles/blue/bradley_m3a3/source/bradley_m3a3_review.blend",
+  "hull_triangles_before": 6292,
+  "ramp_islands": 71,
+  "ramp_source_triangles": 186,
+  "hull_faces_left_in_ramp_box": [
+    [
+      0.34,
+      -2.754,
+      0.779
+    ],
+    [
+      -0.34,
+      -2.699,
+      0.601
+    ],
+    [
+      -0.34,
+      -2.99,
+      1.566
+    ],
+    [
+      0.34,
+      -2.949,
+      1.459
+    ],
+    [
+      0.31,
+      -3.057,
+      1.742
+    ],
+    [
+      -0.34,
+      -2.842,
+      1.089
+    ],
+    [
+      0.34,
+      -2.875,
+      1.221
+    ]
+  ],
+  "rear_plate_triangles_removed": 6,
+  "ramp_skew_corrected_deg": 1.013,
+  "ramp_lean_deg": 16.57,
+  "ramp_open_lowest_z": 0.0,
+  "interior_vertices_without_hull_around": 15,
+  "interior_misses_sample": [
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.8
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.8
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.8
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.51,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.51,
+        -2.76,
+        1.8
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.56,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.51,
+        -2.76,
+        1.76
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ],
+    [
+      "InteriorCeiling",
+      [
+        -0.51,
+        -2.76,
+        1.8
+      ],
+      [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    ]
+  ],
+  "after": {
+    "nodes": 28,
+    "mesh_nodes": 28,
+    "draw_calls": 28,
+    "triangles": 19316,
+    "materials": 1,
+    "images": 3
+  },
+  "exported_objects": [
+    "Gun",
+    "GunBarrel",
+    "Hull",
+    "Idler_L",
+    "Idler_R",
+    "Interior",
+    "InteriorCeiling",
+    "Ramp",
+    "ReturnRoller_L1",
+    "ReturnRoller_L2",
+    "ReturnRoller_R1",
+    "ReturnRoller_R2",
+    "RoadWheel_L1",
+    "RoadWheel_L2",
+    "RoadWheel_L3",
+    "RoadWheel_L4",
+    "RoadWheel_L5",
+    "RoadWheel_L6",
+    "RoadWheel_R1",
+    "RoadWheel_R2",
+    "RoadWheel_R3",
+    "RoadWheel_R4",
+    "RoadWheel_R5",
+    "RoadWheel_R6",
+    "Sprocket_L",
+    "Sprocket_R",
+    "TowLauncher",
+    "Turret"
+  ],
+  "rig_ramp": {
+    "task": "JUG-225",
+    "node": "Hull/Ramp",
+    "pivot": [
+      0.0,
+      0.47,
+      2.745
+    ],
+    "axis_local": [
+      1,
+      0,
+      0
+    ],
+    "closed_angle_deg": 16.57,
+    "open_angle_deg": 111.23,
+    "max_open_angle_deg": 123.23,
+    "angle_note": "rotation.x del nodo Ramp (respecto del casco). En reposo vale closed_angle_deg (la placa se inclina hacia atrás arriba); positivo baja la rampa hacia atrás. open_angle_deg: la punta toca el suelo con el vehículo apoyado en suelo plano (origen del modelo en el suelo); en el juego la rampa se detiene antes si toca suelo más alto, o sigue hasta max_open_angle_deg si el suelo está más bajo.",
+    "length": 1.3344,
+    "width": 1.8256,
+    "thickness": 0.0978,
+    "tip_points_local": [
+      [
+        -0.8755,
+        1.3134,
+        -0.0037
+      ],
+      [
+        -0.0127,
+        1.3134,
+        -0.0037
+      ],
+      [
+        0.8501,
+        1.3134,
+        -0.0037
+      ]
+    ],
+    "tip_note": "Borde lejano de la cara de afuera (abajo con la rampa abierta), en el sistema local del nodo Ramp: de ahí salen los rayos que la frenan contra el suelo.",
+    "collision_box_local": {
+      "center": [
+        -0.0127,
+        0.6462,
+        -0.0526
+      ],
+      "size": [
+        1.8256,
+        1.3344,
+        0.0978
+      ]
+    },
+    "personnel_door": "Puerta de personal dibujada en la mitad izquierda (x −0,75 a 0,04), no se abre.",
+    "skew_corrected_deg": 1.013,
+    "triangles": 204
+  },
+  "rig_troop_compartment": {
+    "task": "JUG-225",
+    "capacity": 8,
+    "capacity_note": "8 asientos por pedido del juego. En la realidad el M2 lleva 6–7 infantes y el M3 (caballería) 2 exploradores.",
+    "floor_y": 0.5,
+    "ceiling_y": 1.8,
+    "free_box_min": [
+      -0.92,
+      0.5,
+      0.8
+    ],
+    "free_box_max": [
+      0.92,
+      1.8,
+      3.308
+    ],
+    "free_box_note": "Caja (sistema del modelo) que la colisión del casco deja libre: el pasillo entre los asientos desde el mamparo de la torreta hasta la rampa. Los estantes de los costados siguen macizos.",
+    "seats": [
+      {
+        "index": 0,
+        "side": "left",
+        "position": [
+          -0.71,
+          0.9,
+          2.38
+        ],
+        "forward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": -90.0
+      },
+      {
+        "index": 1,
+        "side": "left",
+        "position": [
+          -0.71,
+          0.9,
+          1.93
+        ],
+        "forward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": -90.0
+      },
+      {
+        "index": 2,
+        "side": "left",
+        "position": [
+          -0.71,
+          0.9,
+          1.48
+        ],
+        "forward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": -90.0
+      },
+      {
+        "index": 3,
+        "side": "left",
+        "position": [
+          -0.71,
+          0.9,
+          1.03
+        ],
+        "forward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": -90.0
+      },
+      {
+        "index": 4,
+        "side": "right",
+        "position": [
+          0.71,
+          0.9,
+          2.38
+        ],
+        "forward": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": 90.0
+      },
+      {
+        "index": 5,
+        "side": "right",
+        "position": [
+          0.71,
+          0.9,
+          1.93
+        ],
+        "forward": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": 90.0
+      },
+      {
+        "index": 6,
+        "side": "right",
+        "position": [
+          0.71,
+          0.9,
+          1.48
+        ],
+        "forward": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": 90.0
+      },
+      {
+        "index": 7,
+        "side": "right",
+        "position": [
+          0.71,
+          0.9,
+          1.03
+        ],
+        "forward": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "yaw_deg": 90.0
+      }
+    ],
+    "seat_note": "position: donde se apoya la cadera del soldado sentado (encima del almohadón), sistema del casco; forward: hacia dónde mira (los de la izquierda miran a +X, los de la derecha a −X); yaw_deg: giro en Y desde −Z.",
+    "exit_point": [
+      0.0,
+      0.0,
+      4.5706
+    ],
+    "exit_note": "Punto de salida/entrada en el suelo al pie de la rampa apoyada (en suelo plano).",
+    "aperture": {
+      "half_width": 0.8,
+      "bottom_y": 0.5,
+      "top_y": 1.62
+    }
+  }
+}

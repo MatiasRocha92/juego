@@ -1,0 +1,40 @@
+{
+	"files": {
+		"_quitados/main/main_06.wav": {
+			"previous": "_quitados/main/main_05.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:51:04"
+		},
+		"debris/debris_02.wav": {
+			"previous": "_quitados/debris/debris_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:57:28"
+		},
+		"main/main_03.wav": {
+			"previous": "_quitados/main/main_02.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:16:33"
+		},
+		"main/main_04.wav": {
+			"previous": "_quitados/main/main_01.mp3",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:49:17"
+		},
+		"main/main_07.wav": {
+			"previous": "_quitados/main/main_06.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:51:35"
+		},
+		"tail/tail_02.wav": {
+			"previous": "_quitados/tail/tail_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:56:34"
+		},
+		"whistle/whistle_02.wav": {
+			"previous": "_quitados/whistle/whistle_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-16 19:54:29"
+		}
+	},
+	"version": 1
+}

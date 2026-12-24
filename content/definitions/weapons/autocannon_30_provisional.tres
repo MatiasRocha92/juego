@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/weapon_definition.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+weapon_id = "autocannon_30_provisional"
+damage = 300.0
+torso_damage_min = 300.0
+torso_damage_max = 400.0
+max_range = 200.0
+rounds_per_minute = 200.0
+magazine_size = 30
+starting_reserve = 90
+infinite_reserve = true
+reload_seconds = 2.5
+spread_degrees = 0.8
+limb_amputation_chance = 0.5

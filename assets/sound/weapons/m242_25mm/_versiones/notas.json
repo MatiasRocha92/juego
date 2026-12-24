@@ -1,0 +1,40 @@
+{
+	"files": {
+		"_quitados/shot/shot_04.wav": {
+			"previous": "_quitados/shot/shot_03.mp3",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:33:19"
+		},
+		"_quitados/shot/shot_06.wav": {
+			"previous": "_quitados/shot/shot_05.mp3",
+			"reason": "convertido a WAV",
+			"replaced_at": "2026-12-12 02:34:27"
+		},
+		"_quitados/shot/shot_07.wav": {
+			"previous": "_quitados/shot/shot_06.wav",
+			"reason": "recortar silencio",
+			"replaced_at": "2026-12-12 02:34:54"
+		},
+		"far/far_02.wav": {
+			"previous": "_quitados/far/far_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:30:40"
+		},
+		"shot/shot_02.wav": {
+			"previous": "_quitados/shot/shot_01.mp3",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:28:25"
+		},
+		"shot/shot_09.wav": {
+			"previous": "_quitados/shot/shot_08.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:38:04"
+		},
+		"tail/tail_02.wav": {
+			"previous": "_quitados/tail/tail_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:29:47"
+		}
+	},
+	"version": 1
+}

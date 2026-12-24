@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://content/maps/labs/lab_field.tscn" id="1_field"]
+[ext_resource type="Script" path="res://tests/fixtures/labs/lab_casualty.gd" id="2_script"]
+
+[node name="LabCasualty" instance=ExtResource("1_field")]
+script = ExtResource("2_script")

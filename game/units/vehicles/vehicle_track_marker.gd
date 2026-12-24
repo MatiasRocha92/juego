@@ -1,0 +1,97 @@
+class_name VehicleTrackMarker
+extends Node
+
+## JUG-266 (D526): huellas de los vehículos en GroundMarks. Por cada oruga con ruedas apoyadas, el rectángulo que
+## pisa (de la primera a la última rueda que apoya, más el radio de contacto, y el ancho de la oruga) se marca cada
+## vez que se movió STEP_M o giró STEP_RAD: andando deja dos bandas con tacos; girando en el lugar, un círculo raspado.
+## Con la oruga cortada las ruedas pisan solas (huella angosta, sin tacos). Solo lee el vehículo; no lo cambia.
+
+const STEP_M: float = 0.2
+const STEP_RAD: float = 0.07
+## Las ruedas sueltas sin oruga: ancho de la huella (fracción del de la oruga).
+const BARE_WHEEL_WIDTH: float = 0.6
+## En un camino (set_on_road) la oruga pisa el pavimento: casi no marca.
+const ROAD_FACTOR: float = 0.1
+
+var marks: GroundMarks
+## JUG-268: surcos (puede faltar).
+var ruts: TerrainRuts
+## JUG-269: bordes de trinchera que se desmoronan al pisarlos (puede faltar).
+var trenches: TrenchService
+var vehicles: Array[TrackedVehicle] = []
+## Por vehículo: [centro xz de la oruga izquierda, de la derecha, rumbo de cada una] de su última pisada.
+var _last: Dictionary = {}
+
+
+func register(vehicle: TrackedVehicle) -> void:
+	if not vehicles.has(vehicle):
+		vehicles.append(vehicle)
+
+
+func _physics_process(_delta: float) -> void:
+	if marks == null:
+		return
+	for i in range(vehicles.size() - 1, -1, -1):
+		var v := vehicles[i]
+		if not is_instance_valid(v) or not v.is_inside_tree():
+			_last.erase(v)
+			vehicles.remove_at(i)
+			continue
+		mark(v)
+
+
+## Marca las orugas de `v` si se movió o giró lo suficiente desde la última vez. Devuelve cuántas marcó.
+func mark(v: TrackedVehicle, force: bool = false) -> int:
+	if v.rig == null or v.state.wheel_ground.size() != v.road_wheels.size():
+		return 0
+	var forward3 := -v.global_transform.basis.z
+	var forward := Vector2(forward3.x, forward3.z)
+	if forward.length_squared() < 1e-4:
+		return 0
+	forward = forward.normalized()
+	var heading := atan2(forward.y, forward.x)
+	var placed := 0
+	var last: Array = _last.get(v, [Vector2.INF, Vector2.INF, 0.0, 0.0])
+	for track in 2:
+		var first := INF
+		var front := -INF
+		var middle := Vector3.ZERO
+		var count := 0
+		for w in v.road_wheels.size():
+			if v.road_track[w] != track or not v.state.wheel_contact[w]:
+				continue
+			var p: Vector3 = v.state.wheel_ground[w]
+			var along := Vector2(p.x, p.z).dot(forward)
+			first = minf(first, along)
+			front = maxf(front, along)
+			middle += p
+			count += 1
+		if count == 0:
+			continue
+		middle /= count
+		var center := Vector2(middle.x, middle.z)
+		var along_mid := center.dot(forward)
+		center += forward * ((first + front) * 0.5 - along_mid)
+		var before: Vector2 = last[track]
+		if not force and before != Vector2.INF and before.distance_to(center) < STEP_M \
+				and absf(angle_difference(float(last[2 + track]), heading)) < STEP_RAD:
+			continue
+		var turned := absf(angle_difference(float(last[2 + track]), heading))
+		last[track] = center
+		last[2 + track] = heading
+		var broken := v.is_track_broken(track)
+		var length := front - first + v.rig.contact_radius * 2.0
+		var width := v.rig.track_width * (BARE_WHEEL_WIDTH if broken else 1.0)
+		var strength := marks.softness_at(middle) * (ROAD_FACTOR if v.state.on_road else 1.0)
+		marks.stamp(Vector3(center.x, middle.y, center.y), forward, length, width, strength)
+		# JUG-268: hunde según lo que avanzó la oruga (o lo que raspó girando: un cuarto del largo por radián) desde la
+		# pisada anterior; la primera (recién puesto) no cava.
+		if ruts != null and before != Vector2.INF and not v.state.on_road:
+			var travel := maxf(before.distance_to(center), turned * length * 0.25)
+			ruts.sink(Vector3(center.x, middle.y, center.y), forward, length, width, clampf(travel / length, 0.0, 1.0))
+		if trenches != null and before != Vector2.INF:
+			var moved := maxf(before.distance_to(center), turned * length * 0.25)
+			trenches.crumble_edge(Vector3(center.x, middle.y, center.y), forward, length, width, clampf(moved / length, 0.0, 1.0))
+		placed += 1
+	_last[v] = last
+	return placed

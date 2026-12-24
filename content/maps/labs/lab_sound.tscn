@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://content/maps/labs/lab_sound.gd" id="1_lab"]
+[ext_resource type="Script" path="res://game/ui/tactical_camera.gd" id="2_camera"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+fog_enabled = true
+fog_density = 0.0015
+
+[node name="SoundLab" type="Node3D"]
+script = ExtResource("1_lab")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+position = Vector3(0, 20, 0)
+rotation_degrees = Vector3(-55, 35, 0)
+shadow_enabled = true
+
+[node name="TacticalCamera" type="Node3D" parent="."]
+script = ExtResource("2_camera")
+bounds_half_extent = 1500.0
+
+[node name="Camera" type="Camera3D" parent="TacticalCamera"]
+position = Vector3(0, 36, 36)
+rotation_degrees = Vector3(-45, 0, 0)
+current = true
+far = 3000.0

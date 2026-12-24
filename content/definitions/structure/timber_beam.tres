@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StructureMaterial" format=3]
+
+[ext_resource type="Script" path="res://game/destruction/structure_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+material_id = "timber_beam"
+display_name = "Viga de madera"
+density = 550.0
+compression = 4000000.0
+tension = 8000000.0
+shear = 600000.0
+blast_z = 0.9
+color = Color(0.5, 0.36, 0.22, 1)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CoverWeights" format=3]
+
+[ext_resource type="Script" path="res://game/ai/cover_weights.gd" id="1_weights"]
+
+[resource]
+script = ExtResource("1_weights")
+protection = 1.0
+opportunity = 0.5
+peek_opportunity = 0.5
+route_cost = 0.4
+route_exposure = 0.4
+congestion = 0.3
+hysteresis = 0.15
+min_hold_seconds = 3.0
+protected_threshold = 0.5
+search_radius = 12.0
+max_candidates = 8

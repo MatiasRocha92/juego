@@ -1,0 +1,34 @@
+# Cachés del motor y builds
+.godot/
+*.translation
+export_presets.cfg
+builds/
+
+# Ejecutable local de Godot (no versionar)
+Godot_*.exe
+
+# Cachés y builds del laboratorio Unreal
+unreal/**/Saved/
+unreal/**/Intermediate/
+unreal/**/DerivedDataCache/
+unreal/**/Binaries/
+
+# Pruebas, capturas y simulaciones: solo en la PC (se conserva el .gdignore para que Godot no las importe)
+/logs/*
+!/logs/.gdignore
+*.log
+
+# Papelera del laboratorio de sonido
+_quitados/
+
+# Respaldos locales; el de JUG-026 sí se sube: lo usa tools/retarget_mocap.py
+backup_*/
+!/assets/characters/backup_jug026_2026-10-28/
+
+# Temporales
+__pycache__/
+*.pyc
+*.blend[0-9]
+*.tmp
+.claude/*.lock
+.claude/settings.local.json

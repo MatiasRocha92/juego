@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StructureMaterial" format=3]
+
+[ext_resource type="Script" path="res://game/destruction/structure_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+material_id = "partition"
+display_name = "Tabique"
+density = 900.0
+compression = 500000.0
+tension = 800.0
+shear = 2500.0
+blast_z = 1.3
+color = Color(0.8, 0.77, 0.7, 1)

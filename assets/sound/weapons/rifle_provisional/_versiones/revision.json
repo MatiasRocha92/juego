@@ -1,0 +1,52 @@
+{
+	"files": {
+		"shot/shot_03.wav": {
+			"clipped": 0,
+			"duration": 0.151104166666667,
+			"loudness_db": -18.2104642844079,
+			"peak": 0.6522216796875,
+			"quality": true,
+			"stamp": "1796184921:14550",
+			"warnings": []
+		},
+		"tail/tail_09.wav": {
+			"clipped": 0,
+			"duration": 0.888,
+			"loudness_db": -18.1253450181684,
+			"peak": 0.891143798828125,
+			"quality": true,
+			"stamp": "1796184693:85292",
+			"warnings": [
+				{
+					"at_s": 0.0,
+					"code": "leading_silence",
+					"severity": 0,
+					"text": "Empieza con 151 ms de silencio: en el juego el sonido llegaría tarde. Usá «Quitar silencio del principio y del final». (Si es una cola grabada, es normal: la cola empieza en el instante del disparo y el eco llega después.) (normal en una cola: empieza junto con el disparo)"
+				}
+			]
+		},
+		"tail/tail_14.wav": {
+			"clipped": 0,
+			"duration": 0.988729166666667,
+			"loudness_db": -24.3159222064127,
+			"peak": 0.8912353515625,
+			"quality": true,
+			"stamp": "1796185805:94962",
+			"warnings": [
+				{
+					"at_s": 0.0,
+					"code": "leading_silence",
+					"severity": 0,
+					"text": "Empieza con 151 ms de silencio: en el juego el sonido llegaría tarde. Usá «Quitar silencio del principio y del final». (Si es una cola grabada, es normal: la cola empieza en el instante del disparo y el eco llega después.) (normal en una cola: empieza junto con el disparo)"
+				},
+				{
+					"at_s": 0.988729166666667,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		}
+	},
+	"version": 1
+}

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SoundEventDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_event_definition.gd" id="1_8ugje"]
+
+[resource]
+script = ExtResource("1_8ugje")
+event_id = "m242_25mm"
+display_name = "M242 Bushmaster 25 mm (HEI-T)"
+category = 0
+volume_db = 12.0
+audible_range_m = 2500.0
+pitch_random_semitones = 2.1
+volume_variation_db = 2.9
+echo_amount = 0.05
+tail_volume_db = -16.5
+priority = 38
+explosive_ids = PackedStringArray()
+weapon_ids = PackedStringArray("m242_25mm")
+material_ids = PackedStringArray()
+source_ids = PackedStringArray()
+cooldown_s = 0.08
+max_instances = 12
+far_blend_m = Vector2(70, 120)
+far_range_m = 670.0

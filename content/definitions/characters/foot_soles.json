@@ -1,0 +1,93 @@
+{
+	"A": {
+		"soles": {
+			"Foot.L": [
+				[
+					-0.0735,
+					-0.0383,
+					0.1386
+				],
+				[
+					0.0338,
+					0.2348,
+					0.0524
+				]
+			],
+			"Foot.R": [
+				[
+					0.0742,
+					-0.0424,
+					0.138
+				],
+				[
+					-0.0137,
+					0.2224,
+					0.0457
+				]
+			]
+		},
+		"sinking": {
+			"prone_transition_compressed": 0.252,
+			"get_up": 0.23,
+			"down": 0.091,
+			"pickup": 0.091,
+			"grip": 0.048,
+			"prone_transition": 0.022,
+			"wounded_walk": 0.019,
+			"walk_compressed": 0.017,
+			"drag": 0.012,
+			"walk_back": 0.006,
+			"run": 0.005,
+			"trot_aim": 0.005,
+			"sprint": 0.005,
+			"brake_aim": 0.005,
+			"brake": 0.005
+		}
+	},
+	"B": {
+		"soles": {
+			"Foot.L": [
+				[
+					-0.0255,
+					-0.0463,
+					0.138
+				],
+				[
+					-0.0708,
+					0.2135,
+					0.0366
+				]
+			],
+			"Foot.R": [
+				[
+					0.0213,
+					-0.0454,
+					0.1398
+				],
+				[
+					0.0666,
+					0.2138,
+					0.0369
+				]
+			]
+		},
+		"sinking": {
+			"prone_transition_compressed": 0.298,
+			"get_up": 0.231,
+			"down": 0.094,
+			"pickup": 0.087,
+			"prone_transition": 0.082,
+			"grip": 0.05,
+			"wounded_walk": 0.02,
+			"walk_compressed": 0.016,
+			"drag": 0.01,
+			"crouch_transition": 0.008,
+			"run": 0.007,
+			"trot_aim": 0.007,
+			"sprint": 0.007,
+			"brake_aim": 0.004,
+			"brake": 0.004,
+			"crouch_transition_aim": 0.004
+		}
+	}
+}

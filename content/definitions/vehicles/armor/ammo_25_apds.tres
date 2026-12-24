@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "25_apds_m791"
+display_name = "25 mm APDS-T (M791)"
+kind = 2
+caliber_mm = 25.0
+penetration_near_mm = 80.0
+near_range_m = 10.0
+penetration_far_mm = 55.0
+far_range_m = 2000.0
+ricochet_start_deg = 72.0
+ricochet_full_deg = 82.0
+core_damage = 90.0
+core_person_damage = 250.0
+spall_fragments = 14
+spall_damage = 22.0
+spall_person_damage = 50.0
+external_damage = 25.0
+track_damage = 12.0

@@ -1,0 +1,23 @@
+{
+	"files": {
+		"main/main_02.wav": {
+			"clipped": 0,
+			"duration": 1.56679166666667,
+			"loudness_db": -14.9546933824741,
+			"peak": 0.978729248046875,
+			"quality": true,
+			"stamp": "1797455226:300868",
+			"warnings": []
+		},
+		"tail/tail_02.wav": {
+			"clipped": 0,
+			"duration": 7.0,
+			"loudness_db": -25.7809546039232,
+			"peak": 0.25543212890625,
+			"quality": true,
+			"stamp": "1797455390:1344078",
+			"warnings": []
+		}
+	},
+	"version": 1
+}

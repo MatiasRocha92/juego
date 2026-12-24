@@ -1,0 +1,90 @@
+{
+	"files": {
+		"far/far_02.wav": {
+			"clipped": 0,
+			"duration": 0.199395833333333,
+			"loudness_db": -16.6807948728814,
+			"peak": 0.23699951171875,
+			"quality": true,
+			"stamp": "1797053440:38328",
+			"warnings": [
+				{
+					"at_s": 0.199395833333333,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		},
+		"shot/shot_02.wav": {
+			"clipped": 0,
+			"duration": 0.292520833333333,
+			"loudness_db": -17.7001662279477,
+			"peak": 0.331024169921875,
+			"quality": true,
+			"stamp": "1797053305:56208",
+			"warnings": [
+				{
+					"at_s": 0.292520833333333,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				}
+			]
+		},
+		"shot/shot_04.wav": {
+			"clipped": 0,
+			"duration": 0.496416666666667,
+			"loudness_db": -22.0931998376472,
+			"peak": 0.2740478515625,
+			"quality": true,
+			"stamp": "1797053599:95356",
+			"warnings": [
+				{
+					"at_s": 0.496416666666667,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				},
+				{
+					"at_s": 0.0118333333333333,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 2 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"shot/shot_09.wav": {
+			"clipped": 0,
+			"duration": 0.284354166666667,
+			"loudness_db": -18.0325633766409,
+			"peak": 0.2852783203125,
+			"quality": true,
+			"stamp": "1797053884:54640",
+			"warnings": [
+				{
+					"at_s": 0.284354166666667,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				},
+				{
+					"at_s": 0.0079375,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 2 clics (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		},
+		"tail/tail_02.wav": {
+			"clipped": 0,
+			"duration": 4.82347916666667,
+			"loudness_db": -25.2525913013597,
+			"peak": 0.2186279296875,
+			"quality": true,
+			"stamp": "1797053387:926152",
+			"warnings": []
+		}
+	},
+	"version": 1
+}

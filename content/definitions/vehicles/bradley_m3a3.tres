@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="VehicleDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/m242_25mm.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/m257_smoke_m76.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_vehicle_cookoff.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+main_gun = ExtResource("2")
+smoke_launcher = ExtResource("3")
+cookoff_explosive = ExtResource("4")
+vehicle_id = "bradley_m3a3"
+display_name = "M3A3 Bradley"
+mass_kg = 30000.0
+engine_power_kw = 447.0
+max_speed_road_kmh = 61.0
+max_speed_field_kmh = 45.0
+max_speed_reverse_kmh = 15.0
+pivot_track_speed_kmh = 9.0
+max_acceleration = 1.5
+max_braking = 5.0
+coast_deceleration = 1.2
+max_jerk = 6.0
+max_turn_rate_deg = 24.0
+max_lateral_accel_g = 0.35
+inertia = Vector3(121000, 137000, 45000)
+anti_roll_stiffness = 60000.0
+anti_pitch = 0.55
+turret_yaw_speed_deg = 45.0
+gun_min_elevation_deg = -20.0
+gun_max_elevation_deg = 65.0
+gun_elevation_speed_deg = 30.0
+stabilized = true
+passenger_capacity = 8
+ramp_lower_seconds = 6.0
+ramp_raise_seconds = 8.0
+ramp_max_speed_kmh = 5.0
+crew_swap_seconds = 8.0
+track_repair_seconds = 25.0
+track_patch_seconds = 10.0
+ring_repair_seconds = 30.0
+spring_stiffness = 205000.0
+spring_damping = 27000.0
+suspension_travel = 0.3
+static_compression = 0.12
+track_pitch = 0.152
+track_width = 0.53
+track_thickness = 0.06
+link_mass_kg = 30.0
+track_integrity = 100.0
+model_path = "res://assets/vehicles/blue/bradley_m3a3/bradley_m3a3.glb"
+rig_path = "res://assets/vehicles/blue/bradley_m3a3/rig.json"
+link_model_path = "res://assets/vehicles/blue/bradley_m3a3/track_link.glb"

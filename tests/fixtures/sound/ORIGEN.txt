@@ -1,0 +1,4 @@
+Origen: generados para las pruebas (JUG-201) con ffmpeg ya instalado en la PC (aevalsrc, tono de 440/660 Hz entre 0,2 y 0,8 s).
+Licencia: propia (CC0). Autor: agente disenador-ux-ui.
+- tone_mono.ogg: Ogg Vorbis, mono, 44 100 Hz, 1,0 s.
+- tone_stereo.mp3: MP3 96 kbps, estéreo (canales distintos), 48 000 Hz, 1,0 s.

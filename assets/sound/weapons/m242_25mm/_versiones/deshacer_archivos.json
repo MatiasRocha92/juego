@@ -1,0 +1,172 @@
+{
+	"steps": [
+		{
+			"created": [
+				"shot/shot_02.wav"
+			],
+			"moved": [
+				[
+					"shot/shot_01.mp3",
+					"_quitados/shot/shot_01.mp3"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: shot_01.mp3",
+			"time": "2026-12-12 02:28:25"
+		},
+		{
+			"created": [
+				"tail/tail_01.wav"
+			],
+			"moved": [],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar tail_01.wav",
+			"time": "2026-12-12 02:28:50"
+		},
+		{
+			"created": [
+				"tail/tail_02.wav"
+			],
+			"moved": [
+				[
+					"tail/tail_01.wav",
+					"_quitados/tail/tail_01.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: tail_01.wav",
+			"time": "2026-12-12 02:29:47"
+		},
+		{
+			"created": [
+				"far/far_01.wav"
+			],
+			"moved": [],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar far_01.wav",
+			"time": "2026-12-12 02:29:59"
+		},
+		{
+			"created": [
+				"far/far_02.wav"
+			],
+			"moved": [
+				[
+					"far/far_01.wav",
+					"_quitados/far/far_01.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: far_01.wav",
+			"time": "2026-12-12 02:30:40"
+		},
+		{
+			"created": [
+				"shot/shot_03.mp3"
+			],
+			"moved": [],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar shot_03.mp3",
+			"time": "2026-12-12 02:32:08"
+		},
+		{
+			"created": [
+				"shot/shot_04.wav"
+			],
+			"moved": [
+				[
+					"shot/shot_03.mp3",
+					"_quitados/shot/shot_03.mp3"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: shot_03.mp3",
+			"time": "2026-12-12 02:33:19"
+		},
+		{
+			"created": [
+				"shot/shot_05.mp3"
+			],
+			"moved": [],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar shot_05.mp3",
+			"time": "2026-12-12 02:33:38"
+		},
+		{
+			"created": [
+				"shot/shot_06.wav"
+			],
+			"moved": [
+				[
+					"shot/shot_05.mp3",
+					"_quitados/shot/shot_05.mp3"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "convertido a WAV: shot_05.mp3",
+			"time": "2026-12-12 02:34:27"
+		},
+		{
+			"created": [
+				"shot/shot_07.wav"
+			],
+			"moved": [
+				[
+					"shot/shot_06.wav",
+					"_quitados/shot/shot_06.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_06.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "recortar silencio: shot_06.wav",
+			"time": "2026-12-12 02:34:54"
+		},
+		{
+			"created": [],
+			"moved": [
+				[
+					"shot/shot_07.wav",
+					"_quitados/shot/shot_07.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_06.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_07.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "quitar shot_07.wav",
+			"time": "2026-12-12 02:37:01"
+		},
+		{
+			"created": [
+				"shot/shot_08.wav"
+			],
+			"moved": [],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_06.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_07.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "agregar shot_08.wav",
+			"time": "2026-12-12 02:37:10"
+		},
+		{
+			"created": [
+				"shot/shot_09.wav"
+			],
+			"moved": [
+				[
+					"shot/shot_08.wav",
+					"_quitados/shot/shot_08.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_06.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_07.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_08.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "editado en el editor de audio: shot_08.wav",
+			"time": "2026-12-12 02:38:04"
+		},
+		{
+			"created": [],
+			"moved": [
+				[
+					"shot/shot_04.wav",
+					"_quitados/shot/shot_04.wav"
+				]
+			],
+			"origins": "[shot/shot_01.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_02.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[tail/tail_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_01.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[far/far_02.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_03.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_04.wav]\n\norigen=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_05.mp3]\n\norigen=\"sin anotar\"\nfuente=\"sin anotar\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_06.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_07.wav]\n\norigen=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nfuente=\"sin anotar (convertido a WAV en el laboratorio) (recortar silencio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_08.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV)\"\nautor=\"\"\nlicencia=\"desconocido\"\n\n[shot/shot_09.wav]\n\norigen=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nfuente=\"sin anotar (Closeup of M2 Bradley Firing (HD).mp3 convertido a WAV) (editado en el editor de audio en el laboratorio)\"\nautor=\"\"\nlicencia=\"desconocido\"\n",
+			"text": "quitar shot_04.wav",
+			"time": "2026-12-12 02:38:21"
+		}
+	],
+	"version": 1
+}

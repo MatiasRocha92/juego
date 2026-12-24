@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SeverityProfile" format=3]
+
+[ext_resource type="Script" path="res://game/combat/severity_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+profile_id = "crush"
+damage_type = "crush"
+head_is_critical = true
+critical_overkill = 25.0
+fatal_overkill = 150.0
+downed_bleed_seconds = 45.0
+critical_window_seconds = 20.0

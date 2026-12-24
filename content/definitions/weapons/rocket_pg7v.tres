@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RocketDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/rocket_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/armor/ammo_pg7v_heat.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/explosive_pg7v.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+rocket_id = "rpg7_pg7v"
+display_name = "RPG-7 PG-7V"
+armor = ExtResource("2")
+warhead = ExtResource("3")
+muzzle_velocity = 117.0

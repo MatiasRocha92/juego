@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SoundEventDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_event_definition.gd" id="1_h4gwf"]
+
+[resource]
+script = ExtResource("1_h4gwf")
+event_id = "vehicle_cookoff"
+display_name = "Explosión de M3A3 Bradley (munición)"
+volume_db = 12.0
+pitch_random_semitones = 1.0
+echo_amount = 0.0
+tail_volume_db = -9.5
+priority = 95
+explosive_ids = PackedStringArray("vehicle_cookoff")
+weapon_ids = PackedStringArray()
+material_ids = PackedStringArray()
+source_ids = PackedStringArray()
+reference_distance_m = 28.0

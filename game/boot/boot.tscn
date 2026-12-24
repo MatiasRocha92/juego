@@ -1,0 +1,324 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/boot/boot.gd" id="1_boot"]
+
+[node name="Boot" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_boot")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0901961, 0.0941176, 0.0862745, 1)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="TopBar" type="PanelContainer" parent="Layout"]
+layout_mode = 2
+theme_type_variation = &"TopBar"
+
+[node name="TopRow" type="HBoxContainer" parent="Layout/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Layout/TopBar/TopRow"]
+layout_mode = 2
+theme_type_variation = &"BarTitleLabel"
+text = "Modo DEV"
+
+[node name="VSeparator" type="VSeparator" parent="Layout/TopBar/TopRow"]
+layout_mode = 2
+
+[node name="Subtitle" type="Label" parent="Layout/TopBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 13
+text = "Herramientas para armar y probar el juego"
+text_overrun_behavior = 3
+
+[node name="QuitButton" type="Button" parent="Layout/TopBar/TopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Cierra el juego (Esc)"
+text = "Salir del juego"
+
+[node name="Scroll" type="ScrollContainer" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Center" type="CenterContainer" parent="Layout/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Content" type="VBoxContainer" parent="Layout/Scroll/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(880, 0)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopGap" type="Control" parent="Layout/Scroll/Center/Content"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Heading" type="Label" parent="Layout/Scroll/Center/Content"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "¿Qué querés hacer?"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="Layout/Scroll/Center/Content"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Elegí una herramienta. Podés volver a este menú desde cada una."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="CardsGap" type="Control" parent="Layout/Scroll/Center/Content"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Cards" type="HBoxContainer" parent="Layout/Scroll/Center/Content"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="MapEditorCard" type="PanelContainer" parent="Layout/Scroll/Center/Content/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MapIconRow" type="HBoxContainer" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard/Body"]
+layout_mode = 2
+theme_type_variation = &"CardTitleLabel"
+text = "Creador de mapas"
+
+[node name="Description" type="Label" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard/Body"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Dibujá el terreno, poné casas, caminos y trincheras, y probá el mapa con soldados."
+autowrap_mode = 3
+
+[node name="Spacer" type="Control" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard/Body"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="OpenMapEditorButton" type="Button" parent="Layout/Scroll/Center/Content/Cards/MapEditorCard/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Abre el creador de mapas (Enter)"
+theme_type_variation = &"HeroButton"
+text = "Abrir el creador de mapas"
+
+[node name="SoundLabCard" type="PanelContainer" parent="Layout/Scroll/Center/Content/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SoundIconRow" type="HBoxContainer" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard/Body"]
+layout_mode = 2
+theme_type_variation = &"CardTitleLabel"
+text = "Laboratorio de sonido"
+
+[node name="Description" type="Label" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard/Body"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Escuchá los sonidos de cerca y de lejos, en campo, pueblo o bosque, y revisá tus grabaciones."
+autowrap_mode = 3
+
+[node name="Spacer" type="Control" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard/Body"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="OpenSoundLabButton" type="Button" parent="Layout/Scroll/Center/Content/Cards/SoundLabCard/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BigButton"
+text = "Abrir el laboratorio de sonido"
+
+[node name="FoldGap" type="Control" parent="Layout/Scroll/Center/Content"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LabsFold" type="FoldableContainer" parent="Layout/Scroll/Center/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Escenas de prueba de la IA, la física y los efectos. Clic para abrir o cerrar."
+folded = true
+title = "Laboratorios (desarrollo)"
+
+[node name="LabsBox" type="VBoxContainer" parent="Layout/Scroll/Center/Content/LabsFold"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LabsHint" type="Label" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Escenas de prueba de la IA, la física y los efectos. No hacen falta para crear mapas. Pasá el mouse por un botón para ver qué prueba y sus teclas."
+autowrap_mode = 3
+
+[node name="LabsGrid" type="GridContainer" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="OpenFieldLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Campo de batalla de prueba"
+alignment = 0
+
+[node name="OpenPostureLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Posturas y coberturas"
+alignment = 0
+
+[node name="OpenMedicalLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Heridos y botiquines"
+alignment = 0
+
+[node name="OpenWeaponSpaceButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Fusil aislado (ayudas visibles)"
+alignment = 0
+
+[node name="OpenHouseLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Casa de una planta"
+alignment = 0
+
+[node name="OpenVaultLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Saltar obstáculos"
+alignment = 0
+
+[node name="OpenTwoStoreyLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Casa de dos plantas"
+alignment = 0
+
+[node name="OpenProceduralLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Casa generada"
+alignment = 0
+
+[node name="OpenCraterLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Cráteres"
+alignment = 0
+
+[node name="OpenDestructionLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Destrucción de casas"
+alignment = 0
+
+[node name="OpenExplosionLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Explosiones"
+alignment = 0
+
+[node name="OpenVehicleLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Vehículos"
+alignment = 0
+
+[node name="BottomGap" type="Control" parent="Layout/Scroll/Center/Content"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="StatusBar" type="PanelContainer" parent="Layout"]
+layout_mode = 2
+theme_type_variation = &"StatusBar"
+
+[node name="Row" type="HBoxContainer" parent="Layout/StatusBar"]
+layout_mode = 2
+
+[node name="InfoLabel" type="Label" parent="Layout/StatusBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+theme_override_font_sizes/font_size = 12
+text_overrun_behavior = 3
+
+[node name="KeysLabel" type="Label" parent="Layout/StatusBar/Row"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 12
+text = "Enter: abrir · Esc: salir del juego"

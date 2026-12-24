@@ -1,0 +1,87 @@
+{
+  "side": "red",
+  "input": "C:\\Users\\matyc\\Desktop\\juego\\assets\\characters\\source\\rifle_red_unoptimized.glb",
+  "materials_before": [
+    "Material.004",
+    "Material.001",
+    "Material.007",
+    "Material.002",
+    "Material.005",
+    "Material.008",
+    "Material.011",
+    "Material",
+    "Material.003",
+    "Material.009",
+    "Material.010"
+  ],
+  "images_before": [
+    "Material.001_Base_color 1024x1024",
+    "Material.001_Metallic-Material.001_Roughness 1024x1024",
+    "Material.001_Normal_DirectX 1024x1024",
+    "Material.002_Base_color 1024x1024",
+    "Material.002_Metallic-Material.002_Roughness 1024x1024",
+    "Material.002_Normal_DirectX 1024x1024",
+    "Material.003_Base_color 1024x1024",
+    "Material.003_Metallic-Material.003_Roughness 1024x1024",
+    "Material.003_Normal_DirectX 1024x1024",
+    "Material.004_Base_color 1024x1024",
+    "Material.004_Metallic-Material.004_Roughness 1024x1024",
+    "Material.004_Normal_DirectX 1024x1024",
+    "Material.005_Base_color 1024x1024",
+    "Material.005_Metallic-Material.005_Roughness 1024x1024",
+    "Material.005_Normal_DirectX 1024x1024",
+    "Material.007_Base_color 1024x1024",
+    "Material.007_Metallic-Material.007_Roughness 1024x1024",
+    "Material.007_Normal_DirectX 1024x1024",
+    "Material.008_Base_color 1024x1024",
+    "Material.008_Metallic-Material.008_Roughness 1024x1024",
+    "Material.008_Normal_DirectX 1024x1024",
+    "Material.009_Base_color 1024x1024",
+    "Material.009_Metallic-Material.009_Roughness 1024x1024",
+    "Material.009_Normal_DirectX 1024x1024",
+    "Material.010_Metallic-Material.010_Roughness 1024x1024",
+    "Material.010_Normal_DirectX 1024x1024",
+    "Material.011_Base_color 1024x1024",
+    "Material.011_Metallic-Material.011_Roughness 1024x1024",
+    "Material.011_Normal_DirectX 1024x1024",
+    "Material_Base_color 1024x1024",
+    "Material_Metallic-Material_Roughness 1024x1024",
+    "Material_Normal_DirectX 1024x1024"
+  ],
+  "pieces": {
+    "Magazine": {
+      "mesh": "Cube.001_Cube",
+      "vertices": 1018,
+      "triangles": 700,
+      "primitives_before": 1
+    },
+    "Muzzle": {
+      "mesh": "Cube.003_Cube.001",
+      "vertices": 1468,
+      "triangles": 1456,
+      "primitives_before": 1
+    },
+    "Rifle body": {
+      "mesh": "Cube.003_Cube.005",
+      "vertices": 7673,
+      "triangles": 4995,
+      "primitives_before": 10
+    }
+  },
+  "atlas": {
+    "kind": "baked",
+    "size": 2048,
+    "islands": 1634,
+    "degenerate_islands": 92,
+    "texels_per_metre": 1975.9,
+    "coverage": 0.943
+  },
+  "materials_after": [
+    "rifle_red_atlas"
+  ],
+  "images_after": [
+    "rifle_red_atlas_color 2048x2048",
+    "rifle_red_atlas_orm 2048x2048",
+    "rifle_red_atlas_normal 2048x2048"
+  ]
+}

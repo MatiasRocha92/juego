@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="VehicleSmokeLauncherDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_smoke_launcher_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+launcher_id = "m257_wp"
+display_name = "2 × M257 (granadas de fósforo blanco) y humo de motor"
+reserve_grenades = 8
+reload_seconds = 45.0
+ripple_seconds = 0.06
+launch_speed = 21.6
+launch_elevation_deg = 25.0
+fuse_seconds = 1.53
+cloud_size = Vector3(10, 8, 7)
+cloud_grow_seconds = 3.0
+cloud_seconds = 15.0
+cloud_fade_seconds = 8.0
+burst_radius_m = 2.0
+white_phosphorus = true
+wp_speed_min = 9.0
+wp_speed_max = 17.0
+wp_burn_min_seconds = 6.0
+wp_burn_max_seconds = 18.0
+engine_smoke = true
+engine_smoke_max_seconds = 900.0
+engine_smoke_interval = 1.0
+engine_smoke_cloud_size = Vector3(7, 3.5, 7)
+engine_smoke_cloud_seconds = 40.0

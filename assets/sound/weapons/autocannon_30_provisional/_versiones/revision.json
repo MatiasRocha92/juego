@@ -1,0 +1,33 @@
+{
+	"files": {
+		"shot/shot_04.wav": {
+			"clipped": 0,
+			"duration": 0.158104166666667,
+			"loudness_db": -10.9903735116769,
+			"peak": 0.7706298828125,
+			"quality": true,
+			"stamp": "1797053099:30400",
+			"warnings": [
+				{
+					"at_s": 0.158104166666667,
+					"code": "abrupt_end",
+					"severity": 1,
+					"text": "Corta de golpe al final: el sonido sigue fuerte hasta el último instante y se va a oír un corte o un clic. Usá «Fundido de salida»."
+				},
+				{
+					"at_s": 0.0,
+					"code": "dc_offset",
+					"severity": 1,
+					"text": "La onda está corrida hacia un lado (corrimiento del cero, 1.3 %): quita espacio antes de saturar y puede hacer clics al cortar. Se arregla con el ecualizador: «quitar graves» en 20 Hz."
+				},
+				{
+					"at_s": 0.00545833333333333,
+					"code": "click",
+					"severity": 1,
+					"text": "Hay 1 clic (un salto brusco de la onda que se oye como un «tic»). Elegí el tramo y usá un fundido corto o «Silenciar»."
+				}
+			]
+		}
+	},
+	"version": 1
+}

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StructureMaterial" format=3]
+
+[ext_resource type="Script" path="res://game/destruction/structure_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+material_id = "brick"
+display_name = "Ladrillo"
+density = 1800.0
+compression = 1000000.0
+tension = 1500.0
+shear = 5000.0
+blast_z = 0.8
+color = Color(0.72, 0.45, 0.36, 1)

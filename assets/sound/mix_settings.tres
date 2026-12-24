@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SoundMixSettings" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_mix_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+slow_motion_audio = 0
+max_voices = 40
+weapons_voices = 16
+explosions_voices = 8
+impacts_voices = 10
+speech_voices = 6
+ambience_voices = 6
+ui_voices = 4
+steal_margin = 5.0
+hdr_window_db = 35.0
+hdr_hold_s = 1.0
+hdr_release_db_per_s = 10.0
+limiter_ceiling_db = -1.0
+master_threshold_db = -12.0
+master_ratio = 3.0
+duck_threshold_db = -30.0
+duck_ratio = 3.0
+slow_motion_fade_s = 0.25

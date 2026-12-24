@@ -1,0 +1,60 @@
+{
+	"files": {
+		"_quitados/main/main_02.wav": {
+			"previous": "_quitados/main/main_01.mp3",
+			"reason": "convertido a WAV",
+			"replaced_at": "2026-12-12 02:46:02"
+		},
+		"_quitados/tail/tail_03.wav": {
+			"previous": "_quitados/tail/tail_02.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 03:00:41"
+		},
+		"_quitados/tail/tail_05.wav": {
+			"previous": "_quitados/tail/tail_04.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 03:01:19"
+		},
+		"_quitados/tail/tail_07.wav": {
+			"previous": "_quitados/tail/tail_06.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 03:05:37"
+		},
+		"_quitados/tail/tail_11.wav": {
+			"previous": "_quitados/tail/tail_10.wav",
+			"reason": "suavizar bordes",
+			"replaced_at": "2026-12-16 00:48:42"
+		},
+		"_quitados/tail/tail_12.wav": {
+			"previous": "_quitados/tail/tail_11.wav",
+			"reason": "recortar silencio",
+			"replaced_at": "2026-12-16 00:48:51"
+		},
+		"_quitados/tail/tail_13.wav": {
+			"previous": "_quitados/tail/tail_12.wav",
+			"reason": "pasar a mono",
+			"replaced_at": "2026-12-16 00:48:53"
+		},
+		"far/far_02.wav": {
+			"previous": "_quitados/far/far_01.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 03:06:55"
+		},
+		"main/main_03.wav": {
+			"previous": "_quitados/main/main_02.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:47:40"
+		},
+		"main/main_05.wav": {
+			"previous": "_quitados/main/main_04.wav",
+			"reason": "editado en el editor de audio",
+			"replaced_at": "2026-12-12 02:48:44"
+		},
+		"tail/tail_14.wav": {
+			"previous": "_quitados/tail/tail_13.wav",
+			"reason": "fundido de salida",
+			"replaced_at": "2026-12-16 00:49:01"
+		}
+	},
+	"version": 1
+}

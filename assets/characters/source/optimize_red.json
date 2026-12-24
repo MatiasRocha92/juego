@@ -1,0 +1,58 @@
+{
+  "side": "red",
+  "ratio": 0.7,
+  "size": 2048,
+  "parts": {
+    "red uniform 0": [
+      1429,
+      1389
+    ],
+    "red uniform 1": [
+      1477,
+      1299
+    ],
+    "red uniform 2": [
+      1656,
+      1290
+    ],
+    "red uniform 4": [
+      523,
+      523
+    ],
+    "red uniform 5": [
+      2412,
+      2130
+    ],
+    "red uniform 6": [
+      1046,
+      1046
+    ],
+    "red uniform 7": [
+      1774,
+      1774
+    ],
+    "red uniform 3": [
+      1676,
+      1676
+    ]
+  },
+  "triangles": [
+    11993,
+    11127
+  ],
+  "materials_before": [
+    "Material.006",
+    "PackedMaterial2mat",
+    "Material.012",
+    "Material.013",
+    "PackedMaterial1mat",
+    "Material.014",
+    "Material.015",
+    "PackedMaterial0mat",
+    "PackedMaterial1mat.001",
+    "Material.017"
+  ],
+  "materials_after": [
+    "soldier_red_atlas"
+  ]
+}
