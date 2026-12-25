@@ -12,11 +12,17 @@ const STEP_RAD: float = 0.07
 const BARE_WHEEL_WIDTH: float = 0.6
 ## En un camino (set_on_road) la oruga pisa el pavimento: casi no marca.
 const ROAD_FACTOR: float = 0.1
+## JUG-272: ancho de la tierra corrida a cada lado en el barro (m); en lo demás, GroundMarks.BERM_M.
+const MUD_BERM_M: float = 0.42
 
 var marks: GroundMarks
 ## JUG-268: surcos (puede faltar).
 var ruts: TerrainRuts
 ## JUG-269: bordes de trinchera que se desmoronan al pisarlos (puede faltar).
+## JUG-272: relieve de la huella en el barro (puede faltar).
+var patches: RutPatches
+## JUG-271: la oruga borra las pisadas que aplasta (puede faltar).
+var footprints: Footprints
 var trenches: TrenchService
 var vehicles: Array[TrackedVehicle] = []
 ## Por vehículo: [centro xz de la oruga izquierda, de la derecha, rumbo de cada una] de su última pisada.
@@ -83,7 +89,13 @@ func mark(v: TrackedVehicle, force: bool = false) -> int:
 		var length := front - first + v.rig.contact_radius * 2.0
 		var width := v.rig.track_width * (BARE_WHEEL_WIDTH if broken else 1.0)
 		var strength := marks.softness_at(middle) * (ROAD_FACTOR if v.state.on_road else 1.0)
-		marks.stamp(Vector3(center.x, middle.y, center.y), forward, length, width, strength)
+		var berm := GroundMarks.BERM_M
+		if patches != null and not v.state.on_road:
+			berm = lerpf(berm, MUD_BERM_M, patches.mud_at(middle))
+			patches.cover(Vector3(center.x, middle.y, center.y), forward, length, width, berm)
+		marks.stamp(Vector3(center.x, middle.y, center.y), forward, length, width, strength, berm)
+		if footprints != null:
+			footprints.erase_rect(Vector3(center.x, middle.y, center.y), forward, length, width)
 		# JUG-268: hunde según lo que avanzó la oruga (o lo que raspó girando: un cuarto del largo por radián) desde la
 		# pisada anterior; la primera (recién puesto) no cava.
 		if ruts != null and before != Vector2.INF and not v.state.on_road:

@@ -15,6 +15,12 @@ extends TestSuite
 ##   le derrumba el borde (tierra contra la pared).
 ## - GM-06 (JUG-270): senderos: un paso gasta poco; veinte pasos por el mismo lugar tumban el pasto y apisonan, sin
 ##   pasar del tope (no se dibujan tacos) y sin pisar la dirección de una huella de oruga; en asfalto no apisona.
+## - GM-07 (JUG-271): pisadas: solo en suelo blando; una encima de otra la reemplaza; la oruga y el cráter las borran; si
+##   el suelo baja, bajan; se guardan y se recuperan; en la partida, un soldado que cruza barro deja pisadas alternadas
+##   (izquierda y derecha) hacia donde camina, y en el pasto ninguna.
+## - GM-08 (JUG-272): relieve de la oruga en el barro: solo celdas de barro cerca del rectángulo pisado; la tierra corrida
+##   es más ancha en el barro; las alturas que lee la placa siguen al terreno; se guarda; una trinchera saca las suyas; en
+##   la partida el Bradley que cruza barro las crea bajo sus orugas y hunde más que en el pasto.
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
 const MORTAR_120: ExplosiveDefinition = preload("res://content/definitions/weapons/explosive_mortar_120.tres")
@@ -26,7 +32,11 @@ func run() -> void:
 	_check_ruts()
 	_check_slump()
 	_check_paths()
+	_check_prints()
+	_check_patches()
 	await _check_bradley()
+	await _check_mud_crossing()
+	await _check_walker()
 
 
 func _check_data() -> void:
@@ -157,6 +167,224 @@ func _check_paths() -> void:
 		"GM-06: un paso: pasto %.2f, apisonado %.2f; veinte: %.2f, %.2f; sesenta: apisonado %.2f (tope %.2f); sobre una huella la dirección queda (%.2f → %.2f); en asfalto apisona %.2f" % [
 			once.b, once.r, many.b, many.r, lots.r, GroundMarks.WEAR_R_MAX, track_before.g, track_after.g, on_asphalt.r])
 	marks.free()
+
+
+func _check_prints() -> void:
+	var map := MapData.create(64, "prueba_pisadas")
+	map.ground_layer_index("proc_grass")
+	var mud := map.ground_layer_index("brown_mud")
+	_paint_mud(map, mud, -20.0, 20.0)
+	var prints := Footprints.new()
+	prints.setup(null, map)
+	tree.root.add_child(prints)
+	var soft := prints.soft_at(Vector3(0, 0, 0))
+	var on_grass := prints.soft_at(Vector3(28, 0, 0))
+	var refused := not prints.add(Vector3(28, 0, 0), Vector2(1, 0), 1.0, on_grass)
+	for k in 10:
+		prints.add(Vector3(k * 0.7, 0, 0.1 if k % 2 == 0 else -0.1), Vector2(1, 0), 1.0 if k % 2 == 0 else -1.0, soft)
+	prints.add(Vector3(0.05, 0, 0.1), Vector2(0, 1), 1.0, soft)
+	var overlapped := prints.count()
+	var saved := prints.capture()
+	var empty := Footprints.new()
+	empty.setup(null, map)
+	refused = refused and empty.capture().is_empty()
+	empty.free()
+	var copy := Footprints.new()
+	copy.setup(null, map)
+	copy.restore(saved)
+	var a := prints.near(Vector3(2.8, 0, 0.1), 0.05)
+	var b := copy.near(Vector3(2.8, 0, 0.1), 0.05)
+	var same := copy.count() == overlapped and a.size() == 1 and b.size() == 1 and absf(angle_difference(a[0]["yaw"], b[0]["yaw"])) < 0.001 \
+		and is_equal_approx(a[0]["foot"], b[0]["foot"]) and absf(float(a[0]["strength"]) - float(b[0]["strength"])) < 0.001
+	# El suelo baja 10 cm: la pisada baja con él.
+	var y_before := _print_height(prints)
+	for i in map.heights.size():
+		map.heights[i] -= 0.1
+	prints.reseat(Rect2i(0, 0, map.side(), map.side()))
+	var dropped := y_before - _print_height(prints)
+	prints.erase_rect(Vector3(0.7, 0, 0), Vector2(1, 0), 2.0, 0.53)
+	var after_track := prints.count()
+	prints.erase_circle(Vector3(4.2, 0, 0), 1.0)
+	var after_crater := prints.count()
+	# El tope: la más vieja deja lugar.
+	for k in Footprints.MAX_PRINTS + 50:
+		prints.add(Vector3(-19.0 + 0.4 * (k % 95), 0, -20.0 + 0.5 * (k / 95)), Vector2(1, 0), 1.0, 1.0)
+	check(soft > 0.95 and on_grass == 0.0 and refused and overlapped == 10 and same and absf(dropped - 0.1) < 0.001
+			and after_track == 7 and after_crater == 4 and prints.count() <= Footprints.MAX_PRINTS,
+		"GM-07: barro %.2f, pasto %.2f (no marca %s); encimadas quedan %d de 11; guardadas y recuperadas %s; el suelo baja y bajan %.2f m; tras la oruga %d, tras el cráter %d; lleno %d (tope %d)" % [
+			soft, on_grass, refused, overlapped, same, dropped, after_track, after_crater, prints.count(), Footprints.MAX_PRINTS])
+	copy.free()
+	prints.free()
+
+
+func _check_patches() -> void:
+	var map := MapData.create(64, "prueba_relieve")
+	map.ground_layer_index("proc_grass")
+	_paint_mud(map, map.ground_layer_index("brown_mud"), -20.0, 0.0)
+	var patches := RutPatches.new()
+	patches.setup(null, map)
+	var added := patches.cover(Vector3(-10.5, 0, 0.5), Vector2(0, 1), 4.0, 0.53, 0.42)
+	var again := patches.cover(Vector3(-10.5, 0, 0.5), Vector2(0, 1), 4.0, 0.53, 0.42)
+	var on_grass := patches.cover(Vector3(15, 0, 0), Vector2(0, 1), 4.0, 0.53, 0.42)
+	var here := patches.has_cell_at(Vector3(-10.5, 0, 0.5)) and patches.has_cell_at(Vector3(-11.1, 0, 1.5)) and not patches.has_cell_at(Vector3(-5, 0, 0))
+	# La altura que lee la placa (un vértice de más a cada lado).
+	map.heights[map.index_of(21, 32)] = -0.2
+	patches._on_heights_changed(Rect2i(21, 32, 1, 1))
+	var key := Vector2i(0, 1)
+	var layer: int = patches._layer_of.get(key, -1)
+	var read := patches._height_images[layer].get_pixel(21 + 1, 0 + 1).r if layer >= 0 else INF
+	var copy := RutPatches.new()
+	copy.setup(null, map)
+	copy.restore(patches.capture())
+	var same := copy.cell_count() == patches.cell_count() and copy.has_cell_at(Vector3(-10.5, 0, 0.5))
+	# Más celdas que el lugar inicial.
+	for x in range(-18, -2, 2):
+		copy.cover(Vector3(x, 0, 0), Vector2(0, 1), 60.0, 0.53, 0.42)
+	var grown := copy.cell_count()
+	copy.clear()
+	copy.capture()
+	var marks := GroundMarks.new()
+	marks.setup(null, map)
+	marks.stamp(Vector3(-10, 0, 0), Vector2(0, 1), 4.0, 0.53, 1.0, 0.42)
+	marks.stamp(Vector3(10, 0, 0), Vector2(0, 1), 4.0, 0.53, 1.0)
+	var wide := marks.value_at(Vector3(-10 + 0.265 + 0.25, 0, 0)).a
+	var narrow := marks.value_at(Vector3(10 + 0.265 + 0.25, 0, 0)).a
+	check(added >= 12 and added <= 30 and again == 0 and on_grass == 0 and here and absf(read + 0.2) < 0.001 and same
+			and grown > RutPatches.START_CELLS and copy.cell_count() == 0 and wide > 0.4 and narrow == 0.0,
+		"GM-08: %d celdas de barro con relieve (otra vez %d, en pasto %d); la placa lee la altura %.2f; guardadas %s; crecen a %d; tierra corrida a 25 cm: barro %.2f, lo demás %.2f" % [
+			added, again, on_grass, read, same, grown, wide, narrow])
+	marks.free()
+	copy.free()
+	patches.free()
+
+
+func _check_mud_crossing() -> void:
+	var map := MapData.create(96, "prueba_barro_bradley")
+	map.ground_layer_index("proc_grass")
+	_paint_mud(map, map.ground_layer_index("brown_mud"), -40.0, 40.0)
+	map.add_spawn("A", Vector3(0, 0, 0), 0.0, 1)
+	MapLab.pending_map = map
+	var h := LabHarness.new(tree, PLAY_SCENE)
+	var lab := await h.open() as MapLab
+	var v: TrackedVehicle = lab.vehicle_force.vehicles[0] if lab.vehicle_force != null and not lab.vehicle_force.vehicles.is_empty() else null
+	if v == null:
+		check(false, "GM-08: la partida tiene un Bradley")
+	else:
+		await h.wait_physics(60)
+		var start := v.global_position
+		for i in 180:
+			v.set_drive(0.35, 0.0)
+			await tree.physics_frame
+		v.set_drive(0.0, 0.0)
+		await h.wait_physics(20)
+		lab.terrain_ruts.flush()
+		var moved := start.distance_to(v.global_position)
+		var forward := (v.global_position - start).normalized()
+		var right := forward.cross(Vector3.UP)
+		var gauge := absf(v.rig.track_x(1) - v.rig.track_x(-1))
+		var at := v.global_position - forward * (moved * 0.5) - right * gauge * 0.5
+		var sunk := 0.0
+		for k in range(-8, 9):
+			sunk = maxf(sunk, lab.terrain_ruts.sunk_at(at + forward * k * 0.4))
+		var covered := lab.rut_patches.has_cell_at(at)
+		var berm := 0.0
+		for k in 12:
+			berm = maxf(berm, lab.ground_marks.value_at(at - right * (0.265 + 0.04 * k)).a)
+		var trench := lab.trenches.add_trench(PackedVector3Array([at - right * 6.0, at + right * 6.0]))
+		var before := lab.rut_patches.cell_count()
+		lab.footprints.add(at, Vector2(1, 0), 1.0, 1.0)
+		lab.footprints.add(at + right * gauge * 0.5 - forward * 3.0, Vector2(1, 0), 1.0, 1.0)
+		trench.dig_all()
+		lab.trenches.mark_dirty(trench)
+		for i in 240:
+			if not lab.terrain.cutouts.is_empty():
+				break
+			await tree.physics_frame
+		await h.wait_physics(5)
+		var prints_left := lab.footprints.near(at, 0.1).size() == 0 and lab.footprints.near(at + right * gauge * 0.5 - forward * 3.0, 0.1).size() == 1
+		check(prints_left and moved > 2.0 and covered and sunk > 0.1 and berm > 0.4 and before > 20 and not lab.rut_patches.has_cell_at(at)
+				and lab.rut_patches.cell_count() < before and lab.rut_patches.cell_count() > 0,
+			"GM-08: el Bradley anduvo %.1f m por el barro: hunde %.3f m, tierra corrida %.2f, celda con relieve bajo la oruga %s; una trinchera saca las suyas (%d → %d) y la pisada que tapa %s" % [
+				moved, sunk, berm, covered, before, lab.rut_patches.cell_count(), prints_left])
+	h.lab.queue_free()
+	await tree.process_frame
+	await h.dispose()
+	MapLab.pending_map = null
+
+
+static func _paint_mud(map: MapData, layer: int, from_x: float, to_x: float) -> void:
+	for iz in map.side():
+		for ix in map.side():
+			var x := map.vertex_position(ix, iz).x
+			if x >= from_x and x <= to_x:
+				map.set_ground_word(map.index_of(ix, iz), MapData.FULL_WEIGHT << (8 * layer))
+
+
+static func _print_height(prints: Footprints) -> float:
+	return float(prints.near(Vector3(2.8, 0, 0.1), 0.05)[0]["height"])
+
+
+func _check_walker() -> void:
+	var map := MapData.create(96, "prueba_pisadas_partida")
+	map.ground_layer_index("proc_grass")
+	_paint_mud(map, map.ground_layer_index("brown_mud"), -12.0, 12.0)
+	map.add_spawn("A", Vector3(-10, 0, 0), 0.0, 1)
+	MapLab.pending_map = map
+	var h := LabHarness.new(tree, PLAY_SCENE)
+	var lab := await h.open() as MapLab
+	var walker: Soldier = null
+	for soldier in lab.registry.soldiers():
+		if soldier.faction_id == "A" and not soldier.is_aboard():
+			walker = soldier
+			break
+	if walker == null:
+		check(false, "GM-07: la partida tiene un soldado a pie")
+	else:
+		# Primero sin ver los pies (la cámara lejos): va por pasos.
+		var camera := Camera3D.new()
+		lab.add_child(camera)
+		camera.make_current()
+		camera.look_at_from_position(Vector3(0, 200, 90), Vector3(0, 200, 100))
+		walker.global_position = lab.map.on_ground(Vector3(-10, 0, 8))
+		await h.wait_physics(5)
+		lab.footprints.clear()
+		lab.dispatcher.submit(h.command(Command.Kind.MOVE, [walker.entity_id] as Array[String], Vector3(24, 0, 8)))
+		await h.wait_physics(150)
+		var far := _line_of(lab.footprints, walker)
+		var far_feet := lab.footprints.placed_by_feet
+		# Después mirándolo de cerca: donde se apoya el pie.
+		lab.footprints.clear()
+		for i in 150:
+			camera.look_at_from_position(walker.global_position + Vector3(0, 3, 6), walker.global_position + Vector3.UP)
+			await tree.physics_frame
+		var close := _line_of(lab.footprints, walker)
+		var close_feet := lab.footprints.placed_by_feet
+		for i in 1500:
+			if walker.global_position.x > 21.0:
+				break
+			await tree.physics_frame
+		var on_grass := 0
+		for x in range(15, 40):
+			on_grass += lab.footprints.near(Vector3(x, 0, 8), 1.0).size()
+		check(int(far["count"]) >= 3 and int(far["left"]) > 0 and int(far["right"]) > 0 and far_feet == 0 and float(far["worst"]) < 0.6
+				and int(close["count"]) >= 3 and int(close["left"]) > 0 and int(close["right"]) > 0 and close_feet >= int(close["count"]) * 0.7
+				and on_grass == 0 and not lab.footprints.capture().is_empty() and walker.global_position.x > 20.0,
+			"GM-07: en la partida, de lejos %s; de cerca %s (%d por el pie de la animación); en el pasto %d; el soldado llegó a x %.1f; %.1f µs por cuadro" % [
+				far, close, close_feet, on_grass, walker.global_position.x, float(lab.footprints.usec) / maxi(Engine.get_process_frames(), 1)])
+	h.lab.queue_free()
+	await tree.process_frame
+	await h.dispose()
+	MapLab.pending_map = null
+
+
+## Pisadas cerca del soldado: cuántas, de cada pie, y el peor desvío de su rumbo respecto a +x (rad).
+func _line_of(prints: Footprints, soldier: Soldier) -> Dictionary:
+	var out := {"count": 0, "left": 0, "right": 0, "worst": 0.0}
+	for one in prints.near(soldier.global_position, 14.0):
+		out["count"] += 1
+		out["left" if float(one["foot"]) < 0.0 else "right"] += 1
+		out["worst"] = snappedf(maxf(out["worst"], absf(angle_difference(float(one["yaw"]), -PI * 0.5))), 0.01)
+	return out
 
 
 func _check_slump() -> void:

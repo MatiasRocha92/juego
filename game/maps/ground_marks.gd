@@ -134,8 +134,8 @@ func softness_at(point: Vector3) -> float:
 
 
 ## Pisada de un rectángulo de `length` × `width` m centrado en `center` y orientado según `forward` (xz). `strength`
-## de 0 a 1 (ya con lo blando del suelo).
-func stamp(center: Vector3, forward: Vector2, length: float, width: float, strength: float) -> void:
+## de 0 a 1 (ya con lo blando del suelo). `berm_m`: ancho de la tierra corrida a cada lado (más en barro, JUG-272).
+func stamp(center: Vector3, forward: Vector2, length: float, width: float, strength: float, berm_m: float = BERM_M) -> void:
 	if map == null or strength <= 0.0 or forward.length_squared() < 1e-6:
 		return
 	var started := Time.get_ticks_usec()
@@ -143,7 +143,7 @@ func stamp(center: Vector3, forward: Vector2, length: float, width: float, stren
 	var side := Vector2(-dir.y, dir.x)
 	var half_l := length * 0.5
 	var half_w := width * 0.5
-	var reach := half_w + BERM_M
+	var reach := half_w + berm_m
 	var extent := Vector2(absf(dir.x) * half_l + absf(side.x) * reach, absf(dir.y) * half_l + absf(side.y) * reach)
 	var c := Vector2(center.x, center.z)
 	var g := fposmod(atan2(dir.y, dir.x), TAU) / TAU
@@ -163,7 +163,7 @@ func stamp(center: Vector3, forward: Vector2, length: float, width: float, stren
 			var inside := 1.0 - smoothstep(half_w - 0.05 + jag, half_w + 0.02 + jag, v)
 			var berm := 0.0
 			if v > half_w - 0.02 and v < reach + jag:
-				berm = 1.0 - absf((v - half_w - BERM_M * 0.4) / (BERM_M * 0.7))
+				berm = 1.0 - absf((v - half_w - berm_m * 0.4) / (berm_m * 0.7))
 			# Los extremos del rectángulo, suaves (la pisada siguiente se superpone).
 			inside *= 1.0 - smoothstep(half_l - 0.15, half_l, u)
 			if inside <= 0.01 and berm <= 0.01:

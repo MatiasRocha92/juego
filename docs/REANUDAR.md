@@ -11,6 +11,8 @@
 - Hecha JUG-268 (D528): surcos físicos de las orugas. Sigue el punto 6: bordes de cráteres y trincheras que se desmoronan (ángulo de reposo).
 - Hecha JUG-269 (D529): ángulo de reposo en cráteres y bordes de trinchera que ceden bajo las orugas. Siguen el punto 3 (senderos por uso: el paso repetido de soldados gasta el pasto en GroundMarks), 4 (pisadas en barro) y 8 (pasto y arbustos que reaccionan a la onda).
 - Hecha JUG-270 (D530): senderos por uso. Quedan el punto 4 (pisadas en barro: la máscara de 8 px/m no alcanza para una bota; pensar marcas propias) y el 8 (pasto y arbustos que reaccionan a la onda).
+- Hecha JUG-271 (D531): pisadas de bota en el barro. Queda el punto 8 (pasto y arbustos que reaccionan a la onda); después, creador de mapas C-13.
+- Hecha JUG-272 (D533): orugas en el barro con relieve y tierra corrida. Sigue el punto 8 (ahora JUG-273).
 - Pendiente de vehículos: JUG-254 reparación con soldados, otras armas, tripulantes. Sin commits.
 
 ## Reanudación histórica — explosiones con varias formas, 17/12/2026

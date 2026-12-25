@@ -3,7 +3,7 @@ extends Node
 
 ## JUG-268 (D528): surcos que las orugas hunden en el suelo blando. Baja las alturas del mapa (MapData.heights) bajo el
 ## rectángulo que pisa cada oruga: cada pisada hunde una parte de lo que falta hasta la profundidad máxima del suelo
-## (barro 16 cm, arado 12, tierra 9, pasto 6, grava 2; asfalto y hormigón nada), así una pasada hunde ~60 % y las
+## (barro 22 cm, arado 12, tierra 9, pasto 6, grava 2; asfalto y hormigón nada), así una pasada hunde ~60 % y las
 ## siguientes cada vez menos (la tierra se compacta). Girar en el lugar también cava.
 ## - La malla y la colisión se rehacen juntas (MapTerrain.refresh) a lo sumo cada FLUSH_SECONDS, con la zona sumada.
 ## - La navegación no se vuelve a hornear: el navmesh no guarda depresiones de menos de RUT_MAX_DEPTH (ver CR-02);
@@ -15,10 +15,10 @@ extends Node
 signal changed(area: Rect2i)
 
 const FLUSH_SECONDS: float = 0.25
-const RUT_MAX_DEPTH: float = 0.16
+const RUT_MAX_DEPTH: float = 0.22
 ## Profundidad máxima del surco por categoría de suelo (TextureLibrary). Desconocida (addon): como tierra.
 const DEPTH_BY_CATEGORY: Dictionary = {
-	"grass": 0.06, "dry_grass": 0.05, "dirt": 0.09, "mud": 0.16, "ploughed_field": 0.12, "gravel": 0.02,
+	"grass": 0.06, "dry_grass": 0.05, "dirt": 0.09, "mud": 0.22, "ploughed_field": 0.12, "gravel": 0.02,
 	"asphalt": 0.0, "concrete": 0.0, "brick-block": 0.0, "wall": 0.0,
 }
 const DEPTH_BY_TEXTURE: Dictionary = {"proc_dirt_road": 0.04}

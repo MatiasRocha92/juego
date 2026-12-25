@@ -136,6 +136,14 @@ func sole_lift(side: int) -> float:
 	return _sole_lifts[side] if active else 0.0
 
 
+## Talón y punta de la suela de un pie en el mundo, en la pose animada (vacío sin datos de suela). JUG-271: pisadas.
+func sole_points(side: int) -> PackedVector3Array:
+	var skeleton := get_skeleton()
+	if skeleton == null or _hips < 0 or _soles[side].size() < 2:
+		return PackedVector3Array()
+	return skeleton.global_transform * skeleton.get_bone_global_pose(_legs[side][2]) * _soles[side]
+
+
 ## Corrección vertical actual de un pie (m; pruebas).
 func offset(side: int) -> float:
 	return _offsets[side]

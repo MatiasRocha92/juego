@@ -53,6 +53,8 @@ var ground_marks := GroundMarks.new()
 var grass_trample := GrassTrample.new()
 ## JUG-268: surcos de las orugas.
 var terrain_ruts := TerrainRuts.new()
+var footprints := Footprints.new()
+var rut_patches := RutPatches.new()
 ## F8-1 (D296): edificios destructibles y sus escombros.
 var structures := StructureService.new()
 ## JUG-167 (D364): vallas, portones, anexos y adornos sueltos ante las explosiones.
@@ -213,6 +215,20 @@ func _start_battle() -> void:
 	terrain_ruts.name = "TerrainRuts"
 	$Services.add_child(terrain_ruts)
 	terrain_ruts.setup(terrain, map)
+	# JUG-272: relieve de las orugas en el barro.
+	rut_patches.name = "RutPatches"
+	$World.add_child(rut_patches)
+	rut_patches.setup(terrain, map)
+	terrain.cutouts_changed.connect(rut_patches.drop_cut)
+	# JUG-271: pisadas en barro y tierra blanda.
+	footprints.name = "Footprints"
+	footprints.registry = registry
+	footprints.sun = $World/Sun
+	$World.add_child(footprints)
+	footprints.setup(terrain, map)
+	craters.crater_made.connect(func(_id: String, center: Vector3, radius: float, _depth: float) -> void:
+		footprints.erase_circle(center, radius * Footprints.CRATER_REACH))
+	terrain.cutouts_changed.connect(footprints.erase_cut)
 	# JUG-267: el pasto que doblan los soldados.
 	grass_trample.name = "GrassTrample"
 	grass_trample.registry = registry
@@ -321,6 +337,8 @@ func _start_battle() -> void:
 		craters.restore_field(map.battle)
 		ground_marks.restore(map.battle.get("ground_marks", {}))
 		terrain_ruts.restore(map.battle.get("ruts", {}))
+		footprints.restore(str(map.battle.get("footprints", "")))
+		rut_patches.restore(str(map.battle.get("rut_patches", "")))
 		trenches.restore_field(map.battle.get("trenches", []))
 		roads.restore_field(map.battle.get("road_damage", []))
 		field_props.restore_state(map.battle.get("field_props", []))
@@ -404,6 +422,8 @@ func _spawn_vehicles() -> void:
 	vehicle_force.track_marker.name = "TrackMarker"
 	vehicle_force.track_marker.marks = ground_marks
 	vehicle_force.track_marker.ruts = terrain_ruts
+	vehicle_force.track_marker.footprints = footprints
+	vehicle_force.track_marker.patches = rut_patches
 	vehicle_force.track_marker.trenches = trenches
 	vehicle_force.add_child(vehicle_force.track_marker)
 	selection.vehicles = vehicle_force
@@ -845,6 +865,8 @@ func save_field_to_map() -> String:
 	field["ground_marks"] = ground_marks.capture()
 	terrain_ruts.flush()
 	field["ruts"] = terrain_ruts.capture()
+	field["footprints"] = footprints.capture()
+	field["rut_patches"] = rut_patches.capture()
 	field["trenches"] = trenches.capture_field()
 	field["road_damage"] = roads.capture_field()
 	# JUG-173: vallas, portones, cajas, pozos y árboles rotos o despedidos.
@@ -871,6 +893,8 @@ func clear_saved_field() -> String:
 	craters.undo_terrain(map.battle.get("undo", {}))
 	map.battle = {}
 	ground_marks.clear()
+	footprints.clear()
+	rut_patches.clear()
 	terrain_ruts.setup(terrain, map)
 	# JUG-118: las trincheras se quitan también de la partida en curso.
 	trenches.clear_all()

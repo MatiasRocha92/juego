@@ -1,4 +1,38 @@
-## Avance vigente — senderos por uso (JUG-270), D530, 17/12/2026
+## Avance vigente — orugas en el barro con relieve (JUG-272), D533, 25/12/2026
+
+```text
+Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-272 = ampliación de los puntos 1 y 5 (queda el 8).
+Última entrega comprobada: ground_marks (GM-01 a GM-08) y suites de terreno, vehículos, trincheras y explosiones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones (F7), barro en (-30, 4). tools/capture_tracks.gd -- <carpeta> <etiqueta> barro [parado] [perf].
+Implementado y validado: surco hondo con tacos y tierra levantada a los costados en barro, arado y tierra; se guarda con el campo.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-272.md.
+Evidencia: logs/jug272/t_*.log, final/hoja.jpg, v2/hoja.jpg, v2_p.log.
+Limitaciones conocidas: el borde levantado es solo dibujo; el barro no frena ni salpica.
+Decisiones nuevas: D533.
+Próximo incremento concreto: punto 8, pasto y arbustos que reaccionan a la onda (JUG-273).
+Punto de reanudación y archivos relevantes: game/maps/rut_patches.gd, game/maps/terrain_layers.gdshader (track_height), game/units/vehicles/vehicle_track_marker.gd.
+```
+
+## Avance histórico — pisadas en barro (JUG-271), D531, 24/12/2026
+
+```text
+Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-271 = punto 4 de 8 (queda el 8).
+Última entrega comprobada: ground_marks 12/12; suites relacionadas (terreno, vehículos, trincheras, explosiones, marcha) 949 comprobaciones; la única falla fue la medida de tiempo del RPG con tres procesos a la vez, repetida sola (ver logs/jug271/t_rpg.log).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones (F7), barro en (-30, 4). tools/capture_footprints.gd -- <carpeta> <etiqueta>.
+Implementado y validado: pisadas de bota en barro, arado y tierra, guardadas con el campo; las borran orugas, cráteres y trincheras.
+Implementado sin validar: prueba a mano del usuario; costo en la placa sin medir.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-271.md.
+Evidencia: logs/jug271/t_*.log, cap/hoja.jpg.
+Limitaciones conocidas: el tendido no deja marca; la IA no sigue rastros; a la sombra el borde se aclara igual.
+Decisiones nuevas: D531 y D532 (repositorio en GitHub y limpieza de la carpeta).
+Próximo incremento concreto: punto 8, pasto y arbustos que reaccionan a la onda (JUG-272).
+Punto de reanudación y archivos relevantes: game/maps/footprints.gd, game/maps/footprint.gdshader, game/maps/map_grass.gd, game/maps/grass.gdshader.
+```
+
+## Avance histórico — senderos por uso (JUG-270), D530, 17/12/2026
 
 ```text
 Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-270 = punto 3 de 8 (hechos 7, 1, 2, 5, 6 y 3).

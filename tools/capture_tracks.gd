@@ -53,6 +53,9 @@ func _run() -> void:
 	var program: Array = [[0.3, 0.0, 7.0], [-0.3, 0.0, 6.0], [0.3, 0.0, 4.0]] if mud_mode else PROGRAM
 	if trench != null:
 		program = [[0.4, 0.0, 8.0]]
+	# JUG-272: `parado`: se queda en medio del barro, tras girar un poco en el lugar.
+	if args.has("parado"):
+		program = [[0.3, 0.0, 4.2], [0.0, 1.0, 1.2]]
 	for step: Array in program:
 		var frames := int(float(step[2]) * 60.0)
 		for i in frames:
@@ -133,6 +136,8 @@ func _run() -> void:
 		"sendero_cerca": [path_center + Vector3(-7, 1.7, 2.5), path_center + Vector3(0, 0, 1.0)],
 		"onda": [shot + Vector3(-7, 5, 7), shot],
 		"giro": [v.global_position + Vector3(-7, 6, 7), v.global_position],
+		"oruga": [v.global_position + Vector3(-4.5, 1.3, 4.5), v.global_position + Vector3(0, 0.3, 0)],
+		"atras": [v.global_position - v.global_transform.basis.z * -8.0 + Vector3(1.5, 3.2, 0), v.global_position],
 	}
 	for view: String in views:
 		var spec: Array = views[view]
@@ -143,6 +148,26 @@ func _run() -> void:
 		var path := out.path_join("%s_%s.png" % [label, view])
 		root.get_texture().get_image().save_png(path)
 		print("[CAPTURE] ", path)
+	if args.has("perf"):
+		# Costo en la placa de la rejilla fina: vista llena de barro, rondas alternadas con y sin, el mínimo de cada una.
+		camera.look_at_from_position(lab.map.on_ground(Vector3(-36, 0, 4)) + Vector3(0, 6, 7), lab.map.on_ground(Vector3(-30, 0, 4)))
+		var view_rid := root.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(view_rid, true)
+		var best := [INF, INF]
+		var texture_args: Array = lab.terrain._fine_textures.duplicate()
+		var rect_arg: Vector4 = lab.terrain._fine_rect
+		for turn in 16:
+			var on := turn % 2
+			lab.rut_patches.visible = on == 1
+			if on == 1:
+				lab.terrain.set_fine(texture_args[0], texture_args[1], texture_args[2], texture_args[3], rect_arg)
+			else:
+				lab.terrain.set_fine(null, null, null, null, rect_arg)
+			for i in 40:
+				await process_frame
+				if i > 10:
+					best[on] = minf(best[on], RenderingServer.viewport_get_measured_render_time_gpu(view_rid))
+		print("[COSTO] placa sin relieve %.2f ms, con relieve %.2f ms (%d celdas)" % [best[0], best[1], lab.rut_patches.cell_count()])
 	quit()
 
 

@@ -57,6 +57,9 @@ var _scorch_map: Texture2D
 var _marks_tiles: Texture2DArray
 var _marks_index: Texture2D
 var _marks_rect := Vector4.ZERO
+## JUG-272: celdas de barro con relieve fino (RutPatches): índice de cuadros, celdas, alturas, pesos y rectángulo.
+var _fine_textures: Array = [null, null, null, null]
+var _fine_rect := Vector4.ZERO
 var _scorch_rect := Rect2()
 ## Capas con las que se hizo `_material` (si cambian, se rehace).
 var _layers_key: String = "-"
@@ -188,6 +191,14 @@ func refresh_material() -> void:
 		_update_material()
 
 
+## JUG-271: cambiaron las alturas en `area` (vértices), ya con la malla y la colisión rehechas.
+signal heights_changed(area: Rect2i)
+## JUG-272: cambió el material del suelo (capas, marcas, cráteres).
+signal materials_changed
+## JUG-272: cambiaron los recortes (trincheras, plantas) dentro de `box` (metros, en xz), ya aplicados.
+signal cutouts_changed(box: AABB)
+
+
 ## Rehace la colisión y los trozos de malla que tocan la zona de vértices `area`.
 ## JUG-268: `with_grass` false no rehace el pasto (surcos de pocos cm: las matas no se ven flotar).
 func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = true) -> void:
@@ -216,6 +227,7 @@ func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = tru
 	# El pasto sigue a las alturas (y a deshacer un trazo de pasto, que también pasa por aquí).
 	if with_grass and grass != null and grass.data != null:
 		grass.refresh(area)
+	heights_changed.emit(area)
 
 
 ## JUG-159 (D356): solo cambiaron los pesos del suelo (y quizá el pasto) en `area`: vuelve a poner los
@@ -408,6 +420,7 @@ func set_cutouts(list: Array[Dictionary]) -> void:
 		touched = touched.merge(now)
 	if grass != null and grass.data != null and touched.size != Vector2i.ZERO:
 		grass.refresh(touched)
+	_emit_cutouts(touched)
 
 
 ## Cambia las plantas rehaciendo solo las que entran o salen y las vecinas: la colisión de su zona, el
@@ -455,6 +468,17 @@ func _set_cutouts_changed(list: Array[Dictionary]) -> void:
 	if grass != null and grass.data != null:
 		for rect in rects:
 			grass.refresh(rect)
+	var touched := Rect2i()
+	for rect in rects:
+		touched = rect if touched.size == Vector2i.ZERO else touched.merge(rect)
+	_emit_cutouts(touched)
+
+
+func _emit_cutouts(area: Rect2i) -> void:
+	if area.size == Vector2i.ZERO:
+		return
+	var from := data.vertex_position(area.position.x, area.position.y)
+	cutouts_changed.emit(AABB(Vector3(from.x, 0.0, from.z), Vector3(area.size.x, 0.0, area.size.y) * MapData.CELL_M))
 
 
 ## Como `_update_collision(area)` con varias zonas a la vez (una sola forma de parches al final).
@@ -906,6 +930,8 @@ func _apply_chunk_materials(only_near: Array[Dictionary] = []) -> void:
 		material.set_shader_parameter("cut_rect", rects)
 		material.set_shader_parameter("cut_dir", dirs)
 		chunk.material_override = material
+	if only_near.is_empty():
+		materials_changed.emit()
 
 
 ## Rehace el material si cambiaron las capas de suelo. true si hay que rehacer los colores de todos los
@@ -936,6 +962,7 @@ func _update_material() -> bool:
 		var angles := Vector4.ZERO
 		var breakup := Vector4.ONE
 		var relief := Vector4.ZERO
+		var mud := Vector4.ZERO
 		for k in MapData.MAX_GROUND_LAYERS:
 			var entry := TextureLibrary.get_entry(data.ground_layers[k]) if k < data.ground_layers.size() else null
 			if entry == null:
@@ -945,6 +972,7 @@ func _update_material() -> bool:
 			angles[k] = deg_to_rad(data.ground_angle(k))
 			breakup[k] = 0.0 if entry.regular else 1.0
 			relief[k] = relief_of(entry)
+			mud[k] = RutPatches.mud_of(entry)
 			layered.set_shader_parameter("albedo%d" % k, load(entry.albedo_path))
 			if not entry.normal_path.is_empty():
 				layered.set_shader_parameter("normal%d" % k, load(entry.normal_path))
@@ -954,11 +982,13 @@ func _update_material() -> bool:
 		layered.set_shader_parameter("layer_angle", angles)
 		layered.set_shader_parameter("layer_breakup", breakup)
 		layered.set_shader_parameter("layer_relief", relief)
+		layered.set_shader_parameter("layer_mud", mud)
 		_material = layered
 	_material.set_shader_parameter("relief_map", RELIEF_MAP)
 	_apply_soil(_material)
 	_apply_scorch(_material)
 	_apply_marks(_material)
+	_apply_fine(_material)
 	_apply_chunk_materials()
 	return recolor
 
@@ -1008,6 +1038,34 @@ func _apply_marks(material: Material) -> void:
 		shader_material.set_shader_parameter("marks_tiles", _marks_tiles)
 		shader_material.set_shader_parameter("marks_index", _marks_index)
 		shader_material.set_shader_parameter("marks_rect", _marks_rect)
+
+
+## JUG-272: celdas de barro que dibuja RutPatches con relieve (null: ninguna).
+func set_fine(index: Texture2D, cells: Texture2DArray, heights: Texture2DArray, weights: Texture2DArray, rect: Vector4) -> void:
+	_fine_textures = [index, cells, heights, weights]
+	_fine_rect = rect
+	_apply_fine(_material)
+	_apply_chunk_materials()
+
+
+func _apply_fine(material: Material) -> void:
+	var shader_material := material as ShaderMaterial
+	if shader_material == null:
+		return
+	shader_material.set_shader_parameter("has_fine", _fine_textures[0] != null)
+	if _fine_textures[0] != null:
+		shader_material.set_shader_parameter("fine_index", _fine_textures[0])
+		shader_material.set_shader_parameter("fine_cells", _fine_textures[1])
+		shader_material.set_shader_parameter("fine_heights", _fine_textures[2])
+		shader_material.set_shader_parameter("fine_weights", _fine_textures[3])
+		shader_material.set_shader_parameter("fine_rect", _fine_rect)
+
+
+## El material del suelo para la rejilla fina de RutPatches.
+func fine_material() -> ShaderMaterial:
+	var material := _material.duplicate() as ShaderMaterial
+	material.set_shader_parameter("fine_patch", true)
+	return material
 
 
 ## JUG-118: la tierra removida de los cráteres lleva la textura de barro de la biblioteca (la primera de

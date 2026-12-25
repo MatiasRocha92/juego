@@ -67,6 +67,20 @@ uniform vec4 marks_rect = vec4(0.0, 0.0, 32.0, 0.0);
 uniform float track_pitch_m = 0.152;
 // JUG-268: hondo aparente de la pared del surco (m por unidad de huella): inclina la normal en el borde.
 uniform float rut_wall_m = 0.1;
+// JUG-272 (D533): huella con relieve en el barro. RutPatches dibuja las celdas de barro pisadas con una rejilla fina
+// (`fine_patch`) que `track_height` sube y baja; el trozo de siempre no las dibuja (hasta `fine_range` m de la cámara).
+uniform vec4 layer_mud = vec4(0.0);
+uniform bool fine_patch = false;
+uniform bool has_fine = false;
+uniform sampler2D fine_index : filter_nearest, repeat_disable;
+uniform sampler2DArray fine_cells : filter_nearest, repeat_disable;
+uniform sampler2DArray fine_heights : filter_nearest, repeat_disable;
+uniform sampler2DArray fine_weights : filter_nearest, repeat_disable;
+uniform vec4 fine_rect = vec4(0.0, 0.0, 32.0, 0.0);
+uniform float fine_range = 90.0;
+// Hondo del fondo bajo el suelo (el surco físico ya baja aparte) y alto de la tierra corrida a los costados (m).
+uniform float mud_rut_m = 0.07;
+uniform float mud_berm_m = 0.17;
 uniform int cut_count = 0;
 uniform vec4 cut_rect[MAX_CUTS];
 uniform vec2 cut_dir[MAX_CUTS];
@@ -82,10 +96,6 @@ uniform sampler2D mud_rough : hint_roughness_r, filter_nearest_mipmap, repeat_en
 uniform float mud_tile_m = 6.0;
 
 varying vec3 world_position;
-
-void vertex() {
-	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
 
 float scorch_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -226,14 +236,88 @@ vec4 sample_marks(vec2 p) {
 		return vec4(0.0);
 	}
 	vec2 uv = clamp(fract(local), vec2(0.5 / 256.0), vec2(1.0 - 0.5 / 256.0));
-	vec4 m = texture(marks_tiles, vec3(uv, layer - 1.0));
+	vec4 m = textureLod(marks_tiles, vec3(uv, layer - 1.0), 0.0);
 	// La dirección sin filtrar: entre 359° y 1° el promedio daría 180°.
 	m.g = texelFetch(marks_tiles, ivec3(ivec2(uv * 256.0), int(layer - 1.0)), 0).g;
 	return m;
 }
 
+// JUG-272: alto (m) de la huella en el barro en `p`: fondo hundido y tierra corrida a los costados, en terrones.
+float track_height(vec2 p, float mud) {
+	vec4 m = sample_marks(p);
+	float rut = smoothstep(0.26, 0.55, m.r);
+	float berm = m.a * (1.0 - rut);
+	if (rut + berm < 0.001) {
+		return 0.0;
+	}
+	float lumps = relief_noise(p * 3.1, 3.0).x * 0.6 + relief_noise(p * 7.3 + 5.0, 4.0).x * 0.4;
+	return mud * (berm * mud_berm_m * (0.15 + 1.7 * lumps) - rut * mud_rut_m * (0.85 + 0.3 * lumps));
+}
+
+// JUG-272: capa de RutPatches del cuadro de `cell` (−1: ninguna).
+int fine_layer(ivec2 cell) {
+	ivec2 tile = cell / int(fine_rect.z);
+	if (cell.x < 0 || cell.y < 0 || float(tile.x) >= fine_rect.w || float(tile.y) >= fine_rect.w) {
+		return -1;
+	}
+	return int(texelFetch(fine_index, tile, 0).r + 0.5) - 1;
+}
+
+// JUG-272: `p` cae en una celda que dibuja la rejilla fina (2 mm adentro del borde, para no dejar rendijas).
+bool in_fine_cell(vec2 p, vec2 eye) {
+	vec2 local = p - fine_rect.xy;
+	ivec2 cell = ivec2(floor(local));
+	if (distance(vec2(cell) + 0.5 + fine_rect.xy, eye) > fine_range) {
+		return false;
+	}
+	int layer = fine_layer(cell);
+	if (layer < 0) {
+		return false;
+	}
+	vec2 inside = abs(fract(local) - 0.5);
+	return max(inside.x, inside.y) < 0.498 && texelFetch(fine_cells, ivec3(cell % int(fine_rect.z), layer), 0).r > 0.5;
+}
+
+float fine_height_at(ivec2 q, int layer) {
+	return texelFetch(fine_heights, ivec3(q + 1, layer), 0).r;
+}
+
+void vertex() {
+	if (fine_patch) {
+		vec2 corner = MODEL_MATRIX[3].xz;
+		ivec2 cell = ivec2(round(corner - fine_rect.xy));
+		int layer = has_fine ? fine_layer(cell) : -1;
+		if (layer < 0 || distance(corner + 0.5, CAMERA_POSITION_WORLD.xz) > fine_range) {
+			VERTEX = vec3(0.0);
+		} else {
+			ivec2 q = cell % int(fine_rect.z);
+			vec2 f = VERTEX.xz;
+			float h00 = fine_height_at(q, layer);
+			float h10 = fine_height_at(q + ivec2(1, 0), layer);
+			float h01 = fine_height_at(q + ivec2(0, 1), layer);
+			float h11 = fine_height_at(q + ivec2(1, 1), layer);
+			// Los pesos de las cuatro esquinas y las normales, con los dos triángulos de la celda (diagonal 1,0 – 0,1).
+			vec4 k = f.x + f.y <= 1.0 ? vec4(1.0 - f.x - f.y, f.x, f.y, 0.0) : vec4(0.0, 1.0 - f.y, 1.0 - f.x, f.x + f.y - 1.0);
+			vec2 slope = vec2(0.0);
+			vec4 weights = vec4(0.0);
+			for (int i = 0; i < 4; i++) {
+				ivec2 c = q + ivec2(i & 1, i >> 1);
+				slope += k[i] * 0.5 * vec2(fine_height_at(c + ivec2(1, 0), layer) - fine_height_at(c - ivec2(1, 0), layer),
+					fine_height_at(c + ivec2(0, 1), layer) - fine_height_at(c - ivec2(0, 1), layer));
+				weights += k[i] * texelFetch(fine_weights, ivec3(c, layer), 0);
+			}
+			COLOR = weights;
+			VERTEX.y = dot(k, vec4(h00, h10, h01, h11)) + track_height(corner + f, dot(weights, layer_mud));
+			NORMAL = normalize(vec3(-slope.x, 1.0, -slope.y));
+			TANGENT = normalize(vec3(1.0, slope.x, 0.0));
+			BINORMAL = -cross(NORMAL, TANGENT);
+		}
+	}
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
 // JUG-266: suelo apisonado (más oscuro, más liso), tacos marcados de través y tierra removida a los costados.
-void apply_marks(vec4 m, vec2 p, inout vec3 albedo, inout vec3 normal_map, inout float rough) {
+void apply_marks(vec4 m, vec2 p, float mud, inout vec3 albedo, inout vec3 normal_map, inout float rough) {
 	if (m.r + m.a < 0.004) {
 		return;
 	}
@@ -255,21 +339,33 @@ void apply_marks(vec4 m, vec2 p, inout vec3 albedo, inout vec3 normal_map, inout
 	albedo = mix(albedo, vec3(lum * 1.15, lum, lum * 0.8), r * 0.5);
 	albedo *= 1.0 - r * (0.26 + 0.4 * bar * vis) * (1.0 - worn * 0.7);
 	// Lo removido: algo más claro (tierra suelta y seca).
-	albedo *= 1.0 + m.a * 0.12;
+	// En el barro, al revés: lo corrido es barro fresco, húmedo y oscuro; el fondo, liso y mojado.
+	albedo *= 1.0 + m.a * mix(0.12, -0.22, mud);
+	albedo *= 1.0 - 0.28 * mud * smoothstep(0.28, 0.5, r);
 	rough = mix(rough, rough * 0.85, r);
+	rough = mix(rough, 0.42, mud * 0.75 * smoothstep(0.3, 0.6, r));
 	vec3 n = normal_map * 2.0 - 1.0;
 	// JUG-268: paredes del surco. La malla (1 m) baja suave; el borde fino sale de la máscara: donde la huella pasa de
 	// 0 a lleno el suelo baja (más apisonado, más hondo) y la luz lo marca.
 	float e = 0.125;
 	vec2 grad = vec2(sample_marks(p + vec2(e, 0.0)).r - sample_marks(p - vec2(e, 0.0)).r,
 		sample_marks(p + vec2(0.0, e)).r - sample_marks(p - vec2(0.0, e)).r) / (2.0 * e);
-	n.xy += grad * rut_wall_m;
+	n.xy += grad * rut_wall_m * (1.0 - mud);
+	if (mud > 0.02) {
+		// La pendiente del mismo relieve que sube y baja la rejilla fina.
+		float f = 0.06;
+		n.xy -= vec2(track_height(p + vec2(f, 0.0), mud) - track_height(p - vec2(f, 0.0), mud),
+			track_height(p + vec2(0.0, f), mud) - track_height(p - vec2(0.0, f), mud)) / (2.0 * f);
+	}
 	// Escalones de los tacos: la normal se inclina hacia adelante y atrás en sus bordes.
-	n.xy += dir * cos(s * 2.0 * PI) * 0.9 * r * vis;
+	n.xy += dir * cos(s * 2.0 * PI) * mix(0.9, 1.5, mud) * r * vis;
 	normal_map = normalize(n) * 0.5 + 0.5;
 }
 
 void fragment() {
+	if (has_fine && !fine_patch && in_fine_cell(world_position.xz, CAMERA_POSITION_WORLD.xz)) {
+		discard;
+	}
 	for (int i = 0; i < cut_count; i++) {
 		vec2 d = world_position.xz - cut_rect[i].xy;
 		float lx = d.x * cut_dir[i].x - d.y * cut_dir[i].y;
@@ -321,7 +417,7 @@ void fragment() {
 		// Apisonado: menos terrones; removido a los costados: más.
 		float soft = mix(layer_relief[a], layer_relief[b], wb) * (1.0 - 0.8 * marks.r) * (1.0 + 0.8 * marks.a);
 		apply_relief(soft, p, dpx, dpy, ALBEDO, NORMAL_MAP);
-		apply_marks(marks, p, ALBEDO, NORMAL_MAP, ROUGHNESS);
+		apply_marks(marks, p, dot(w, layer_mud), ALBEDO, NORMAL_MAP, ROUGHNESS);
 	} else {
 		ALBEDO = srgb_to_linear(COLOR.rgb);
 		ROUGHNESS = 1.0;
@@ -329,7 +425,7 @@ void fragment() {
 		vec4 marks = sample_marks(world_position.xz);
 		float soft = plain_relief * (1.0 - 0.8 * marks.r) * (1.0 + 0.8 * marks.a);
 		apply_relief(soft, world_position.xz, dFdx(world_position.xz), dFdy(world_position.xz), ALBEDO, NORMAL_MAP);
-		apply_marks(marks, world_position.xz, ALBEDO, NORMAL_MAP, ROUGHNESS);
+		apply_marks(marks, world_position.xz, 0.0, ALBEDO, NORMAL_MAP, ROUGHNESS);
 	}
 	if (has_scorch) {
 		vec2 suv = (world_position.xz - scorch_rect.xy) / scorch_rect.zw;
