@@ -195,12 +195,16 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 	elif _effects_parent != null and not on_metal and definition.visual_kg() < SHELL_SPLASH_MAX_KG:
 		_shell_splash(report.origin - Vector3.UP * ORIGIN_LIFT)
 	elif _effects_parent != null and not on_metal:
-		last_effect = ExplosionEffect.spawn(_effects_parent, report.origin, definition, solids, hash(report.explosion_id), incoming)
+		var mud := mud_amount(report.origin)
+		last_effect = ExplosionEffect.spawn(_effects_parent, report.origin, definition, solids, hash(report.explosion_id), incoming, mud)
+		if mud > 0.0 and mud_splats != null:
+			_splash_mud(last_effect, report.origin)
 		if smoke != null:
 			smoke.add_blast(last_effect.start_point, definition.visual_kg(), last_effect.jet_velocities,
 				last_effect.spread, smoke.dust_color_at(report.origin), last_effect.style_extras())
-			last_effect.clods.impact_sink = smoke.add_earth_puff
-			last_effect.impacts.impact_sink = smoke.add_impact_dust
+			if not last_effect.impacts.impact_sink.is_valid():
+				last_effect.clods.impact_sink = smoke.add_earth_puff
+				last_effect.impacts.impact_sink = smoke.add_impact_dust
 	last_effect_usec = Time.get_ticks_usec() - t0
 	exploded.emit(report)
 	return report
@@ -238,6 +242,29 @@ func on_open_ground(point: Vector3) -> bool:
 	return good >= 6
 
 
+## JUG-273: barro en el suelo de `point` (0 a 1): (punto) -> float. Vacío: nunca.
+var ground_mud: Callable
+## JUG-273: barro que queda pegado donde cae (puede faltar).
+var mud_splats: MudSplats
+## Salpicaduras de un proyectil chico (25 mm) en el barro.
+const SHELL_MUD_SPLATS: int = 5
+
+
+func mud_amount(point: Vector3) -> float:
+	var mud := clampf(float(ground_mud.call(point)), 0.0, 1.0) if ground_mud.is_valid() else 0.0
+	return mud if mud >= ExplosionEffect.MUD_MIN else 0.0
+
+
+## Lo que cae de una explosión en el barro salpica y se pega (los terrones quedan como pedazos) en vez de levantar polvo.
+func _splash_mud(effect: ExplosionEffect, origin: Vector3) -> void:
+	var color := mud_splats.color_at(origin)
+	var splats := mud_splats
+	effect.impacts.impact_sink = func(at: Vector3, size: float, velocity: Vector3) -> void:
+		splats.land(at, velocity, size, color)
+	effect.clods.mud_sink = func(at: Vector3, velocity: Vector3, size: float, _shade: Color) -> bool:
+		return splats.land(at, velocity, size, color, true)
+
+
 func _shell_splash(point: Vector3) -> void:
 	if shell_splash == null:
 		shell_splash = ShellImpactEffect.new()
@@ -248,6 +275,10 @@ func _shell_splash(point: Vector3) -> void:
 	var dust := smoke.dust_color_at(point) if smoke != null else SmokeFluid.DEFAULT_DUST
 	if on_ground:
 		shell_splash.play_earth(point, dust)
+		if mud_splats != null and mud_amount(point) > 0.0:
+			for k in SHELL_MUD_SPLATS:
+				var out := Vector3.RIGHT.rotated(Vector3.UP, hash(point) + TAU * k / SHELL_MUD_SPLATS)
+				mud_splats.land(point + out * (0.4 + 0.25 * (k % 3)), out * 2.0 + Vector3.DOWN * 3.0, 0.06, mud_splats.color_at(point))
 	if smoke == null:
 		return
 	var fluid := smoke.fire_volume(point, true)

@@ -55,6 +55,17 @@ var grass_trample := GrassTrample.new()
 var terrain_ruts := TerrainRuts.new()
 var footprints := Footprints.new()
 var rut_patches := RutPatches.new()
+## JUG-273: charcos en los cráteres del barro y barro salpicado por las explosiones.
+var puddles := CraterPuddles.new()
+var mud_splats := MudSplats.new()
+## JUG-276: la onda en árboles y pasto, y las hojas que caen.
+var vegetation := VegetationBlast.new()
+var leaf_fall := LeafFall.new()
+## JUG-277: ramas y troncos que se quiebran.
+var tree_breaker := TreeBreaker.new()
+## Zona de casas u objetos que cambiaron: lo salpicado ahí se revisa cada SPLATS_CHECK_FRAMES.
+var _splats_dirty := AABB()
+const SPLATS_CHECK_FRAMES: int = 30
 ## F8-1 (D296): edificios destructibles y sus escombros.
 var structures := StructureService.new()
 ## JUG-167 (D364): vallas, portones, anexos y adornos sueltos ante las explosiones.
@@ -220,6 +231,27 @@ func _start_battle() -> void:
 	$World.add_child(rut_patches)
 	rut_patches.setup(terrain, map)
 	terrain.cutouts_changed.connect(rut_patches.drop_cut)
+	# JUG-273: charcos y salpicaduras de barro.
+	puddles.name = "CraterPuddles"
+	puddles.mud_at = rut_patches.mud_at
+	puddles.ground = func() -> PackedFloat32Array: return craters.ground_heights
+	$World.add_child(puddles)
+	puddles.setup(terrain, map)
+	mud_splats.name = "MudSplats"
+	$World.add_child(mud_splats)
+	mud_splats.setup(terrain, map)
+	explosions.mud_splats = mud_splats
+	explosions.ground_mud = func(point: Vector3) -> float:
+		return 0.0 if roads.on_intact_asphalt(point) or point.y - map.height_at(point) > CraterService.GROUND_TOLERANCE else rut_patches.mud_at(point)
+	craters.crater_made.connect(func(_id: String, center: Vector3, radius: float, _depth: float) -> void:
+		mud_splats.erase_circle(center, radius * MudSplats.CRATER_REACH)
+		puddles.add(center, radius))
+	explosions.exploded.connect(func(report: ExplosionService.ExplosionReport) -> void:
+		if report.airburst or report.definition == null or vehicle_force == null or vehicle_force.track_marker == null:
+			return
+		var wet := explosions.mud_amount(report.origin)
+		if wet > 0.0:
+			vehicle_force.track_marker.mud.splash(report.origin, report.definition.crater_radius, wet, vehicle_force.vehicles))
 	# JUG-271: pisadas en barro y tierra blanda.
 	footprints.name = "Footprints"
 	footprints.registry = registry
@@ -235,6 +267,19 @@ func _start_battle() -> void:
 	grass_trample.marks = ground_marks
 	grass_trample.grass = terrain.grass
 	$Services.add_child(grass_trample)
+	leaf_fall.name = "LeafFall"
+	leaf_fall.ground = func(point: Vector3) -> float: return map.height_at(point)
+	$World.add_child(leaf_fall)
+	vegetation.name = "VegetationBlast"
+	vegetation.leaves = leaf_fall
+	vegetation.materials = func() -> Array[ShaderMaterial]:
+		var all := TreeModels.materials().duplicate()
+		for grass_material: ShaderMaterial in [terrain.grass.material(), roads.grass_material()]:
+			if grass_material != null:
+				all.append(grass_material)
+		return all
+	$Services.add_child(vegetation)
+	vegetation.setup(explosions)
 	craters.navigation_dirty.connect(func() -> void:
 		if _nav_rebake_in < 0:
 			_nav_rebake_in = NAV_REBAKE_FRAMES)
@@ -263,6 +308,9 @@ func _start_battle() -> void:
 	# JUG-180 (D406): el suelo de los cascotes chicos y del apoyo de los escombros cuenta el fondo de las trincheras
 	# (antes, el terreno: se quedaban en el aire sobre el hueco).
 	structures.setup(explosions, navigation_region, func(point: Vector3) -> float: return trenches.ground_height(map, point))
+	structures.structure_changed.connect(func(structure: DestructibleStructure) -> void:
+		_mark_splats(AABB(structure.global_position - Vector3(16, 4, 16), Vector3(32, 20, 32))))
+	field_props.changed.connect(_mark_splats)
 	structures.breach_opened.connect(func(structure: DestructibleStructure, portal_id: String) -> void:
 		hud.add_log("[EDIF] brecha transitable en %s: portal %s" % [structure.name, portal_id]))
 	navigation_region.bake_finished.connect(cover.navigation_changed)
@@ -285,6 +333,14 @@ func _start_battle() -> void:
 	splinters.solids = solids
 	add_child(splinters)
 	field_props.splinters = splinters
+	tree_breaker.name = "TreeBreaker"
+	$Services.add_child(tree_breaker)
+	tree_breaker.setup(structures, leaf_fall)
+	field_props.breaker = tree_breaker
+	craters.crater_made.connect(func(_id: String, center: Vector3, radius: float, depth: float) -> void:
+		var reach := Vector3(radius * 1.6, depth + 3.0, radius * 1.6)
+		tree_breaker.ground_changed(AABB(center - reach, reach * 2.0)))
+	tree_breaker.uprooted.connect(field_props.forget)
 	for pair: Array in _field_nodes:
 		field_props.add(pair[0], pair[1])
 	_field_nodes.clear()
@@ -315,7 +371,8 @@ func _start_battle() -> void:
 		# JUG-180 (D406): lo posado donde ahora hay (más) hueco vuelve a caer.
 		var above := AABB(box.position, box.size + Vector3.UP * 3.0)
 		structures.disturb(above)
-		structures.fragments.wake_in(above))
+		structures.fragments.wake_in(above)
+		tree_breaker.ground_changed(above))
 	trenches.navigation_dirty.connect(func() -> void:
 		if _nav_rebake_in < 0:
 			_nav_rebake_in = NAV_REBAKE_FRAMES)
@@ -339,9 +396,14 @@ func _start_battle() -> void:
 		terrain_ruts.restore(map.battle.get("ruts", {}))
 		footprints.restore(str(map.battle.get("footprints", "")))
 		rut_patches.restore(str(map.battle.get("rut_patches", "")))
+		puddles.restore(map.battle.get("puddles", []))
+		mud_splats.restore(map.battle.get("mud_splats", {}))
+		vegetation.restore(map.battle.get("leaf_loss", {}))
 		trenches.restore_field(map.battle.get("trenches", []))
 		roads.restore_field(map.battle.get("road_damage", []))
 		field_props.restore_state(map.battle.get("field_props", []))
+		tree_breaker.restore(map.battle.get("trees", {}))
+		tree_breaker.check_ground(AABB(Vector3(-1e4, -1e3, -1e4), Vector3(2e4, 2e3, 2e4)), true)
 		var mines_gone: Variant = map.battle.get("mines", {})
 		minefields.restore_state(mines_gone if mines_gone is Dictionary else {})
 	# JUG-175 (D386): las trincheras trazadas con la herramienta de caminos.
@@ -425,6 +487,13 @@ func _spawn_vehicles() -> void:
 	vehicle_force.track_marker.footprints = footprints
 	vehicle_force.track_marker.patches = rut_patches
 	vehicle_force.track_marker.trenches = trenches
+	vehicle_force.track_marker.splats = mud_splats
+	var vehicle_mud := VehicleMud.new()
+	vehicle_mud.name = "VehicleMud"
+	vehicle_mud.map = map
+	vehicle_mud.material = vehicle_force.damage_effects.burnt_material()
+	vehicle_force.track_marker.mud = vehicle_mud
+	vehicle_force.add_child(vehicle_mud)
 	vehicle_force.add_child(vehicle_force.track_marker)
 	selection.vehicles = vehicle_force
 	command_input.vehicles = vehicle_force
@@ -539,9 +608,17 @@ func _exit_tree() -> void:
 
 ## WB-3 / JUG-173: con los tejados ocultos (lo elige el jugador), en cada casa con soldados del jugador
 ## dentro se ve hasta la planta más baja en la que están (solo dibujado).
+## JUG-273: algo construido cambió en `box`.
+func _mark_splats(box: AABB) -> void:
+	_splats_dirty = box if _splats_dirty.size == Vector3.ZERO else _splats_dirty.merge(box)
+
+
 func _physics_process(_delta: float) -> void:
 	if not is_ready_for_commands:
 		return
+	if _splats_dirty.size != Vector3.ZERO and Engine.get_physics_frames() % SPLATS_CHECK_FRAMES == 0:
+		mud_splats.recheck(_splats_dirty)
+		_splats_dirty = AABB()
 	_update_navigation_rebake()
 	minefields.check(units)
 	if _structure_label != null:
@@ -867,6 +944,10 @@ func save_field_to_map() -> String:
 	field["ruts"] = terrain_ruts.capture()
 	field["footprints"] = footprints.capture()
 	field["rut_patches"] = rut_patches.capture()
+	field["puddles"] = puddles.capture()
+	field["mud_splats"] = mud_splats.capture()
+	field["leaf_loss"] = vegetation.capture()
+	field["trees"] = tree_breaker.capture()
 	field["trenches"] = trenches.capture_field()
 	field["road_damage"] = roads.capture_field()
 	# JUG-173: vallas, portones, cajas, pozos y árboles rotos o despedidos.
@@ -895,6 +976,9 @@ func clear_saved_field() -> String:
 	ground_marks.clear()
 	footprints.clear()
 	rut_patches.clear()
+	puddles.clear()
+	mud_splats.clear()
+	vegetation.restore({})
 	terrain_ruts.setup(terrain, map)
 	# JUG-118: las trincheras se quitan también de la partida en curso.
 	trenches.clear_all()

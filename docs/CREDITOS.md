@@ -1,5 +1,7 @@
 # Créditos
 
+- Vegetación (`assets/vegetation`): Poly Haven, CC0: tree_small_02, jacaranda_tree (ya sin usar), pine_sapling_medium, grass_medium_01, grass_medium_02, dry_branches_medium_01.
+
 ## Captura de movimiento (D207, JUG-026)
 
 Los clips de andar, correr, reposo, apuntar y arrodillarse de los soldados se hicieron a partir de estas capturas (originales y licencias en `modelos_3d/animaciones/<fuente>/LICENCIA.md`):

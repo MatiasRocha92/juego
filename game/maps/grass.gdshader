@@ -9,6 +9,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
+#include "res://game/maps/vegetation_wind.gdshaderinc"
+
 uniform float wind_strength = 0.06;
 uniform float wind_speed = 1.3;
 
@@ -21,6 +23,12 @@ uniform int trail_count = 0;
 uniform vec4 trail[MAX_TRAIL];
 
 varying float v_crush;
+varying vec3 v_normal;
+varying float v_dry;
+
+// JUG-276: manchón de césped (atlas `cards`).
+uniform sampler2D cards : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float brightness = 1.5;
 
 vec4 marks_at(vec2 p) {
 	if (!has_marks) {
@@ -46,7 +54,11 @@ float clump_hash(vec2 p) {
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float sway = sin(TIME * wind_speed + world.x * 0.35 + world.z * 0.22) * wind_strength * COLOR.a;
+	// Alto sobre el suelo en este vértice (el manchón está acostado en la cuesta).
+	float rise = VERTEX.y * MODEL_MATRIX[1].y;
+	float soil = world.y - rise;
+	float breeze = gust(base.xz);
+	float sway = (sin(TIME * wind_speed + world.x * 0.35 + world.z * 0.22) * (0.4 + breeze) + breeze) * wind_strength * COLOR.a;
 	world.x += sway;
 	world.z += sway * 0.5;
 	// Hacia dónde y cuánto se tumba la mata.
@@ -64,28 +76,46 @@ void vertex() {
 			lean += (dist > 0.001 ? d / dist : vec2(1.0, 0.0)) * min(k * 1.6, 1.0);
 		}
 	}
+	// La onda expansiva lo tumba y lo devuelve.
+	lean += blast_push(base.xz) * 1.1;
 	float flat_amount = min(length(lean), 1.0);
 	v_crush = m.b;
 	// JUG-270: en un sendero (pasado muchas veces) el pasto queda gastado: más bajo.
-	world.y = base.y + (world.y - base.y) * (1.0 - 0.55 * m.b * smoothstep(0.05, 0.2, m.r));
+	rise *= (1.0 - 0.55 * m.b * smoothstep(0.05, 0.2, m.r));
+	world.y = soil + rise;
 	if (flat_amount > 0.001) {
 		vec2 dir = normalize(lean);
-		float h = world.y - base.y;
 		// Gira la brizna alrededor de su base: baja y se corre hacia `dir`.
 		float tilt = flat_amount * 1.35;
-		world.y = base.y + h * cos(tilt);
-		world.xz += dir * h * sin(tilt);
+		world.y = soil + rise * cos(tilt);
+		world.xz += dir * rise * sin(tilt);
 	}
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+	v_normal = normalize((VIEW_MATRIX * vec4(normalize(NORMAL + vec3(0.0, 1.0, 0.0)), 0.0)).xyz);
+	v_dry = 0.05 + 0.3 * (0.5 + 0.5 * sin(base.x * 0.11 + 1.3 * sin(base.z * 0.07))) * (0.5 + 0.5 * sin(base.z * 0.09 + 0.8)) + 0.3 * clump_hash(base.xz * 1.7 + 3.0) * clump_hash(base.zx + 1.0);
 }
 
 void fragment() {
 	// COLOR llega multiplicado por el color de la instancia (use_colors).
-	vec3 albedo = COLOR.rgb;
+	vec4 leaf = texture(cards, UV);
+	float level = max(textureQueryLod(cards, UV).x, 0.0);
+	ALPHA = leaf.a * (1.0 + level * 0.35);
+	// Los manchones vistos desde arriba (parte baja del atlas) solo se ven desde arriba: de costado parecerían discos.
+	if (UV.y > 0.6) {
+		float above = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y;
+		ALPHA *= smoothstep(0.22, 0.55, above);
+	}
+	ALPHA_SCISSOR_THRESHOLD = 0.35;
+	vec3 albedo = leaf.rgb * brightness * COLOR.g * mix(0.7, 1.1, COLOR.a);
+	// Zonas más secas y más verdes (decenas de metros) y diferencias de mata a mata.
+	float grey = dot(albedo, vec3(0.3, 0.55, 0.15));
+	albedo = mix(albedo, vec3(1.4, 1.16, 0.6) * grey, clamp(v_dry, 0.0, 0.75));
 	// Aplastado: más oscuro y pajizo (las briznas dobladas y sucias de tierra).
 	float lum = dot(albedo, vec3(0.3, 0.55, 0.15));
 	albedo = mix(albedo, vec3(lum * 1.25, lum * 1.05, lum * 0.6) * 0.75, v_crush * 0.7);
 	ALBEDO = albedo;
 	ROUGHNESS = 0.9;
-	BACKLIGHT = vec3(0.15, 0.2, 0.05);
+	SPECULAR = 0.2;
+	NORMAL = normalize(v_normal);
+	BACKLIGHT = albedo * 0.5;
 }

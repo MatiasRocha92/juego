@@ -518,6 +518,8 @@ var _marks: Dictionary = {}
 var _mark_order: Array[Decal] = []
 var _glowing: Array[Decal] = []
 var _burnt_material: ShaderMaterial
+## JUG-273: el vehículo lleva barro en la misma capa (lo pone VehicleMud).
+const MUD_META: StringName = &"jug273_mud"
 var _now: float = 0.0
 var _rng := RandomNumberGenerator.new()
 ## Pedidos de luz de este cuadro: [posición, energía, prioridad].
@@ -2117,7 +2119,10 @@ func set_burnt(vehicle: Node3D, amount: float) -> void:
 			continue
 		if a <= 0.0:
 			if g.material_overlay == _burnt_material:
-				g.material_overlay = null
+				g.set_instance_shader_parameter("burnt", 0.0)
+				# JUG-273: con barro encima la capa sigue (la comparten).
+				if not vehicle.has_meta(MUD_META):
+					g.material_overlay = null
 			continue
 		if g.material_overlay != null and g.material_overlay != _burnt_material:
 			continue
@@ -2138,6 +2143,11 @@ static func _burns(g: GeometryInstance3D, vehicle: Node3D) -> bool:
 			return false
 		n = n.get_parent()
 	return true
+
+
+## JUG-273: lo mismo, para el barro (VehicleMud).
+static func is_body_part(g: GeometryInstance3D, vehicle: Node3D) -> bool:
+	return _burns(g, vehicle)
 
 
 func burnt_amount(vehicle: Node3D) -> float:

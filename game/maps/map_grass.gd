@@ -8,16 +8,13 @@ extends Node3D
 ##   cuatro vértices; su posición, giro y tamaño salen de un hash de la celda (siempre igual).
 ## - Se dibuja hasta VISIBLE_DISTANCE de la cámara, sin sombras.
 ## - No da cobertura ni ocultación todavía (la percepción no lo lee).
-## Geometría provisional: se cambiará por los modelos de assets/vegetation/grass_blades.
+## JUG-276: manchón de césped de 1,2 m con matas reales de Poly Haven (tools/vegetation_bake.py), acostado en la cuesta.
 
 const CHUNK_CELLS: int = 32
 const MAX_CLUMPS_PER_CELL: int = 5
 const VISIBLE_DISTANCE: float = 140.0
-const BLADES_PER_CLUMP: int = 7
-const CLUMP_RADIUS: float = 0.22
-const BLADE_WIDTH: float = 0.08
-const BASE_COLOR: Color = Color(0.20, 0.27, 0.11)
-const TIP_COLOR: Color = Color(0.55, 0.60, 0.30)
+const CLUMP: ArrayMesh = preload("res://assets/vegetation/game/grass_tall.res")
+const CARDS: Texture2D = preload("res://assets/vegetation/game/grass_tall_atlas.png")
 const SHADER: Shader = preload("res://game/maps/grass.gdshader")
 ## JUG-267: puntos de pasto doblado que lee el shader (MAX_TRAIL de grass.gdshader).
 const TRAIL_MAX: int = 48
@@ -28,10 +25,22 @@ var cutouts: Array[Dictionary] = []
 var _chunks: Dictionary = {}
 ## Trozo -> posiciones de sus matas (el servidor de dibujo sin pantalla no las devuelve).
 var _positions: Dictionary = {}
-var _clump_mesh: ArrayMesh
 var _material: ShaderMaterial
 ## JUG-267: máscara de GroundMarks (pasto aplastado), como en el terreno.
 var _marks: Array = [null, null, Vector4.ZERO]
+
+
+## JUG-276: el material de este pasto (VegetationBlast le pasa la onda).
+func material() -> ShaderMaterial:
+	return _material
+
+
+## Material de las matas (también las de los caminos).
+static func make_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SHADER
+	material.set_shader_parameter("cards", CARDS)
+	return material
 
 
 func build(map: MapData) -> void:
@@ -40,10 +49,8 @@ func build(map: MapData) -> void:
 		child.queue_free()
 	_chunks.clear()
 	_positions.clear()
-	if _clump_mesh == null:
-		_clump_mesh = _make_clump()
-		_material = ShaderMaterial.new()
-		_material.shader = SHADER
+	if _material == null:
+		_material = make_material()
 		_apply_marks()
 	# JUG-184: las matas de todos los trozos se calculan en los hilos de trabajo (solo leen el mapa).
 	var chunks := ceili(float(data.size_m) / CHUNK_CELLS)
@@ -168,6 +175,11 @@ func _chunk_data(cx: int, cz: int) -> Dictionary:
 					var scale := lerpf(0.6, 1.0, density) * lerpf(0.8, 1.25, r_size)
 					var basis := Basis(Vector3.UP, r_yaw * TAU).scaled(Vector3(scale, scale * lerpf(0.85, 1.2, r_tall), scale))
 					var shade := 1.0 - lerpf(0.0, 0.25, r_shade)
+					# JUG-276: el manchón sigue la cuesta (cada columna sube lo que sube el terreno).
+					var slope_x := (h10 - h00 + h11 - h01) * 0.5
+					var slope_z := (h01 - h00 + h11 - h10) * 0.5
+					basis.x.y += slope_x * basis.x.x + slope_z * basis.x.z
+					basis.z.y += slope_x * basis.z.x + slope_z * basis.z.z
 					# Orden de MultiMesh.buffer: filas de la base con el origen al final de cada una, y el color.
 					var n := buffer.size()
 					buffer.resize(n + 16)
@@ -202,7 +214,7 @@ func _apply_chunk(key: Vector2i, chunk: Dictionary) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
-	multimesh.mesh = _clump_mesh
+	multimesh.mesh = CLUMP
 	multimesh.instance_count = points.size()
 	multimesh.buffer = chunk["buffer"]
 	var instance: MultiMeshInstance3D = _chunks.get(key)
@@ -218,34 +230,3 @@ func _apply_chunk(key: Vector2i, chunk: Dictionary) -> void:
 		_chunks[key] = instance
 	instance.multimesh = multimesh
 	_positions[key] = points
-
-
-## Una mata: BLADES_PER_CLUMP briznas (triángulos) inclinadas hacia fuera, del color de la base
-## (abajo) al de la punta. El alfa del color de vértice es la altura relativa (para el viento).
-static func _make_clump() -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	for i in BLADES_PER_CLUMP:
-		var angle := TAU * i / BLADES_PER_CLUMP + rng.randf_range(-0.3, 0.3)
-		var out := Vector3(cos(angle), 0.0, sin(angle))
-		var root := out * rng.randf_range(0.0, CLUMP_RADIUS)
-		var side := Vector3(-out.z, 0.0, out.x) * BLADE_WIDTH * 0.5
-		var height := rng.randf_range(0.35, 0.7)
-		var tip := root + out * height * rng.randf_range(0.15, 0.45) + Vector3.UP * height
-		var normal := side.cross(tip - root).normalized()
-		vertices.append_array([root - side, root + side, tip])
-		normals.append_array([normal, normal, normal])
-		# El shader no convierte el color de vértice: se pasa ya en lineal.
-		var base := Color(BASE_COLOR.srgb_to_linear(), 0.0)
-		colors.append_array([base, base, Color(TIP_COLOR.srgb_to_linear(), 1.0)])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh

@@ -1,0 +1,7 @@
+Vegetación del juego, hecha a partir de modelos de Poly Haven (https://polyhaven.com), licencia CC0.
+- leafy_* y broad_* (hojas y corteza): https://polyhaven.com/a/tree_small_02
+- pine_*: https://polyhaven.com/a/pine_sapling_medium
+- grass_tall: https://polyhaven.com/a/grass_medium_01 y https://polyhaven.com/a/grass_medium_02
+leafy_bark: tools/make_bark_tile.py.
+La forma de cada árbol la genera tools/tree_grow.py. Se rehace con tools/vegetation_bake.py (Blender) y tools/build_vegetation.gd (Godot). Los originales están en ../trees y
+../grass_blades (Godot no los importa: .gdignore).

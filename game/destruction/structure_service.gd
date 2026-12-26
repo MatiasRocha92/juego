@@ -44,6 +44,17 @@ const MAX_ACTIVE_DEBRIS: int = 120
 const MAX_RUBBLE: int = 1500
 const SETTLE_SECONDS: float = 1.2
 const SETTLE_SPEED: float = 0.2
+## JUG-278 (D540): marca del cuerpo de un árbol con el tronco entero. Su caja es más alta y recta que el tronco que se ve: una rama
+## apoyada en ella parecería flotar. Las ramas y troncos caídos no la chocan ni se apoyan en ella.
+## JUG-279 (D541): chocan, en cambio, con el tronco que se ve (TreeBreaker._build_solids), que solo existe en esta capa. No
+## cuenta como apoyo: lo que quede enganchado arriba, sin tocar el suelo ni otra cosa, deja de chocarlo y termina de caer.
+const TREE_TRUNK_LAYER: int = 1 << 10
+const STANDING_TREE: StringName = &"standing_tree"
+const TREE_NEAR: float = 30.0
+const GROUND_TOUCH: float = 0.12
+## Un tronco casi vertical no se da por quieto: se empuja para que se acueste.
+const UPRIGHT: float = 0.75
+const TOPPLE_SPIN: float = 0.7
 ## Un trozo que sigue moviéndose a los MAX_FALL_SECONDS se fija donde esté (no rueda para siempre).
 const MAX_FALL_SECONDS: float = 10.0
 const CHUNK_IMPULSE: float = 6.0
@@ -119,6 +130,8 @@ var _wake_boxes: Array[AABB] = []
 var _support_boxes: Array[AABB] = []
 var _support_query := PhysicsShapeQueryParameters3D.new()
 ## Escombros que volvieron a caer (pruebas).
+## Piezas de árbol que hubo que soltar de un tronco donde quedaron enganchadas.
+var unhooked: int = 0
 var revived_rubble: int = 0
 var _props: Array[HouseProps] = []
 ## Cuerpos rígidos esperando entrar en el mundo.
@@ -458,6 +471,35 @@ func _add_rubble_cover(rubble: StaticBody3D, bounds: AABB) -> void:
 	cover.add_volume(volume, "Rubble%d" % _cover_serial)
 
 
+## JUG-277: la cobertura de un tronco caído es la del tramo más grueso, no la de la caja que encierra toda la copa.
+func _cover_of(rubble: StaticBody3D, bounds: AABB) -> void:
+	var branch: Node = null
+	var thickest: CollisionShape3D = null
+	for child in rubble.get_children():
+		if child.has_meta(TreeModels.MODEL_META):
+			branch = child
+		elif child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
+			if thickest == null or ((child as CollisionShape3D).shape as BoxShape3D).size.x > (thickest.shape as BoxShape3D).size.x:
+				thickest = child
+	if branch == null:
+		_add_rubble_cover(rubble, bounds)
+		return
+	if thickest == null or cover == null:
+		return
+	# El tramo está a lo largo de su eje Y. Parado o muy inclinado no sirve de parapeto.
+	var size := (thickest.shape as BoxShape3D).size
+	var along := thickest.global_basis.y.normalized()
+	if size.x < RUBBLE_COVER_HEIGHT or size.y < RUBBLE_COVER_WIDTH or absf(along.y) > 0.35:
+		return
+	_cover_serial += 1
+	var volume := CoverVolume.new()
+	volume.name = "CoverVolume"
+	volume.box_size = Vector3(size.y, size.x, size.x)
+	rubble.add_child(volume)
+	volume.global_transform = Transform3D(Basis(Vector3.UP, atan2(-along.z, along.x)), thickest.global_position)
+	cover.add_volume(volume, "Rubble%d" % _cover_serial)
+
+
 ## JUG-110: en `box` (mundo) desapareció algo: lo que estaba apoyado ahí vuelve a caer si ya no lo
 ## sostiene nada (al paso siguiente, cuando el cuerpo quitado ya no está).
 func disturb(box: AABB) -> void:
@@ -492,7 +534,11 @@ func _check_rubble_support() -> void:
 ## suelo (`bounds`: su caja en el mundo).
 func _is_supported(space: PhysicsDirectSpaceState3D, rubble: CollisionObject3D, bounds: AABB) -> bool:
 	_support_query.collision_mask = WORLD_LAYER | SMALL_RUBBLE_LAYER
-	_support_query.exclude = [rubble.get_rid()]
+	var ignored: Array[RID] = [rubble.get_rid()]
+	if _is_tree_piece(rubble):
+		for tree in _standing_trees(rubble.global_position):
+			ignored.append(tree.get_rid())
+	_support_query.exclude = ignored
 	for child in rubble.get_children():
 		var shape := child as CollisionShape3D
 		if shape == null or shape.shape == null:
@@ -502,9 +548,28 @@ func _is_supported(space: PhysicsDirectSpaceState3D, rubble: CollisionObject3D, 
 		for result in space.intersect_shape(_support_query, 8):
 			if not (result["collider"] is RigidBody3D):
 				return true
+	if _is_tree_piece(rubble):
+		return _touches_ground(rubble)
 	# El terreno de altura (HeightMapShape3D) a veces no da contacto con cajas apoyadas justo encima.
 	var ground: float = fragments.ground_height.call(rubble.global_position)
 	return bounds.position.y - ground < 0.15
+
+
+## JUG-279: si algún tramo de una rama o tronco está a menos de GROUND_TOUCH del suelo que tiene justo debajo (en la pendiente de un
+## cráter, el suelo bajo su centro no dice nada de sus puntas).
+func _touches_ground(piece: Node3D) -> bool:
+	for child in piece.get_children():
+		var part := child as CollisionShape3D
+		if part == null or not part.shape is BoxShape3D:
+			continue
+		var half := (part.shape as BoxShape3D).size * 0.5
+		var along := part.global_basis.y.normalized()
+		var under := half.x * sqrt(maxf(1.0 - along.y * along.y, 0.0))
+		for i in 9:
+			var at := part.global_position + along * half.y * (i / 4.0 - 1.0) + Vector3.DOWN * under
+			if at.y - float(fragments.ground_height.call(at)) < GROUND_TOUCH:
+				return true
+	return false
 
 
 ## El escombro quieto vuelve a ser un cuerpo rígido en el mismo sitio (con sus formas y su aspecto).
@@ -529,6 +594,8 @@ func _revive(rubble: StaticBody3D) -> void:
 	body.mass = float(rubble.get_meta(&"rubble_mass", 50.0))
 	body.collision_layer = rubble.collision_layer if rubble.collision_layer == WORLD_LAYER else DEBRIS_LAYER
 	body.collision_mask = WORLD_LAYER | SMALL_RUBBLE_LAYER
+	if rubble.has_meta(&"rubble_small"):
+		body.set_meta(&"rubble_small", true)
 	for child in rubble.get_children():
 		rubble.remove_child(child)
 		body.add_child(child)
@@ -654,8 +721,12 @@ func _rubble_record(body: CollisionObject3D) -> Dictionary:
 	data.append(draw_count)
 	data.append_array(draws)
 	var mass: float = body.get_meta(&"rubble_mass", 50.0) if body is StaticBody3D else (body as RigidBody3D).mass
-	return {"layer": WORLD_LAYER if body.collision_layer == WORLD_LAYER else SMALL_RUBBLE_LAYER, "mass": mass,
+	var record := {"layer": WORLD_LAYER if body.collision_layer == WORLD_LAYER else SMALL_RUBBLE_LAYER, "mass": mass,
 		"color": [color.r, color.g, color.b], "data": MapData.encode_bytes(data.to_byte_array())}
+	for child in body.get_children():
+		if child.has_meta(TreeModels.MODEL_META):
+			record["tree"] = TreeModels.capture_piece(child as MeshInstance3D)
+	return record
 
 
 static func _mesh_color(mesh: GeometryInstance3D, fallback: Color) -> Color:
@@ -702,6 +773,11 @@ func _place_rubble(entry: Dictionary) -> void:
 		source.append([_unpack_transform(data, at), Vector3(data[at + 12], data[at + 13], data[at + 14])])
 		tints.append(Color(data[at + 15], data[at + 16], data[at + 17]))
 		at += 18
+	if entry.get("tree") is Dictionary:
+		var branch := TreeModels.restore_piece(entry["tree"])
+		if branch != null:
+			rubble.add_child(branch)
+			source.clear()
 	rubble.collision_layer = WORLD_LAYER if int(entry.get("layer", SMALL_RUBBLE_LAYER)) == WORLD_LAYER else SMALL_RUBBLE_LAYER
 	rubble.collision_mask = 0
 	debris_root.add_child(rubble)
@@ -712,7 +788,7 @@ func _place_rubble(entry: Dictionary) -> void:
 	rubble.set_meta(&"rubble_color", color)
 	rubble.set_meta(&"rubble_mass", float(entry.get("mass", 50.0)))
 	if rubble.collision_layer == WORLD_LAYER:
-		_add_rubble_cover(rubble, bounds)
+		_cover_of(rubble, bounds)
 	if not source.is_empty():
 		while rubble_field.free_slots() < source.size() and not _rubble.is_empty():
 			_retire(_rubble.pop_front())
@@ -1057,10 +1133,49 @@ func _add_debris(body: RigidBody3D, transform: Transform3D, boxes: Array, color:
 	body.set_meta(&"rubble_boxes", boxes)
 	body.set_meta(&"rubble_color", color)
 	body.transform = transform
+	if _is_tree_piece(body):
+		for tree in _standing_trees(transform.origin):
+			body.add_collision_exception_with(tree)
 	if first:
 		_pending_bodies.push_front(body)
 	else:
 		_pending_bodies.append(body)
+
+
+func _unhook(body: RigidBody3D) -> void:
+	if body.collision_mask & TREE_TRUNK_LAYER:
+		body.collision_mask &= ~TREE_TRUNK_LAYER
+		unhooked += 1
+
+
+static func _is_tree_piece(body: Node) -> bool:
+	for child in body.get_children():
+		if child.has_meta(TreeModels.MODEL_META):
+			return true
+	return false
+
+
+func _standing_trees(point: Vector3) -> Array[StaticBody3D]:
+	var out: Array[StaticBody3D] = []
+	for node in get_tree().get_nodes_in_group(VegetationBlast.GROUP):
+		var body := node.get_parent() as StaticBody3D
+		if body != null and body.has_meta(STANDING_TREE) and body.global_position.distance_squared_to(point) < TREE_NEAR * TREE_NEAR:
+			out.append(body)
+	return out
+
+
+## Si el tramo más grueso de la pieza quedó casi vertical.
+static func _is_upright(body: Node3D) -> bool:
+	var most := 0.0
+	var steep := 0.0
+	for child in body.get_children():
+		if child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
+			var size := ((child as CollisionShape3D).shape as BoxShape3D).size
+			var volume := size.x * size.y * size.z
+			if volume > most and size.y > size.x * 2.0:
+				most = volume
+				steep = absf((child as CollisionShape3D).global_basis.y.normalized().y)
+	return steep > UPRIGHT
 
 
 ## Mete en el mundo los cuerpos en espera (como mucho MAX_NEW_BODIES_PER_STEP por paso).
@@ -1110,6 +1225,11 @@ func launch_static(body: StaticBody3D, impulse: Vector3, density: float, color: 
 	rigid.angular_velocity = _random_unit() * 3.0
 	navigation_dirty.emit()
 	return rigid
+
+
+## JUG-277: un cuerpo ya armado (rama o tronco de un árbol) entra como escombro: mismos límites, asentado y guardado.
+func add_body(body: RigidBody3D, transform: Transform3D, color: Color) -> void:
+	_add_debris(body, transform, [], color, true)
 
 
 ## JUG-109: rompe en trozos y astillas una caja `size` en `transform` (mundo) alcanzada por una explosión
@@ -1163,9 +1283,22 @@ func _update_debris(delta: float) -> void:
 		# siendo un cuerpo rígido (si pasa mucho rato así, se pulveriza).
 		var alive := is_instance_valid(body) and body.global_position.y > -50.0
 		var supported := not alive or space == null or _is_supported(space, body, _body_bounds(body))
+		if supported and alive and float(_age[body]) < MAX_FALL_SECONDS * 2.0 and _is_tree_piece(body):
+			# JUG-278: no se congela a mitad de la caída ni parado en equilibrio.
+			var tipped := _is_upright(body)
+			if tipped:
+				body.angular_velocity = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * TOPPLE_SPIN
+				# Sigue parado aunque se lo empujó: está recostado contra un tronco.
+				if float(_age[body]) > MAX_FALL_SECONDS:
+					_unhook(body)
+			if tipped or float(_rest_time[body]) < SETTLE_SECONDS:
+				_rest_time[body] = 0.0 if tipped else _rest_time[body]
+				body.sleeping = false
+				continue
 		if not supported and float(_age[body]) < MAX_FALL_SECONDS * 2.0:
 			_rest_time[body] = 0.0
 			body.sleeping = false
+			_unhook(body)
 			continue
 		_debris.erase(body)
 		_rest_time.erase(body)
@@ -1196,9 +1329,15 @@ func _make_rubble(body: RigidBody3D) -> bool:
 			rubble.add_child(copy)
 			var shape := copy.shape as BoxShape3D
 			largest = maxf(largest, maxf(shape.size.x, maxf(shape.size.y, shape.size.z)) if shape != null else 1.0)
+		elif child.has_meta(TreeModels.MODEL_META):
+			# JUG-277: la rama lleva datos por instancia: se muda la misma.
+			body.remove_child(child)
+			rubble.add_child(child)
 		elif boxes.is_empty() and child is MeshInstance3D:
 			rubble.add_child(child.duplicate())
-	var big := largest >= SMALL_RUBBLE
+	var big := largest >= SMALL_RUBBLE and not body.has_meta(&"rubble_small")
+	if body.has_meta(&"rubble_small"):
+		rubble.set_meta(&"rubble_small", true)
 	rubble.collision_layer = WORLD_LAYER if big else SMALL_RUBBLE_LAYER
 	rubble.collision_mask = 0
 	debris_root.add_child(rubble)
@@ -1208,7 +1347,7 @@ func _make_rubble(body: RigidBody3D) -> bool:
 	rubble.set_meta(&"rubble_color", color)
 	rubble.set_meta(&"rubble_mass", body.mass)
 	if big:
-		_add_rubble_cover(rubble, rubble.get_meta(&"rubble_aabb"))
+		_cover_of(rubble, rubble.get_meta(&"rubble_aabb"))
 	if not boxes.is_empty():
 		# JUG-110: hueco para sus cajas (se retiran los escombros más viejos).
 		while rubble_field.free_slots() < boxes.size() and not _rubble.is_empty():
@@ -1268,7 +1407,7 @@ static func _body_bounds(body: Node3D) -> AABB:
 			part = (child as CollisionShape3D).global_transform * AABB(-size * 0.5, size)
 		elif child is CollisionShape3D and (child as CollisionShape3D).shape != null:
 			part = (child as CollisionShape3D).global_transform * (child as CollisionShape3D).shape.get_debug_mesh().get_aabb()
-		elif child is MeshInstance3D and (child as MeshInstance3D).mesh != null:
+		elif child is MeshInstance3D and (child as MeshInstance3D).mesh != null and not child.has_meta(TreeModels.MODEL_META):
 			part = (child as MeshInstance3D).global_transform * (child as MeshInstance3D).get_aabb()
 		else:
 			continue

@@ -1185,6 +1185,11 @@ static func _load_link_mesh(path: String) -> Mesh:
 	return result
 
 
+## JUG-273: los nodos que se dibujan de las ruedas (giran).
+func wheel_nodes() -> Array[Node3D]:
+	return _wheel_visuals
+
+
 static func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color

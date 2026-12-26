@@ -74,7 +74,6 @@ class Definition:
 
 const TREE_CROWN_RADIUS: float = 2.4
 const HOUSE_ID: String = "house"
-const TREE_CROWN_COLOR: Color = Color(0.22, 0.36, 0.17)
 const SANDBAG_COLOR: Color = Color(0.66, 0.58, 0.42)
 const CONCRETE_COLOR: Color = Color(0.6, 0.6, 0.58)
 const BRICK_COLOR: Color = Color(0.58, 0.38, 0.3)
@@ -119,7 +118,11 @@ static func _ensure() -> void:
 		Definition.new("concrete_wall", "Muro alto de hormigón", "box", Vector3(6.0, 2.5, 0.6), CONCRETE_COLOR, true),
 		Definition.new("concrete_block", "Bloque de hormigón", "box", Vector3(1.2, 2.5, 1.2), CONCRETE_COLOR, true),
 		Definition.new("crate", "Caja de madera", "box", Vector3(1.2, 1.0, 1.2), WOOD_COLOR, true),
-		Definition.new("tree", "Árbol (provisional)", "tree", Vector3(0.5, 8.0, 0.5), WOOD_COLOR.darkened(0.2), false),
+		Definition.new("tree", "Árbol de hoja (8 m)", "tree", Vector3(0.5, 8.0, 0.5), WOOD_COLOR.darkened(0.2), false),
+		Definition.new("tree_broad", "Árbol grande de copa ancha (13 m)", "tree", Vector3(1.0, 13.0, 1.0), WOOD_COLOR.darkened(0.2), false),
+		Definition.new("tree_pine_tall", "Pino alto (12 m)", "tree", Vector3(0.35, 12.0, 0.35), WOOD_COLOR.darkened(0.2), false),
+		Definition.new("tree_pine", "Pino (9 m)", "tree", Vector3(0.3, 9.0, 0.3), WOOD_COLOR.darkened(0.2), false),
+		Definition.new("tree_pine_young", "Pino joven (7 m)", "tree", Vector3(0.25, 7.0, 0.25), WOOD_COLOR.darkened(0.2), false),
 		Definition.new(HOUSE_ID, "Casa (por semilla)", "house", Vector3.ONE, Color.WHITE, true),
 		Definition.new("fence_boards", "Valla de tablas (3 m)", "fence", Vector3(3.0, 1.5, 0.1), FENCE_WOOD_COLOR, false, true, "boards"),
 		Definition.new("fence_boards_green", "Valla de tablas pintada (3 m)", "fence", Vector3(3.0, 1.5, 0.1), FENCE_GREEN_COLOR, false, true, "boards"),

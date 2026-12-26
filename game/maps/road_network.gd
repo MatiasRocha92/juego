@@ -964,9 +964,8 @@ func _add_scatter(mesh: MeshInstance3D, road: MapData.Road, segment: RoadBuilder
 	var grass := _keep_scatter(segment.grass, others, near, 0.3, joins)
 	var stones := _keep_scatter(segment.stones, others, near, 0.1, joins)
 	if _grass_mesh == null:
-		_grass_mesh = MapGrass._make_clump()
-		_grass_material = ShaderMaterial.new()
-		_grass_material.shader = MapGrass.SHADER
+		_grass_mesh = MapGrass.CLUMP
+		_grass_material = MapGrass.make_material()
 		_stone_mesh = _make_stone()
 	if not grass.is_empty():
 		mesh.add_child(_scatter_node("Grass", _grass_mesh, _grass_material, grass))
@@ -1021,6 +1020,11 @@ func _scatter_node(node_name: String, shape: Mesh, material: Material, buffer: P
 	if material != null:
 		node.material_override = material
 	return node
+
+
+## JUG-276: el material de las matas de banquina (null si no hay).
+func grass_material() -> ShaderMaterial:
+	return _grass_material
 
 
 ## Matas y piedras en total (para las pruebas).

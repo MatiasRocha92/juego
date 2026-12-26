@@ -79,6 +79,12 @@ const FORWARD_BIAS: float = 0.18
 var airburst: bool = false
 var ground_hits := PackedVector3Array()
 const AXIS_JITTER_RAD: float = 0.35
+## JUG-273 (D534): cuánto barro hay donde estalla (0 a 1): más pedazos y más grandes, gotas gruesas y oscuras; en vez de
+## polvo, lo que cae salpica (MudSplats).
+var mud: float = 0.0
+const MUD_MIN: float = 0.2
+## Color lineal del barro que vuela.
+const MUD_COLOR := Color(0.05, 0.036, 0.024)
 var _age: float = 0.0
 var _flash_energy: float = 0.0
 var _fire_energy: float = 0.0
@@ -89,9 +95,10 @@ static var _shadowed_lights: int = 0
 ## `definition`: el proyectil (su carga da el tamaño). `rng_seed`: variación visual (no la de la batalla).
 ## JUG-260: `incoming`: hacia dónde venía el proyectil (cero: sin dirección).
 static func spawn(parent: Node3D, origin: Vector3, definition: ExplosiveDefinition, solids: SolidField = null,
-		rng_seed: int = 0, incoming: Vector3 = Vector3.ZERO) -> ExplosionEffect:
+		rng_seed: int = 0, incoming: Vector3 = Vector3.ZERO, mud_amount: float = 0.0) -> ExplosionEffect:
 	var effect := ExplosionEffect.new()
 	effect.incoming = incoming
+	effect.mud = mud_amount if mud_amount >= MUD_MIN else 0.0
 	parent.add_child(effect)
 	effect.global_position = origin
 	effect._build(origin, definition, solids, rng_seed)
@@ -167,6 +174,10 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	add_child(streaks)
 	clods = EjectaClods.new()
 	clods.solids = solids
+	if mud > 0.0:
+		clods.make_muddy()
+		# Gotas de barro: afinadas, no tablitas.
+		streaks.set_taper(0.8)
 	add_child(clods)
 	impacts = EjectaImpacts.new()
 	impacts.solids = solids
@@ -252,7 +263,7 @@ func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> voi
 			dir = _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
 		var speed := rng.randf_range(10.0, 34.0) * scale
 		streaks.add(start + dir * 0.3, dir * speed, rng.randf_range(2.5, 4.0), rng.randf_range(0.04, 0.12) * scale,
-			Color(0.1, 0.085, 0.07, 0.9).lerp(Color(0.25, 0.21, 0.17, 0.85), rng.randf() * 0.5))
+			Color(0.1, 0.085, 0.07, 0.9).lerp(Color(0.25, 0.21, 0.17, 0.85), rng.randf() * 0.5).lerp(Color(MUD_COLOR, 1.0), mud))
 	# JUG-129 (D323): esquirlas de la vaina al rojo. Más rápidas y finas que la tierra, en todas las
 	# direcciones (algunas casi al ras); brillan unas décimas y se apagan en el aire.
 	var sparks := mini(roundi(45.0 * root), EjectaStreaks.MAX_STREAKS - streaks.count())
@@ -265,18 +276,22 @@ func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> voi
 		streaks.add(start + dir * 0.2 + Vector3.UP * 0.3, dir * speed, rng.randf_range(1.2, 2.0), rng.randf_range(0.02, 0.035) * scale,
 			Color(0.12, 0.1, 0.08, 0.7), rng.randf_range(0.25, 0.6))
 	# JUG-132: terrones y piedras grandes, lentos y en ángulo alto: caen uno o dos segundos después.
-	var big := mini(roundi((3.0 + 6.0 * root) * (1.7 if style == Style.EARTH else 1.0)), EjectaClods.MAX_CLODS)
+	var big := mini(roundi((3.0 + 6.0 * root) * (1.7 if style == Style.EARTH else 1.0) * (1.0 + 2.5 * mud)), EjectaClods.MAX_CLODS)
 	for i in big:
 		var yaw := rng.randf() * TAU
 		var tilt := deg_to_rad(rng.randf_range(15.0, 50.0))
 		var dir := _widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))).normalized()
 		var size := rng.randf_range(0.12, 0.32) * scale
+		if mud > 0.0:
+			# Pedazos de barro: muchos chicos y unos pocos grandes, algunos más lejos.
+			size = lerpf(0.07, 0.36, pow(rng.randf(), 2.2)) * scale
+			dir *= rng.randf_range(0.6, 1.25)
 		var shade := rng.randf_range(0.6, 1.0)
 		clods.add(start + dir * 0.4 + Vector3.UP * 0.3, dir * rng.randf_range(9.0, 17.0) * scale, size,
-			Color(0.24 * shade, 0.19 * shade, 0.14 * shade), rng)
+			Color(0.24 * shade, 0.19 * shade, 0.14 * shade).lerp(MUD_COLOR * shade, mud), rng)
 	# JUG-137: tierra que vuelve a caer alrededor, sin dibujarla: solo los golpes. La mitad sale con los
 	# chorros (cae donde caen ellos) y la otra mitad hacia cualquier lado; los lentos caen cerca y antes.
-	var falling := mini(roundi((IMPACTS_BASE + IMPACTS_PER_ROOT * root) * (1.5 if style == Style.EARTH else 1.0)), EjectaImpacts.MAX_IMPACTS)
+	var falling := mini(roundi((IMPACTS_BASE + IMPACTS_PER_ROOT * root) * (1.5 if style == Style.EARTH else 1.0) * (1.0 + 0.6 * mud)), EjectaImpacts.MAX_IMPACTS)
 	var ground_y := start.y - 0.3
 	for i in falling:
 		var dir: Vector3

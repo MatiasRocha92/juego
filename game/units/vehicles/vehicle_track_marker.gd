@@ -18,11 +18,14 @@ const MUD_BERM_M: float = 0.42
 var marks: GroundMarks
 ## JUG-268: surcos (puede faltar).
 var ruts: TerrainRuts
-## JUG-269: bordes de trinchera que se desmoronan al pisarlos (puede faltar).
 ## JUG-272: relieve de la huella en el barro (puede faltar).
 var patches: RutPatches
 ## JUG-271: la oruga borra las pisadas que aplasta (puede faltar).
 var footprints: Footprints
+## JUG-273: barro en el vehículo y pedazos que la oruga aplasta (pueden faltar).
+var mud: VehicleMud
+var splats: MudSplats
+## JUG-269: bordes de trinchera que se desmoronan al pisarlos (puede faltar).
 var trenches: TrenchService
 var vehicles: Array[TrackedVehicle] = []
 ## Por vehículo: [centro xz de la oruga izquierda, de la derecha, rumbo de cada una] de su última pisada.
@@ -96,6 +99,11 @@ func mark(v: TrackedVehicle, force: bool = false) -> int:
 		marks.stamp(Vector3(center.x, middle.y, center.y), forward, length, width, strength, berm)
 		if footprints != null:
 			footprints.erase_rect(Vector3(center.x, middle.y, center.y), forward, length, width)
+		if splats != null:
+			splats.crush(Vector3(center.x, middle.y, center.y), forward, length, width)
+		if mud != null and before != Vector2.INF:
+			var here := patches.mud_at(middle) if patches != null and not v.state.on_road else 0.0
+			mud.travelled(v, maxf(before.distance_to(center), turned * length * 0.25), here, v.linear_velocity.length(), middle)
 		# JUG-268: hunde según lo que avanzó la oruga (o lo que raspó girando: un cuarto del largo por radián) desde la
 		# pisada anterior; la primera (recién puesto) no cava.
 		if ruts != null and before != Vector2.INF and not v.state.on_road:

@@ -314,9 +314,14 @@ static func _copy(vehicle: Node3D, turret: Node3D, overlay: Material) -> Node3D:
 			m.set_surface_override_material(s, source.get_surface_override_material(s))
 		m.cast_shadow = source.cast_shadow
 		m.transform = to_local * source.global_transform
-		if overlay != null and source.material_overlay == null:
+		if overlay != null and (source.material_overlay == null or source.material_overlay == overlay):
 			m.material_overlay = overlay
 			m.set_instance_shader_parameter("burnt", 1.0)
+			# JUG-273: el barro que llevaba.
+			for key: StringName in [&"mud", &"mud_tint", &"mud_up", &"mud_back"]:
+				var value: Variant = source.get_instance_shader_parameter(key)
+				if value != null:
+					m.set_instance_shader_parameter(key, value)
 		root.add_child(m)
 		_add_points(points, m.mesh, m.transform)
 		var b := m.transform * source.get_aabb()

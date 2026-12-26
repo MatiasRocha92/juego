@@ -13,6 +13,13 @@
 - Hecha JUG-270 (D530): senderos por uso. Quedan el punto 4 (pisadas en barro: la máscara de 8 px/m no alcanza para una bota; pensar marcas propias) y el 8 (pasto y arbustos que reaccionan a la onda).
 - Hecha JUG-271 (D531): pisadas de bota en el barro. Queda el punto 8 (pasto y arbustos que reaccionan a la onda); después, creador de mapas C-13.
 - Hecha JUG-272 (D533): orugas en el barro con relieve y tierra corrida. Sigue el punto 8 (ahora JUG-273).
+- Hecha JUG-273 (D534): vehículo embarrado, charcos en cráteres del barro y explosiones que salpican. El punto 8 (pasto y arbustos ante la onda) pasa a JUG-274.
+- Hecha JUG-274 (D535): barro del vehículo sin patrón y barro mojado en suelo, huellas y manchas. El punto 8 pasa a JUG-275.
+- Hecha JUG-275 (D537): árboles y pasto de Poly Haven. El punto 8 (pasto, arbustos y ahora copas ante la onda) pasa a JUG-276. Sin usar: ramas secas (assets/vegetation/objetos-vegetacion); faltan modelos de arbustos.
+- Hecha JUG-276 (D538): vegetación realista que reacciona a la onda (cierra el punto 8). Sigue el creador C-13. Sin commits desde b014321: preguntar antes de subir, y si los originales de Poly Haven (~460 MB) van a GitHub.
+- Hecha JUG-279 (D541): troncos que chocan entre sí; cráteres al pie probados en la partida.
+- Hecha JUG-278 (D540): nada flota en los árboles quebrados.
+- Hecha JUG-277 (D539): árboles procedurales que se quiebran. Ideas sin pedir: vehículos que voltean árboles, sonido de madera, abedul y arbustos (faltan modelos). Sigue C-13.
 - Pendiente de vehículos: JUG-254 reparación con soldados, otras armas, tripulantes. Sin commits.
 
 ## Reanudación histórica — explosiones con varias formas, 17/12/2026

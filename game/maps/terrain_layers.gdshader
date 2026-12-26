@@ -362,7 +362,34 @@ void apply_marks(vec4 m, vec2 p, float mud, inout vec3 albedo, inout vec3 normal
 	normal_map = normalize(n) * 0.5 + 0.5;
 }
 
+// JUG-274 (D535): barro mojado. No cambia la forma: oscurece, da brillo parejo y en lo bajo deja agua a flor de tierra
+// (charquitos y el fondo de las huellas), que refleja el cielo.
+uniform float wet_amount : hint_range(0.0, 1.0) = 1.0;
+
+void apply_wet(vec2 p, float wet, float level, vec4 marks, inout vec3 albedo, inout vec3 normal_map, inout float rough) {
+	if (wet < 0.01) {
+		return;
+	}
+	vec2 q1 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * p;
+	vec2 q2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * p;
+	// Torcido, para que la orilla del agua no siga la rejilla del ruido.
+	vec2 bend = vec2(relief_noise(q2 * 1.7, 5.0).x, relief_noise(q1 * 1.7, 9.0).x) - 0.5;
+	float low = relief_noise(q1 * 0.45 + bend * 0.6, 3.0).x * 0.45 + relief_noise(q2 * 1.3 + bend, 19.0).x * 0.3
+		+ relief_noise(p * 4.1 + bend * 2.0, 7.0).x * 0.17 + relief_noise(q1 * 11.0, 13.0).x * 0.08;
+	// Lo oscuro de la textura es lo hundido: el agua se junta ahí. El fondo de la huella, más.
+	float lum = dot(albedo, vec3(0.3, 0.55, 0.15));
+	float rut = smoothstep(0.35, 0.65, marks.r);
+	float film = smoothstep(0.56, 0.68, low + (0.09 - lum) * 0.9 + rut * 0.12 - marks.a * 0.25) * wet * smoothstep(0.93, 0.99, level);
+	albedo *= mix(1.0, 0.72, wet);
+	albedo *= 1.0 - 0.4 * film;
+	rough = mix(rough, mix(0.38, 0.62, low), wet * 0.9);
+	rough = mix(rough, 0.07, film);
+	normal_map = mix(normal_map, vec3(0.5, 0.5, 1.0), film * 0.88);
+}
+
 void fragment() {
+	float wet_mud = 0.0;
+	vec4 wet_marks = vec4(0.0);
 	if (has_fine && !fine_patch && in_fine_cell(world_position.xz, CAMERA_POSITION_WORLD.xz)) {
 		discard;
 	}
@@ -417,7 +444,10 @@ void fragment() {
 		// Apisonado: menos terrones; removido a los costados: más.
 		float soft = mix(layer_relief[a], layer_relief[b], wb) * (1.0 - 0.8 * marks.r) * (1.0 + 0.8 * marks.a);
 		apply_relief(soft, p, dpx, dpy, ALBEDO, NORMAL_MAP);
-		apply_marks(marks, p, dot(w, layer_mud), ALBEDO, NORMAL_MAP, ROUGHNESS);
+		float mud = dot(w, layer_mud);
+		apply_marks(marks, p, mud, ALBEDO, NORMAL_MAP, ROUGHNESS);
+		wet_mud = smoothstep(0.55, 0.95, mud);
+		wet_marks = marks;
 	} else {
 		ALBEDO = srgb_to_linear(COLOR.rgb);
 		ROUGHNESS = 1.0;
@@ -459,4 +489,6 @@ void fragment() {
 			ROUGHNESS = mix(ROUGHNESS, soil_rough, max(mask.r, mask.g));
 		}
 	}
+	// El agua no se queda en una pendiente.
+	apply_wet(world_position.xz, wet_mud * wet_amount, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, wet_marks, ALBEDO, NORMAL_MAP, ROUGHNESS);
 }

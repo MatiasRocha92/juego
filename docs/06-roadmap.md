@@ -149,6 +149,14 @@ Completar MED-12 con guardado durante RCP y arrastre; comprobar plazos, intentos
 
 M8-S (D128, después de M8): modo supervivencia, defender un pueblo contra oleadas, con pantalla de despliegue. M8 añade además apoyo aéreo, recoger armas de otros caídos y prisioneros que dan información.
 
+## Clima (D536) — pendiente, sin fecha
+
+Pedido del usuario (26/12/2026): agregar clima más adelante. Hasta entonces el barro queda siempre mojado (D535).
+
+Ya preparado en el código: `wet_amount` del suelo (0 seco, 1 mojado), secado del barro en vehículos (`VehicleMud`), `TrenchService.set_water` y charcos de cráter (`CraterPuddles`).
+
+Propuesta de contenido, a confirmar con el usuario al empezar: lluvia que moja el suelo, llena charcos y trincheras y lava los vehículos; sol y viento que secan; efecto sobre visión, sonido y tracción. Sin nieve (D128).
+
 ## M9 — Ampliación del mismo mapa
 
 Dependencia: M8.

@@ -513,51 +513,14 @@ static func _build_tree(body: StaticBody3D, definition: MapObjectCatalog.Definit
 	shape.shape = box
 	shape.position.y = trunk_height * 0.5
 	body.add_child(shape)
-	var trunk := MeshInstance3D.new()
-	trunk.name = "Trunk"
-	trunk.mesh = _trunk_mesh(definition.size.x, trunk_height)
-	trunk.position.y = trunk_height * 0.5
-	trunk.material_override = _material(definition.color)
-	body.add_child(trunk)
-	var crown := MeshInstance3D.new()
-	crown.name = "Crown"
-	var sphere := _crown_mesh(definition.size.y - trunk_height + MapObjectCatalog.TREE_CROWN_RADIUS)
-	crown.mesh = sphere
-	crown.position.y = trunk_height + sphere.height * 0.35
-	crown.material_override = _material(MapObjectCatalog.TREE_CROWN_COLOR)
-	body.add_child(crown)
+	# JUG-275: el modelo (tronco y copa en una malla, con niveles de detalle), escalado al alto de la definición.
+	body.add_child(TreeModels.instance(definition.definition_id, definition.size.y, body.name))
+	body.set_meta(StructureService.STANDING_TREE, true)
 
 
 ## JUG-189: material compartido (SharedMeshes): los objetos del mismo color se dibujan juntos. No se modifica.
 static func _material(color: Color) -> StandardMaterial3D:
 	return SharedMeshes.color_material(color, 0.95)
-
-
-static var _trunks: Dictionary = {}
-static var _crowns: Dictionary = {}
-
-
-## JUG-189: tronco y copa compartidos por tamaño (todos los árboles iguales, una llamada de dibujo).
-static func _trunk_mesh(width: float, height: float) -> CylinderMesh:
-	var key := Vector2(width, height)
-	var cylinder: CylinderMesh = _trunks.get(key)
-	if cylinder == null:
-		cylinder = CylinderMesh.new()
-		cylinder.top_radius = width * 0.35
-		cylinder.bottom_radius = width * 0.5
-		cylinder.height = height
-		_trunks[key] = cylinder
-	return cylinder
-
-
-static func _crown_mesh(height: float) -> SphereMesh:
-	var sphere: SphereMesh = _crowns.get(height)
-	if sphere == null:
-		sphere = SphereMesh.new()
-		sphere.radius = MapObjectCatalog.TREE_CROWN_RADIUS
-		sphere.height = height
-		_crowns[height] = sphere
-	return sphere
 
 
 # --- JUG-174 (C-11): obstáculos ---------------------------------------------------------------------

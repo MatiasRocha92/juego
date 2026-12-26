@@ -48,6 +48,8 @@ const TREE_PUSH_SPEED: float = 2.5
 const MAX_REACH: float = 30.0
 
 var service: StructureService
+## JUG-277: quiebra los árboles por sus ramas (null: se tumban enteros, como antes).
+var breaker: TreeBreaker
 ## Pedazos de vallas (null: se rompen como los muebles, en trozos de escombro).
 var splinters: SplinterField
 ## Cada cosa: {body, kind, size (local), item_id, color, gate (GateLeaf o null)}. `body` null: ya no está.
@@ -115,6 +117,15 @@ func add(node: Node3D, item: MapData.MapObject) -> bool:
 	return true
 
 
+## JUG-279: `body` deja de estar (lo quitó otro: TreeBreaker al desarraigarlo). Queda como despedido en el campo guardado.
+func forget(body: StaticBody3D, box: AABB) -> void:
+	for prop in props:
+		if prop["body"] == body:
+			prop["body"] = null
+			launched_count += 1
+	changed.emit(box)
+
+
 func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	if report.definition == null or report.definition.charge_kg <= 0.0:
 		return
@@ -134,6 +145,14 @@ func blast(point: Vector3, charge_kg: float) -> int:
 			prop["body"] = null
 			continue
 		if body.global_position.distance_to(point) > MAX_REACH + (prop["size"] as Vector3).length():
+			continue
+		if prop["kind"] == "tree" and breaker != null:
+			if breaker.blast(body, point, charge_kg):
+				var fallen := body.global_transform * _local_box(prop)
+				dirty = fallen if dirty.size == Vector3.ZERO else dirty.merge(fallen)
+				touched += 1
+				launched_count += 1
+				service.navigation_dirty.emit()
 			continue
 		var rule: Dictionary = RULES[prop["kind"]]
 		var box := _local_box(prop)

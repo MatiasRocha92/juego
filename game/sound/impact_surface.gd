@@ -22,6 +22,7 @@ static func classify(space: PhysicsDirectSpaceState3D, origin: Vector3, end: Vec
 	var direction := (end - origin).normalized()
 	var query := PhysicsRayQueryParameters3D.create(end - direction * PROBE_M, end + direction * PROBE_M)
 	query.collide_with_areas = false
+	query.collision_mask &= ~StructureService.TREE_TRUNK_LAYER
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return "dirt"

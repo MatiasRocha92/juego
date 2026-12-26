@@ -1,4 +1,123 @@
-## Avance vigente — orugas en el barro con relieve (JUG-272), D533, 25/12/2026
+## Avance vigente — troncos que chocan entre sí y cráteres reales al pie (JUG-279), D541, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-279.
+Última entrega comprobada: test_vegetation (VG-01 a VG-11), test_tree_craters (TC-01 a TC-03, partida real) y suites de barro, mapa, estructuras, trincheras, marcas, cráteres, movimiento de tierra, caminos, explosiones y sonido (1149 comprobaciones).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: creador de mapas. Medidor: tools/check_tree_support.gd -- <semilla>.
+Implementado y validado: lo que cae choca con los troncos vecinos y no queda enganchado; cráteres al pie de árboles, con guardado y reapertura.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug279/t_a..t_d.log, sin fallos.
+Evidencia: logs/jug279/final/onda.jpg.
+Limitaciones conocidas: las de JUG-277 (solo quiebran las explosiones, sin sonido de quiebre, tirón de ~180 ms en el estallido).
+Decisiones nuevas: D541.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/destruction/tree_breaker.gd, structure_service.gd, field_props.gd (forget).
+```
+
+## Avance histórico — nada queda flotando en los árboles quebrados (JUG-278), D540, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-278.
+Última entrega comprobada: test_vegetation (VG-01 a VG-10), terreno, mapa, estructuras, trincheras, caminos y explosiones (330 comprobaciones).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: creador de mapas. Medidor: tools/check_tree_support.gd -- <semilla>.
+Implementado y validado: sin ramas huérfanas ni colgando, lo caído no se apoya en cajas invisibles, árboles y escombros sobre cráteres bajan o caen.
+Implementado sin validar: prueba a mano del usuario; el aviso del cráter en map_lab no tiene prueba automática propia.
+Pruebas ejecutadas y resultado: logs/jug278/t_*.log, sin fallos.
+Evidencia: logs/jug278/final/q.jpg, logs/jug278/v1/onda.jpg.
+Limitaciones conocidas: una rama o tronco que cae atraviesa los troncos enteros vecinos; las de JUG-277.
+Decisiones nuevas: D540.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/destruction/tree_breaker.gd, structure_service.gd (STANDING_TREE).
+```
+
+## Avance histórico — árboles procedurales con esqueleto que se quiebran (JUG-277), D539, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-277.
+Última entrega comprobada: test_vegetation (VG-01 a VG-09) y suites de mapa, terreno, estructuras, trincheras, caminos y explosiones (327 comprobaciones).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti. Generador: Blender 5.2 (Python).
+Escena principal y comando: creador de mapas, Objetos. tools/capture_vegetation.gd -- <carpeta> [modelos] [quiebre] [onda] [medir].
+Implementado y validado: 24 árboles distintos en 5 clases, troncos nuevos, verdes por árbol, quiebre de ramas y troncos con física, tocón, guardado.
+Implementado sin validar: prueba a mano del usuario; soldados aplastados por un tronco (usa el camino de los escombros, sin prueba propia).
+Pruebas ejecutadas y resultado: logs/jug277/t_*.log, sin fallos.
+Evidencia: logs/jug277/final/modelos.jpg, quiebre.jpg, all.jpg, onda.jpg; costo en la tarjeta.
+Limitaciones conocidas: solo quiebran las explosiones (no vehículos que empujan ni balas); sin sonido de quiebre; las copas no frenan balas.
+Decisiones nuevas: D539.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: tools/tree_grow.py, game/maps/tree_skeleton.gd, tree_models.gd, game/destruction/tree_breaker.gd.
+```
+
+## Avance histórico — árboles y pasto realistas que reaccionan a la onda (JUG-276), D538, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-276. Con esto queda hecho el punto 8 del terreno con memoria.
+Última entrega comprobada: test_vegetation (VG-01 a VG-05) y suites de mapa, terreno, estructuras, trincheras, caminos y explosiones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti. Horneado: Blender 5.2.
+Escena principal y comando: creador de mapas, Objetos. tools/capture_vegetation.gd -- <carpeta> [onda] [medir].
+Implementado y validado: ramitas reales en su lugar, césped nuevo, ráfagas de viento, onda en copas/ramas/pasto, hojas que caen, copas que quedan ralas (se guarda).
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug276/t_*.log.
+Evidencia: logs/jug276/final/all.jpg y onda.jpg; costo en la tarjeta.
+Limitaciones conocidas: sin arbustos (no hay modelos); la copa no frena balas ni oculta; las hojas del suelo duran dos minutos.
+Decisiones nuevas: D538.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: tools/vegetation_bake.py, game/maps/vegetation_wind.gdshaderinc, vegetation_blast.gd, game/effects/leaf_fall.gd.
+```
+
+## Avance histórico — árboles y pasto con modelos reales (JUG-275), D537, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-275. Del terreno con memoria queda el punto 8.
+Última entrega comprobada: test_vegetation y suites de mapa, estructuras, trincheras, caminos y explosiones (301 comprobaciones).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti. Horneado: Blender 5.2.2.
+Escena principal y comando: creador de mapas, Objetos. tools/capture_vegetation.gd -- <carpeta> [medir].
+Implementado y validado: cinco árboles, pasto nuevo (también en los caminos), viento, tres niveles de detalle.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug275/t_*.log, sin fallos.
+Evidencia: logs/jug275/final/all.jpg; costo en la tarjeta.
+Limitaciones conocidas: sin arbustos (no hay modelos); de muy cerca se notan las tarjetas; la copa no frena balas ni oculta.
+Decisiones nuevas: D537.
+Próximo incremento concreto: punto 8, vegetación que reacciona a la onda (JUG-276).
+Punto de reanudación y archivos relevantes: tools/vegetation_bake.py, tools/build_vegetation.gd, game/maps/tree_models.gd.
+```
+
+## Avance histórico — barro mojado y sin patrón (JUG-274), D535, 26/12/2026
+
+```text
+Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-274 = corrección del usuario sobre JUG-273 (queda el punto 8).
+Última entrega comprobada: test_mud y suites de terreno, vehículos, trincheras y explosiones (770 comprobaciones).
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones (F7), barro en (-30, 4). tools/capture_mud.gd -- <carpeta> [vehiculo] [explosion].
+Implementado y validado: barro del vehículo sin repetición; suelo, huellas, manchas y pedazos mojados.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug274/t_*.log.
+Evidencia: logs/jug274/final/v.jpg, v2.jpg, c.jpg.
+Limitaciones conocidas: el barro del suelo está siempre mojado (no hay clima); solo dibujo.
+Decisiones nuevas: D535.
+Próximo incremento concreto: punto 8, pasto y arbustos que reaccionan a la onda (JUG-275).
+Punto de reanudación y archivos relevantes: game/effects/vehicle_burnt.gdshader, game/maps/terrain_layers.gdshader (apply_wet), game/effects/mud_splat.gdshader.
+```
+
+## Avance histórico — barro: vehículo sucio, charcos y salpicaduras (JUG-273), D534, 25/12/2026
+
+```text
+Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-273 = pedido del usuario sobre el barro (queda el punto 8).
+Última entrega comprobada: test_mud (MU-01 a MU-04) y suites de terreno, vehículos, trincheras y explosiones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones (F7), barro en (-30, 4). tools/capture_mud.gd -- <carpeta> [vehiculo] [explosion].
+Implementado y validado: barro en el vehículo, charcos en cráteres hondos, pedazos y manchas; charcos y manchas se guardan con el campo.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-273.md.
+Evidencia: logs/jug273/t_*.log, final/v.jpg, e.jpg, c.jpg.
+Limitaciones conocidas: solo dibujo; el barro del vehículo no se guarda; los soldados no se ensucian.
+Decisiones nuevas: D534.
+Próximo incremento concreto: punto 8, pasto y arbustos que reaccionan a la onda (JUG-274).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_mud.gd, game/maps/crater_puddles.gd, game/effects/mud_splats.gd, game/effects/vehicle_burnt.gdshader.
+```
+
+## Avance histórico — orugas en el barro con relieve (JUG-272), D533, 25/12/2026
 
 ```text
 Hito y tarjeta activos: terreno con memoria y menos rígido (antes del creador C-13), JUG-272 = ampliación de los puntos 1 y 5 (queda el 8).

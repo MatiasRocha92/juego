@@ -6,7 +6,7 @@ extends MultiMeshInstance3D
 ## bocanada de polvo (`impact_sink`, el humo volumétrico); rebotan una vez, se paran, quedan un rato y se
 ## hunden en el suelo (ya son parte de la tierra removida).
 
-const MAX_CLODS: int = 64
+const MAX_CLODS: int = 96
 const GRAVITY: float = 9.8
 const REST_SECONDS: float = 6.0
 const SINK_SECONDS: float = 2.0
@@ -16,6 +16,8 @@ const MAX_FLIGHT_SECONDS: float = 6.0
 var solids: SolidField
 ## Bocanada al caer: (punto, tamaño del terrón en m). Vacío: sin bocanada (sin GPU).
 var impact_sink: Callable
+## JUG-273: pedazos de barro: (punto, velocidad, tamaño, color) -> bool; se pegan donde caen (MudSplats) y desaparecen de acá.
+var mud_sink: Callable
 var _position := PackedVector3Array()
 var _velocity := PackedVector3Array()
 var _spin := PackedVector3Array()
@@ -64,6 +66,11 @@ func add(at: Vector3, velocity: Vector3, size: float, color: Color, rng: RandomN
 	_rest_age.append(0.0)
 
 
+## JUG-273: pedazos de barro mojado (malla abollada y con brillo) en vez de terrones secos.
+func make_muddy() -> void:
+	multimesh.mesh = MudSplats.lump_mesh()
+
+
 func count() -> int:
 	return _position.size()
 
@@ -91,6 +98,9 @@ func _process(delta: float) -> void:
 			target = solids.sweep(_position[i], move)
 			var normal := solids.hit_normal
 			if normal != Vector3.ZERO:
+				if mud_sink.is_valid() and mud_sink.call(target, v, _size[i], _color[i]) and normal.y > 0.5:
+					_remove(i)
+					continue
 				if _state[i] == 0 and impact_sink.is_valid():
 					impact_sink.call(target, _size[i] * clampf(v.length() / 12.0, 0.4, 1.5))
 				v = v.bounce(normal) * 0.3
