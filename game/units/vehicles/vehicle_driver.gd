@@ -244,6 +244,14 @@ func stop() -> void:
 	vehicle.set_brake_amount(STOP_BRAKE)
 
 
+## JUG-299: alguien toma los mandos a mano: olvida la orden y suelta el vehículo como esté andando.
+func hand_over() -> void:
+	_clear_route()
+	_arriving = false
+	recovering = false
+	_release(Status.STOPPED)
+
+
 func is_moving() -> bool:
 	return status == Status.MOVING or status == Status.STOPPING
 

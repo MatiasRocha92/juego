@@ -228,9 +228,8 @@ func _vehicle(definition: VehicleDefinition, path: String) -> void:
 		source.found_in = path
 		_add(source, NAME_OWN if not definition.display_name.is_empty() else NAME_ID)
 	if definition.main_gun != null:
-		describe(definition.main_gun, path)
-		if definition.main_gun.second_feed != null:
-			describe(definition.main_gun.second_feed, path)
+		for feed in definition.main_gun.all_feeds():
+			describe(feed, path)
 	if definition.coax_gun != null:
 		describe(definition.coax_gun, path)
 	if definition.grenade_launcher != null:

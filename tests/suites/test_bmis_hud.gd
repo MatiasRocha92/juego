@@ -117,8 +117,11 @@ func _check_vehicle() -> void:
 	var keys := matrix.keys
 	check(matrix.page == BmisActionMatrix.VEHICLE and _visible_keys() == 12 and not keys["hold_fire"].visible, "con un vehículo, la matriz muestra sus órdenes")
 	check(_loose_buttons().is_empty(), "no quedan botones sueltos fuera de la consola (%s)" % [_loose_buttons()])
-	check(not keys["missile"].disabled and keys["missile"].label.contains("TOW") and keys["weapon"].disabled and keys["weapon"].tooltip_text.contains("una sola arma"),
-		"MISIL TOW lista; ARMA apagada y dice por qué")
+	check(not keys["missile"].disabled and keys["missile"].label.contains("TOW") and not keys["weapon"].disabled and keys["weapon"].label.contains("EXPLOSIVA"),
+		"MISIL TOW lista; ARMA dice la munición puesta (%s)" % keys["weapon"].label.replace("\n", " "))
+	keys["weapon"].pressed.emit()
+	await _frames(2)
+	check(keys["weapon"].label.contains("PERFORANTE"), "ARMA pasa a la siguiente munición")
 	check(keys["door"].label.contains("HUMO") and keys["medevac"].disabled and keys["medevac"].tooltip_text.contains("no hay heridos"),
 		"sin puertas laterales, humo de motor; EVACUACIÓN MÉDICA apagada: no hay heridos")
 	var before := v.smoke_launcher.salvos_fired

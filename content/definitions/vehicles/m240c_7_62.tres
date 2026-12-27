@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="VehicleWeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_weapon_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/rifle_provisional.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/armor/ammo_7_62_pkt.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = "m240c_7_62"
+display_name = "M240C 7,62 mm (coaxial)"
+short_name = "Coaxial"
+sight_label = "COAX"
+fire_modes_rpm = PackedFloat32Array(750, 750)
+fire_mode_names = PackedStringArray("ráfaga larga (25)", "ráfaga corta (10)")
+burst_shots = PackedInt32Array(25, 10)
+dispersion_mrad = 1.5
+belt_rounds = 400
+reserve_rounds = 1800
+reload_seconds = 8.0
+person_damage = 60.0
+limb_loss_chance = 0.03
+tracer_every = 5
+armor_profile = ExtResource("4")
+sight_shock = 0.0
+muzzle_velocity = 855.0
+projectile_mass_kg = 0.0096
+gas_impulse_factor = 1.4
+max_flight_seconds = 2.5
+tracer_seconds = 1.2
+sound_weapon = ExtResource("2")
+flash_scale = 0.35
+muzzle_smoke = false
+recoil_travel = 0.0
+camera_shake = 0.0
+case_length = 0.0

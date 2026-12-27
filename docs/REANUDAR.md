@@ -18,7 +18,9 @@
 - Hecha JUG-275 (D537): árboles y pasto de Poly Haven. El punto 8 (pasto, arbustos y ahora copas ante la onda) pasa a JUG-276. Sin usar: ramas secas (assets/vegetation/objetos-vegetacion); faltan modelos de arbustos.
 - Hecha JUG-276 (D538): vegetación realista que reacciona a la onda (cierra el punto 8). Sigue el creador C-13. Sin commits desde b014321: preguntar antes de subir, y si los originales de Poly Haven (~460 MB) van a GitHub.
 - Hecha JUG-294 (D563): ruedas que se doblan, se parten y revientan al explotar el vehículo.
-- Hecha JUG-298 (D576–D578): órdenes del vehículo en la matriz, iconos en color y evacuación médica del Bradley (X). Sigue la etapa 2 del HUD, vista del artillero. JUG-280 a 298 sin commit: preguntar.
+- Hecha JUG-300 (D581–D583): municiones del Bradley, imagen de la mira al tirar y al girar. Sigue la etapa 3 del HUD. 
+- Hecha JUG-299 (D579–D580): vista del artillero (V). Sigue la etapa 3 del HUD, estado de la unidad con el modelo en alambre. 
+- Hecha JUG-298 (D576–D578): órdenes del vehículo en la matriz, iconos en color y evacuación médica del Bradley (X). JUG-280 a 298 subidas a GitHub (4b1945e).
 - Hecha JUG-297 (D571–D575): HUD BMIS etapa 1 (doc 21). Sigue la etapa 2, vista del artillero. JUG-280 a 297 sin commit: preguntar. Después del HUD, vehículos rojos o IA de vehículos.
 - Hecha JUG-295 (D564–D570): BMP-2M, con la corrección de tamaño y Kornet (JUG-296). JUG-280 a 296 sin commit: preguntar. Sigue otro vehículo rojo (T-72B3) o la IA de vehículos.
 - Hecha JUG-293 (D561–D562): vainas del BTR lejos y neumáticos por etapas. JUG-280 a 293 sin commit: preguntar. Sigue BMP-2.

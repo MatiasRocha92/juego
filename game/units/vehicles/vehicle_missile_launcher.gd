@@ -41,6 +41,8 @@ var reserve: int = 0
 var raised: float = 0.0
 var elevation: float = 0.0
 var last_refusal: String = ""
+## JUG-299: falso mientras el jugador usa el cañón a mano: no gira la torreta para recargar.
+var reload_allowed: bool = true
 var missile: MissileProjectiles.Missile
 var _want_up: bool = false
 var _target: TrackedVehicle
@@ -220,7 +222,7 @@ func physics_step(delta: float) -> void:
 	var wanted := 0.0
 	match state:
 		State.STOWED, State.READY:
-			if ready_count() == 0 and reserve > 0 and speed < STILL_SPEED:
+			if ready_count() == 0 and reserve > 0 and speed < STILL_SPEED and reload_allowed:
 				if _timer > RELOAD_WAIT:
 					state = State.RELOADING
 					_want_up = true

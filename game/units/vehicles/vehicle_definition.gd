@@ -73,6 +73,10 @@ extends Resource
 ## Con estabilización, el cañón sigue apuntando al mismo punto del mundo aunque el casco se mueva.
 @export var stabilized: bool = true
 
+## JUG-299: la mira del artillero, respecto del muñón del cañón (gira con la torreta), e idioma de sus rótulos.
+@export var sight_offset: Vector3 = Vector3(0.0, 0.45, 0.0)
+@export_enum("en", "ru") var sight_language: String = "en"
+
 ## Arma principal (JUG-214); null: sin arma.
 @export var main_gun: VehicleWeaponDefinition
 ## JUG-291: ametralladora coaxial (el rig trae `coax_muzzle_local`); null: no tiene.

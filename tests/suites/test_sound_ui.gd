@@ -88,8 +88,11 @@ func _test_groups(lab: SoundLab) -> void:
 		var ids := PackedStringArray()
 		for entry in bradley.entries:
 			ids.append(entry.id)
-		for id: String in [ENGINE, TRACKS, "weapon:m242_25mm", "source:smoke_launcher:m257_wp", "explosion:hei_25mm", "explosion:vehicle_cookoff"]:
+		for id: String in [ENGINE, TRACKS, "weapon:m242_25mm", "source:smoke_launcher:m257_wp", "explosion:hei_25mm", "weapon:m242_25mm_ap", "weapon:m240c_7_62"]:
 			check(ids.has(id), "el Bradley trae %s" % id)
+		# La explosión de la munición la comparten los tres vehículos: sale una vez, bajo el primero.
+		check(groups.any(func(g: SoundEntryGroups.Group) -> bool: return g.id.begins_with("owner:") and g.entries.any(func(e: SoundLabController.Entry) -> bool: return e.id == "explosion:vehicle_cookoff")),
+			"la explosión de la munición está bajo un vehículo")
 		check(not ids.has("weapon:autocannon_30_provisional"), "el cañón de 30 mm (sonido prestado) no es del Bradley")
 		check(bradley.labels[ids.find(ENGINE)] == "Motor", "dentro del grupo el motor se llama «Motor» (%s)" % bradley.labels[ids.find(ENGINE)])
 	if by_title.has("RPG-7"):

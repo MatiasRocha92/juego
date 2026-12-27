@@ -24,6 +24,8 @@ var gun_pitch: float = 0.0
 ## Ángulos pedidos (rad), ya recortados a los límites.
 var turret_yaw_target: float = 0.0
 var gun_pitch_target: float = 0.0
+## JUG-299: la elevación que haría falta para el punto, sin recortar (rad).
+var gun_pitch_wanted: float = 0.0
 
 ## Integridad de cada oruga (0 = cortada) y si está cortada.
 var track_integrity: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])

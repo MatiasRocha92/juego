@@ -903,6 +903,8 @@ def main():
             "length_pivot_to_muzzle": round((muzzle_v - gun_pivot).length, 4),
             "barrel_length": round(bmx.y - bmn.y, 4),
             "caliber_mm": 25,
+            # JUG-300: punta de la coaxial (cylinder_167), medida en la malla del cañón.
+            "coax_muzzle_local": [0.3135, 0.0685, -0.342],
             "case_ejection_point": to_godot(ejection_point - gun_pivot),
             "case_ejection_dir": [round(x, 4) for x in to_godot(ejection_dir)],
             "case_ejection_space": "local del nodo Gun (se mueve con la elevación, no con el retroceso del tubo)",

@@ -59,6 +59,9 @@ var squad_controller: SquadController
 ## Si está, decide qué soldados avanzan por saltos (escuadrones con avance táctico, D126).
 var squads: SquadRoster
 
+## JUG-299: V con un vehículo elegido.
+signal gunner_view_requested
+
 
 func setup(camera: Camera3D, selection: SelectionController, dispatcher: CommandDispatcher,
 		marker_root: Node3D, faction_id: String, enemies: Array[Soldier] = [], allies: Array[Soldier] = []) -> void:
@@ -108,13 +111,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if picked.is_empty() or not _selection.selected_ids().is_empty():
 			_issue(Command.Kind.STOP)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G 			and not _selected_vehicles().is_empty():
-		# JUG-216: G = salva de granadas de humo de los vehículos seleccionados.
-		vehicles.order_smoke(_selected_vehicles())
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G \
+			and not _selected_vehicles().is_empty():
+		# JUG-216: G = salva de granadas de humo de los vehículos seleccionados; con Mayús, el humo de motor.
+		if event.shift_pressed:
+			vehicles.order_engine_smoke(_selected_vehicles())
+		else:
+			vehicles.order_smoke(_selected_vehicles())
 		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V 			and not _selected_vehicles().is_empty():
-		# JUG-216: V = prender o apagar el humo de motor de los vehículos seleccionados.
-		vehicles.order_engine_smoke(_selected_vehicles())
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V \
+			and not _selected_vehicles().is_empty():
+		# JUG-299: V = la vista del artillero (la abre el HUD).
+		gunner_view_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B \
 			and not _selected_vehicles().is_empty():

@@ -8,7 +8,8 @@ signal source_changed(source: Source)
 signal zoom_changed(zoom: float)
 signal selection_changed
 
-## Señal de video del monitor. GUNNER, DRONE y POV todavía no tienen señal (`has_signal`).
+## Señal de video del monitor. GUNNER es a pantalla completa (GunnerView, JUG-299); POV, con un vehículo elegido; DRONE
+## todavía no tiene señal (`has_signal_for`).
 enum Source { MAP, GUNNER, DRONE, POV }
 
 const MAP_ZOOMS: Array[float] = [1.0, 2.0, 4.0]
@@ -24,6 +25,16 @@ var vehicle_force: VehicleForce
 
 func has_signal_for(which: Source) -> bool:
 	return available.has(which)
+
+
+## Prende o apaga una señal; si se estaba viendo, vuelve al mapa.
+func set_signal(which: Source, on: bool) -> void:
+	if on and not available.has(which):
+		available.append(which)
+	elif not on:
+		available.erase(which)
+		if source == which:
+			select_source(Source.MAP)
 
 
 ## Cambia lo que muestra el monitor. Falso si esa señal no existe.

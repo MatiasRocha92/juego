@@ -1,4 +1,38 @@
-## Avance vigente — órdenes del vehículo en la matriz y evacuación médica (JUG-298), D576–D578, 27/12/2026
+## Avance vigente — municiones del Bradley e imagen de la mira (JUG-300), D581–D583, 27/12/2026
+
+```text
+Hito y tarjeta activos: HUD nuevo, etapa 2 (correcciones del usuario), JUG-300.
+Última entrega comprobada: test_gunner_view, test_bmis_hud y regresiones de vehículos y sonido.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa, elegir el Bradley y apretar V. tools/capture_gunner_view.gd -- <carpeta> <prefijo>.
+Implementado y validado: HE, AP, SABOT y COAX; fallas de imagen al tirar, vibración, inercia al girar, térmica con más contraste.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-300.md. No se corrió la suite completa.
+Evidencia: logs/jug300/ (capturas y medida.txt).
+Limitaciones conocidas: la munición no se repone; cambiarla es inmediato.
+Decisiones nuevas: D581–D583.
+Próximo incremento concreto: etapa 3, estado de la unidad con el modelo en alambre coloreado por daño.
+Punto de reanudación y archivos relevantes: game/ui/gunner/sight_effects.gd, game/ui/gunner/gunner_screen.gdshader, content/definitions/vehicles/m242_25mm*.tres.
+```
+
+## Avance histórico — vista del artillero (JUG-299), D579–D580, 27/12/2026
+
+```text
+Hito y tarjeta activos: HUD nuevo, etapa 2 (pedido del usuario, doc 21), JUG-299.
+Última entrega comprobada: test_gunner_view (69), test_bmis_hud (63) y regresiones de vehículos, escuadras y laboratorio.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa, elegir un vehículo y apretar V. tools/capture_gunner_view.gd -- <carpeta> <prefijo>.
+Implementado y validado: monitor a pantalla completa, térmica, noche y día, manejo, puntería, armas, cámara del conductor.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-299.md. vehicle_damage falla a veces en su medida de tiempo (2 de 4). No se corrió la suite completa.
+Evidencia: logs/jug299/ (capturas y medida.txt).
+Limitaciones conocidas: sin drones; Bradley sin perforante ni coaxial; el laboratorio de vehículos conserva su HUD.
+Decisiones nuevas: D579–D580.
+Próximo incremento concreto: etapa 3, estado de la unidad con el modelo en alambre coloreado por daño.
+Punto de reanudación y archivos relevantes: game/ui/gunner/, game/units/vehicles/vehicle_manual_control.gd.
+```
+
+## Avance histórico — órdenes del vehículo en la matriz y evacuación médica (JUG-298), D576–D578, 27/12/2026
 
 ```text
 Hito y tarjeta activos: HUD nuevo (pedido del usuario, doc 21), JUG-298.

@@ -30,7 +30,7 @@ var belt_left: int = 0
 var reserve_left: int = 0
 var reload_left: float = 0.0
 var reload_count: int = 0
-## JUG-292: municiones que lleva (la segunda, `second_feed` de la ficha), la elegida y cuánto queda de la otra
+## JUG-292: municiones que lleva (las demás, `second_feed` de cada ficha), la elegida y cuánto queda de la otra
 ## ([cinta, reserva] por munición). `definition` es siempre la elegida.
 var feeds: Array[VehicleWeaponDefinition] = []
 var feed: int = 0
@@ -54,9 +54,7 @@ func setup(weapon: VehicleWeaponDefinition, owner_vehicle: TrackedVehicle, rng_s
 	definition = weapon
 	vehicle = owner_vehicle
 	fire_mode = weapon.fire_modes_rpm.size() - 1
-	feeds = [weapon]
-	if weapon.second_feed != null:
-		feeds.append(weapon.second_feed)
+	feeds = weapon.all_feeds()
 	refill()
 	_rng.seed = rng_seed if rng_seed != 0 else hash(owner_vehicle.entity_id)
 
@@ -94,6 +92,11 @@ func refill() -> void:
 	belt_left = definition.belt_rounds
 	reserve_left = definition.reserve_rounds
 	reload_left = 0.0
+
+
+## JUG-299: (cinta, reserva) de la munición `index`.
+func feed_left(index: int) -> Vector2i:
+	return Vector2i(belt_left, reserve_left) if index == feed else _feed_left[index]
 
 
 func is_reloading() -> bool:

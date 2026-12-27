@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "25_apfsds_m919"
+display_name = "25 mm APFSDS-T (M919)"
+kind = 2
+caliber_mm = 25.0
+penetration_near_mm = 105.0
+near_range_m = 10.0
+penetration_far_mm = 80.0
+far_range_m = 2000.0
+ricochet_start_deg = 76.0
+ricochet_full_deg = 85.0
+core_damage = 95.0
+core_person_damage = 250.0
+spall_fragments = 12
+spall_damage = 22.0
+spall_person_damage = 50.0
+incendiary_factor = 1.4
+external_damage = 22.0
+track_damage = 10.0

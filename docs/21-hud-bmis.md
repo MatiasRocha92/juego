@@ -17,7 +17,7 @@ Pedido del usuario del 27/12/2026. Referencias en `HUD-nuevo/` (PDF y cinco imá
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 1 | Consola de abajo, barra de arriba, monitor con mapa, menú de Esc | Hecha (JUG-297), falta la prueba del usuario |
-| 2 | Vista del artillero con cámara térmica; manejar, apuntar, elegir arma y disparar | Pendiente |
+| 2 | Vista del artillero con cámara térmica; manejar, apuntar, elegir arma y disparar | Hecha (JUG-299), falta la prueba del usuario |
 | 3 | Estado de la unidad: modelo en alambre coloreado por daño, retrato | Pendiente |
 | 4 | Matriz de 12 acciones con submenús; lo que hoy está en paneles sueltos | Página de vehículos hecha (JUG-298); falta la infantería |
 | 5 | Panel de comandante F1–F5 con esperas | Pendiente |
@@ -30,7 +30,7 @@ Los drones no existen en el juego: DRONE y sus botones quedan apagados hasta que
 - W adelante, A izquierda, S freno y reversa, D derecha. El ratón mueve la torreta a su velocidad real y el clic izquierdo dispara.
 - Los ocho botones de arriba del monitor eligen arma. ZOOM 1x/4x/8x/12x; MODO día, térmica y noche; FILTRO blanco o negro caliente.
 - Sin conductor vivo no se maneja; sin artillero no se dispara. La batalla sigue corriendo.
-- V hoy es el humo de motor: hay que pasarlo a otra tecla (propuesta: Mayús + G).
+- V abre la vista; el humo de motor es Mayús + G.
 
 ## Reglas de armado
 

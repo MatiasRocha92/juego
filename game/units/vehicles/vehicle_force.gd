@@ -244,6 +244,17 @@ func order_missile(list: Array[TrackedVehicle], point: Vector3, target: TrackedV
 	return false
 
 
+## JUG-299: el jugador toma la mira de `v`: deja de marcar el blanco del misil (la marcha ordenada sigue).
+func take_over(v: TrackedVehicle) -> void:
+	missile_aiming = false
+	gunners[v].hand_over()
+
+
+## JUG-299: el jugador toma la conducción de `v`: manda sobre lo que estuviera haciendo.
+func on_wheel_taken(v: TrackedVehicle) -> void:
+	_stop_loading([v] as Array[TrackedVehicle], "el jugador maneja el vehículo")
+
+
 func order_stop(list: Array[TrackedVehicle]) -> void:
 	for v in list:
 		drivers[v].stop()

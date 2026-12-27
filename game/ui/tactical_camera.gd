@@ -44,6 +44,8 @@ var view_bias: float = 0.0:
 ## JUG-120: sacudidas pendientes ([fuerza (m), segundos hasta que llegue]) y la que está en curso.
 const SHAKE_SECONDS: float = 0.7
 var _pending_shakes: Array[Vector2] = []
+## JUG-299: falso mientras otra vista usa WASD, Q, E y la rueda.
+var input_enabled: bool = true
 var _shake: float = 0.0
 var _shake_age: float = 0.0
 var _shake_offset := Vector3.ZERO
@@ -63,6 +65,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if input_enabled:
+		_read_keys(delta)
+	_update_shake(delta)
+
+
+func _read_keys(delta: float) -> void:
 	var direction := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W):
 		direction.y -= 1.0
@@ -78,7 +86,6 @@ func _process(delta: float) -> void:
 		rotate_yaw(ROTATE_SPEED_DEG * delta)
 	if Input.is_physical_key_pressed(KEY_E):
 		rotate_yaw(-ROTATE_SPEED_DEG * delta)
-	_update_shake(delta)
 
 
 ## JUG-120: sacude la cámara `strength` m (la onda de una explosión) dentro de `delay` s.
@@ -114,7 +121,7 @@ func _update_shake(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if input_enabled and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom(1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

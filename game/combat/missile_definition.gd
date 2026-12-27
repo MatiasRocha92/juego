@@ -9,6 +9,8 @@ extends RocketDefinition
 @export_file("*.glb") var model_path: String = ""
 ## JUG-295: nombre corto para los botones y avisos.
 @export var short_name: String = "TOW"
+## JUG-299: rótulo en la mira y en las teclas del monitor (vacío: `short_name`).
+@export var sight_label: String = ""
 ## JUG-295: deja cables y lleva baliza (TOW). Los que no: sin nada atrás.
 @export var trails_wire: bool = true
 ## Alcance de tiro (m). Más cerca que el mínimo la cabeza no está armada: no se dispara.

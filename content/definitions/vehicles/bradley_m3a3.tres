@@ -5,10 +5,12 @@
 [ext_resource type="Resource" path="res://content/definitions/vehicles/m257_smoke_m76.tres" id="3"]
 [ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_vehicle_cookoff.tres" id="4"]
 [ext_resource type="Resource" path="res://content/definitions/vehicles/tow_bgm71e.tres" id="5"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/m240c_7_62.tres" id="6"]
 
 [resource]
 script = ExtResource("1")
 main_gun = ExtResource("2")
+coax_gun = ExtResource("6")
 smoke_launcher = ExtResource("3")
 missile = ExtResource("5")
 cookoff_explosive = ExtResource("4")

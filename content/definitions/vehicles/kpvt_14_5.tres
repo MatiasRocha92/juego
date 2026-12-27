@@ -5,9 +5,11 @@
 
 [resource]
 script = ExtResource("1")
+sight_shock = 0.45
 weapon_id = "kpvt_14_5"
 display_name = "KPVT 14,5 mm"
 short_name = "KPVT 14,5"
+sight_label = "КПВТ"
 fire_modes_rpm = PackedFloat32Array(600, 600)
 fire_mode_names = PackedStringArray("ráfaga larga (12)", "ráfaga corta (5)")
 burst_shots = PackedInt32Array(12, 5)

@@ -27,6 +27,12 @@ var lit: bool = false:
 		if lit != value:
 			lit = value
 			queue_redraw()
+## JUG-299: luz propia y dónde cae (px de la imagen del panel). Sin imagen usa la de su clase; con `plain_light`,
+## un recuadro verde.
+var lit_texture: Texture2D
+var lit_rect: Rect2
+var plain_light: bool = false
+var label_size: float = 22.0
 var cooldown: float = 0.0:
 	set(value):
 		if not is_equal_approx(cooldown, value):
@@ -45,9 +51,19 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	if lit:
+	if lit and plain_light:
+		var light := StyleBoxFlat.new()
+		light.bg_color = Color(0.44, 0.88, 0.45)
+		light.set_corner_radius_all(roundi(9.0 * unit))
+		light.shadow_color = Color(BmisTheme.GREEN, 0.35)
+		light.shadow_size = roundi(9.0 * unit)
+		draw_style_box(light, Rect2(Vector2.ZERO, size).grow(-1.0 * unit))
+	elif lit:
 		var texture := LIT_MONITOR if kind == Kind.MONITOR else LIT_ACTION
 		var rect := LIT_MONITOR_RECT if kind == Kind.MONITOR else LIT_ACTION_RECT
+		if lit_texture != null:
+			texture = lit_texture
+			rect = lit_rect
 		draw_texture_rect(texture, Rect2(rect.position * unit, rect.size * unit), false)
 	var face := Rect2(Vector2.ZERO, size).grow(-3.0 * unit)
 	match get_draw_mode():
@@ -69,7 +85,7 @@ func _draw_monitor_face() -> void:
 		color = Color(BmisTheme.TEXT_DIM, 0.45)
 	elif lit:
 		color = BmisTheme.ON_LIT
-	_draw_lines(label, Rect2(Vector2.ZERO, size), BmisTheme.font_px(22.0, unit), color, lit)
+	_draw_lines(label, Rect2(Vector2.ZERO, size), BmisTheme.font_px(label_size, unit), color, lit)
 
 
 func _draw_action_face() -> void:
@@ -89,7 +105,7 @@ func _draw_action_face() -> void:
 func _draw_lines(value: String, rect: Rect2, px: int, color: Color, bold: bool) -> void:
 	var lines := value.split("\n")
 	for line in lines:
-		px = BmisTheme.fit_px(line, px, rect.size.x - 9.0 * unit, bold)
+		px = BmisTheme.fit_px(line, px, rect.size.x - (3.0 if plain_light else 9.0) * unit, bold)
 	var height := BmisTheme.font(bold).get_ascent(px) * 1.06
 	var top := rect.position.y + (rect.size.y - height * lines.size()) * 0.5
 	for i in lines.size():

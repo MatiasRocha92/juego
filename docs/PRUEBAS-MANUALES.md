@@ -4,6 +4,24 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## Municiones e imagen de la mira (JUG-300, 27/12/2026)
+
+1. Elige el Bradley, V. Teclas 1 a 5: HE, AP, SABOT, COAX y TOW. Cada una descuenta lo suyo.
+2. Tira con HE: destello, negro, vuelta gris. Mantén apretado: entre tiro y tiro se ve el blanco. Con COAX no se mueve nada.
+3. Mueve el ratón de golpe a un lado y frena: el monitor se corre y se balancea; las líneas se ondulan.
+4. Esc no: MENU, Interfaz, apaga «Destellos y fallas de imagen en la mira al disparar» y tira otra vez: solo vibra.
+5. Afuera de la mira, la tecla ARMA de la matriz pasa por las municiones.
+
+## Vista del artillero (JUG-299, 27/12/2026)
+
+1. Juega un mapa, elige el Bradley y aprieta ARTILLERO en el monitor (o V).
+2. Mueve el ratón: la torreta gira a su velocidad. Clic izquierdo dispara; la rueda cambia el aumento.
+3. W, A, S y D manejan. Una marcha ya ordenada sigue hasta que tocas una.
+4. Clic derecho suelta el cursor para apretar las teclas del monitor: HE, TOW, MODO, FILTRO, POV, MAPA.
+5. V, Esc o RETORNO vuelven a la batalla. El vehículo sigue elegido.
+6. Repite con un vehículo rojo: los rótulos van en cirílico.
+7. Mayús + G prende y apaga el humo de motor.
+
 ## Órdenes del vehículo y evacuación médica (JUG-298, 27/12/2026)
 
 1. Juega un mapa y elige el Bradley. Los botones de la derecha tienen que ser los del vehículo, sin nada suelto arriba.

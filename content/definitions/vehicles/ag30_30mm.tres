@@ -7,9 +7,11 @@
 
 [resource]
 script = ExtResource("1")
+sight_shock = 0.0
 weapon_id = "ag30_30mm"
 display_name = "Lanzagranadas AG-30 de 30 mm"
 short_name = "Lanzagran."
+sight_label = "ГР"
 fire_modes_rpm = PackedFloat32Array(250, 250)
 fire_mode_names = PackedStringArray("ráfaga larga (10)", "ráfaga corta (5)")
 burst_shots = PackedInt32Array(10, 5)

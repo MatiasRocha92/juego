@@ -398,12 +398,14 @@ func aim_angles(yaw_degrees: float, pitch_degrees: float) -> void:
 	state.has_aim = false
 	state.turret_yaw_target = wrapf(deg_to_rad(yaw_degrees), -PI, PI)
 	state.gun_pitch_target = clamp_pitch(deg_to_rad(pitch_degrees), state.turret_yaw_target)
+	state.gun_pitch_wanted = state.gun_pitch_target
 
 
 func clear_aim() -> void:
 	state.has_aim = false
 	state.turret_yaw_target = state.turret_yaw
 	state.gun_pitch_target = state.gun_pitch
+	state.gun_pitch_wanted = state.gun_pitch
 
 
 ## Daña la oruga `track` (0 izquierda, 1 derecha). Si llega a 0 se corta en el eslabón más cercano a
@@ -695,7 +697,8 @@ func _compute_aim_targets() -> void:
 	var gun_frame := ring * Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO) * Transform3D(Basis.IDENTITY, rig.gun_pivot)
 	var in_gun := gun_frame.affine_inverse() * state.aim_point
 	state.turret_yaw_target = yaw
-	state.gun_pitch_target = clamp_pitch(atan2(in_gun.y, -in_gun.z), yaw)
+	state.gun_pitch_wanted = atan2(in_gun.y, -in_gun.z)
+	state.gun_pitch_target = clamp_pitch(state.gun_pitch_wanted, yaw)
 
 
 func _step_running_gear(delta: float) -> void:

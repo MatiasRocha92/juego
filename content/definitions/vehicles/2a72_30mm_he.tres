@@ -11,6 +11,7 @@ script = ExtResource("1")
 weapon_id = "2a72_30mm_he"
 display_name = "2A72 30 mm explosiva"
 short_name = "Explosiva"
+sight_label = "ОФ"
 fire_modes_rpm = PackedFloat32Array(330, 330)
 fire_mode_names = PackedStringArray("ráfaga larga (10)", "ráfaga corta (4)")
 burst_shots = PackedInt32Array(10, 4)

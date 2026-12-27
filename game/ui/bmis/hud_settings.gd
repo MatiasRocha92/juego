@@ -25,6 +25,8 @@ var font_id: String = DEFAULT_FONT
 var show_tools: bool = false
 ## El panel de texto anterior, con todos los datos de los seleccionados.
 var show_full_data: bool = false
+## JUG-300: destellos y fallas de imagen de la mira al disparar (apagado: solo vibra).
+var sight_glitches: bool = true
 
 
 static func shared() -> HudSettings:
@@ -41,6 +43,7 @@ func load_file() -> void:
 	font_id = str(file.get_value(SECTION, "font", font_id))
 	show_tools = bool(file.get_value(SECTION, "show_tools", show_tools))
 	show_full_data = bool(file.get_value(SECTION, "show_full_data", show_full_data))
+	sight_glitches = bool(file.get_value(SECTION, "sight_glitches", sight_glitches))
 
 
 func set_font(id: String) -> void:
@@ -58,12 +61,18 @@ func set_show_full_data(on: bool) -> void:
 	_store()
 
 
+func set_sight_glitches(on: bool) -> void:
+	sight_glitches = on
+	_store()
+
+
 func _store() -> void:
 	if persistent:
 		var file := ConfigFile.new()
 		file.set_value(SECTION, "font", font_id)
 		file.set_value(SECTION, "show_tools", show_tools)
 		file.set_value(SECTION, "show_full_data", show_full_data)
+		file.set_value(SECTION, "sight_glitches", sight_glitches)
 		var error := file.save(PATH)
 		if error != OK:
 			push_warning("No se pudieron guardar las preferencias de la interfaz: %s" % error_string(error))

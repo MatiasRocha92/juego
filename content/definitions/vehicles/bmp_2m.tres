@@ -18,6 +18,7 @@ smoke_launcher = ExtResource("3")
 cookoff_explosive = ExtResource("4")
 vehicle_id = "bmp_2m"
 display_name = "BMP-2M"
+sight_language = "ru"
 mass_kg = 14500.0
 push_tree_radius = 0.2
 push_tree_height = 8.0

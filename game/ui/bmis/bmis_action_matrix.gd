@@ -34,7 +34,7 @@ const PAGES: Dictionary[StringName, Array] = {
 		["weapon", "ARMA", "weapon", "Cambia de arma o de munición. Explosiva: contra infantería y casas. Perforante: contra blindados. Coaxial: contra infantería"],
 		["missile", "MISIL", "missile", "Prepara el lanzador; después, clic derecho sobre el blanco (quieto; 65 m o más el TOW, 40 m el Kornet). Otra vez: cancela (M)"],
 		["smoke_salvo", "GRANADAS\nDE HUMO", "smoke_salvo", "Salva de granadas de humo (G)"],
-		["door", "HUMO DE\nMOTOR", "engine_smoke", "Prende o apaga el humo de motor (V)"],
+		["door", "HUMO DE\nMOTOR", "engine_smoke", "Prende o apaga el humo de motor (Mayús + G)"],
 		["dismount", "DESEM-\nBARCAR", "dismount", "Los pasajeros bajan y se abren en abanico (U)"],
 		["ramp", "BAJAR\nRAMPA", "ramp", "Baja o sube la rampa trasera (B)"],
 		["escort", "ESCOLTA", "escort", "Los que bajaron siguen al vehículo detrás, en dos filas, cuando anda (el vehículo va despacio)"],

@@ -16,6 +16,7 @@ var _view_box := VBoxContainer.new()
 var _font_option := OptionButton.new()
 var _tools_check := CheckButton.new()
 var _data_check := CheckButton.new()
+var _glitch_check := CheckButton.new()
 var _gore_check := CheckButton.new()
 var _font_ids: Array[String] = []
 var _was_paused: bool = false
@@ -214,6 +215,7 @@ func _build_interface() -> Control:
 	box.add_child(folder)
 	_setup_check(box, _tools_check, "ToolsCheck", "Panel de pruebas", settings.set_show_tools)
 	_setup_check(box, _data_check, "DataCheck", "Datos completos de los elegidos (panel de texto)", settings.set_show_full_data)
+	_setup_check(box, _glitch_check, "GlitchCheck", "Destellos y fallas de imagen en la mira al disparar", settings.set_sight_glitches)
 	_setup_check(box, _gore_check, "GoreCheck", "Contenido gráfico (F8)", func(on: bool) -> void: GoreSettings.set_enabled(on))
 	_sync_interface()
 	return box
@@ -232,6 +234,7 @@ func _sync_interface() -> void:
 	_font_option.select(_font_ids.find(settings.font_id))
 	_tools_check.set_pressed_no_signal(settings.show_tools)
 	_data_check.set_pressed_no_signal(settings.show_full_data)
+	_glitch_check.set_pressed_no_signal(settings.sight_glitches)
 	_gore_check.set_pressed_no_signal(GoreSettings.is_enabled())
 
 

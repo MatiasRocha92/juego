@@ -22,6 +22,8 @@ var unit: float = 1.0
 var _lab: Lab
 var _tools_panel: Control
 var _vehicle_actions: BmisVehicleActions
+## JUG-299: la vista del artillero (null sin vehículos).
+var gunner_view: GunnerView
 
 @onready var top_bar: BmisTopBar = $TopBar
 @onready var feed: EventFeed = $EventFeed
@@ -48,6 +50,7 @@ func setup(lab: Lab) -> void:
 	_bind_actions()
 	HudSettings.shared().changed.connect(_apply_settings)
 	_apply_settings()
+	_refresh_monitor()
 	lab.tactical_camera.view_bias = CAMERA_BIAS
 	resized.connect(_layout)
 	_layout()
@@ -59,6 +62,38 @@ func add_vehicles(force: VehicleForce) -> void:
 	monitor.map.vehicle_force = force
 	_vehicle_actions = BmisVehicleActions.new(state, force)
 	_vehicle_actions.bind(matrix)
+	gunner_view = GunnerView.new()
+	get_parent().add_child(gunner_view)
+	get_parent().move_child(gunner_view, get_index() + 1)
+	gunner_view.setup(_lab, force, monitor.map)
+	gunner_view.opened.connect(_on_gunner_opened)
+	gunner_view.closed.connect(_on_gunner_closed)
+	monitor.gunner_pressed.connect(open_gunner_view)
+	_lab.command_input.gunner_view_requested.connect(open_gunner_view)
+
+
+## Pone al jugador en la mira del vehículo elegido (el primero, si son varios).
+func open_gunner_view() -> void:
+	if gunner_view == null or gunner_view.is_open() or state.vehicles.is_empty():
+		return
+	var reason := gunner_view.open(state.vehicles[0])
+	if not reason.is_empty():
+		feed.push("[VEH] No se puede tomar la mira: %s" % reason)
+		return
+
+
+func _on_gunner_opened() -> void:
+	visible = false
+	if _tools_panel != null:
+		_tools_panel.visible = false
+
+
+func _on_gunner_closed(reason: String) -> void:
+	visible = true
+	_apply_settings()
+	_read_selection()
+	if not reason.is_empty():
+		feed.push("[VEH] Vista del artillero: %s" % reason)
 
 
 ## Lo que solo sirve para probar: se muestra o se esconde con el botón «PRUEBAS».
@@ -121,6 +156,12 @@ func _read_selection() -> void:
 	state.set_selection(_lab.selection.selected_units(), _lab.selection.selected_vehicles())
 	matrix.show_page(BmisActionMatrix.VEHICLE if not state.vehicles.is_empty() and state.soldiers.is_empty() else BmisActionMatrix.INFANTRY)
 	matrix.refresh()
+	_refresh_monitor()
+
+
+func _refresh_monitor() -> void:
+	var v: TrackedVehicle = state.vehicles[0] if not state.vehicles.is_empty() and is_instance_valid(state.vehicles[0]) else null
+	monitor.set_vehicle(v, VehicleManualControl.refusal_for(v) if v != null else "elige un vehículo")
 
 
 func _apply_settings() -> void:

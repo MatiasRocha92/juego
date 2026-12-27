@@ -154,6 +154,7 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_vehicle_btr.gd",
 	"res://tests/suites/test_vehicle_bmp.gd",
 	"res://tests/suites/test_bmis_hud.gd",
+	"res://tests/suites/test_gunner_view.gd",
 	"res://tests/suites/test_vehicle_tires.gd",
 	"res://tests/suites/test_vehicle_wheel_wreck.gd",
 ]

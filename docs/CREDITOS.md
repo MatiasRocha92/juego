@@ -26,4 +26,4 @@ Licencia dudosa: solo prototipo local, no distribuir (D146/D148). Ver `assets/ch
 ## HUD
 
 - **JetBrains Mono** 2.304 (`assets/fonts/jetbrains_mono`): The JetBrains Mono Project Authors, licencia SIL OFL 1.1 (`OFL.txt` incluido). Se puede vender dentro del juego.
-- **Imágenes de la consola** (`assets/ui/bmis`): recortadas con `tools/cut_bmis_hud.py` y `tools/cut_bmis_icons.py` (los iconos, de `MAS-ICONOS.jpeg`; nueve armados o dibujados en su estilo) de las láminas que entregó el usuario en `HUD-nuevo/`. Falta que confirme su origen antes de vender.
+- **Imágenes de la consola** (`assets/ui/bmis`): recortadas con `tools/cut_bmis_hud.py` y `tools/cut_bmis_icons.py` (los iconos, de `MAS-ICONOS.jpeg`; nueve armados o dibujados en su estilo) y `tools/cut_gunner_frame.py` (marco de la vista del artillero) de las láminas que entregó el usuario en `HUD-nuevo/`. Falta que confirme su origen antes de vender.

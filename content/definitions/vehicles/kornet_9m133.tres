@@ -9,6 +9,7 @@ script = ExtResource("1")
 rocket_id = "kornet_9m133"
 display_name = "9M133 Kornet"
 short_name = "Kornet"
+sight_label = "ПТУР"
 trails_wire = false
 armor = ExtResource("2")
 warhead = ExtResource("3")

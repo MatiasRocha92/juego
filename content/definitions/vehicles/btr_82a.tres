@@ -14,6 +14,7 @@ smoke_launcher = ExtResource("3")
 cookoff_explosive = ExtResource("4")
 vehicle_id = "btr_82a"
 display_name = "BTR-82A"
+sight_language = "ru"
 mass_kg = 16000.0
 push_tree_radius = 0.18
 push_tree_height = 7.0

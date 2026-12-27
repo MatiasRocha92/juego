@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="VehicleWeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_weapon_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/autocannon_30_provisional.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/armor/ammo_25_apds.tres" id="4"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/m242_25mm_sabot.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = "m242_25mm_ap"
+display_name = "M242 25 mm perforante (M791)"
+short_name = "Perforante"
+sight_label = "AP"
+belt_rounds = 70
+reserve_rounds = 230
+second_feed = ExtResource("5")
+person_damage = 380.0
+limb_loss_chance = 0.75
+armor_profile = ExtResource("4")
+muzzle_velocity = 1345.0
+projectile_mass_kg = 0.134
+gas_impulse_factor = 1.35
+sound_weapon = ExtResource("3")
+recoil_travel = 0.025
+recoil_return_seconds = 0.08
+case_mass_kg = 0.25
+case_length = 0.137
+case_diameter = 0.037

@@ -94,7 +94,7 @@ func _door_face() -> Dictionary:
 
 
 func _engine_smoke_face() -> Dictionary:
-	return {"label": "HUMO DE\nMOTOR", "icon": "engine_smoke", "help": "Prende o apaga el humo de motor (V)"}
+	return {"label": "HUMO DE\nMOTOR", "icon": "engine_smoke", "help": "Prende o apaga el humo de motor (Mayús + G)"}
 
 
 func _dismount_refusal() -> String:

@@ -3,12 +3,19 @@
 [ext_resource type="Script" path="res://game/units/vehicles/vehicle_weapon_definition.gd" id="1"]
 [ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_25mm_hei.tres" id="2"]
 [ext_resource type="Resource" path="res://content/definitions/weapons/autocannon_30_provisional.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/m242_25mm_ap.tres" id="5"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/armor/ammo_25_hei.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 weapon_id = "m242_25mm"
 display_name = "M242 Bushmaster 25 mm (HEI-T)"
-short_name = "M242 25 mm"
+short_name = "Explosiva"
+sight_label = "HE"
+belt_rounds = 230
+reserve_rounds = 670
+second_feed = ExtResource("5")
+armor_profile = ExtResource("4")
 muzzle_velocity = 1100.0
 projectile_mass_kg = 0.18
 gas_impulse_factor = 1.35

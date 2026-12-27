@@ -101,6 +101,15 @@ func cancel() -> void:
 	_return_front()
 
 
+## JUG-299: el jugador toma la mira: deja la misión y la torreta queda donde está.
+func hand_over() -> void:
+	vehicle.set_trigger(false)
+	status = Status.IDLE
+	vehicle.clear_aim()
+	if vehicle.missile_launcher != null:
+		vehicle.missile_launcher.release_target()
+
+
 func status_name() -> String:
 	return STATUS_NAMES[status]
 

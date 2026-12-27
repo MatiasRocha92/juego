@@ -10,6 +10,8 @@ extends Resource
 @export var display_name: String = ""
 ## JUG-298: lo que dice la tecla de arma del HUD (vacío: `display_name`).
 @export var short_name: String = ""
+## JUG-299: rótulo en la mira y en las teclas del monitor (HE, ОФ, ПКТ…; vacío: `short_name`).
+@export var sight_label: String = ""
 
 @export_group("Fuego")
 ## Cadencias seleccionables (disparos por minuto); 0 = tiro a tiro.
@@ -26,7 +28,7 @@ extends Resource
 @export var reserve_rounds: int = 0
 @export var reload_seconds: float = 8.0
 
-## JUG-292: segunda cinta del mismo cañón, con otra munición (alimentación doble). Se cuenta aparte; null: una sola.
+## JUG-292: otra munición del mismo cañón. Se cuenta aparte; null: no hay más. JUG-300: encadenadas, las que haga falta.
 @export var second_feed: VehicleWeaponDefinition
 
 @export_group("Montaje propio")
@@ -65,6 +67,8 @@ extends Resource
 @export var recoil_return_seconds: float = 0.08
 ## Sacudida de cámara por disparo (m).
 @export var camera_shake: float = 0.03
+## JUG-300: cuánto altera la imagen de la mira cada disparo (1: cañón de 25–30 mm; 0: nada).
+@export_range(0.0, 1.5) var sight_shock: float = 1.0
 
 @export_group("Vainas")
 @export var case_mass_kg: float = 0.25
@@ -78,6 +82,16 @@ extends Resource
 ## Giro inicial de la vaina (rad/s).
 @export var case_spin: float = 25.0
 @export_file("*.glb", "*.tscn") var case_model_path: String = ""
+
+
+## JUG-300: esta munición y las que siguen encadenadas en `second_feed`.
+func all_feeds() -> Array[VehicleWeaponDefinition]:
+	var list: Array[VehicleWeaponDefinition] = []
+	var next := self
+	while next != null and not list.has(next):
+		list.append(next)
+		next = next.second_feed
+	return list
 
 
 ## JUG-291: disparos de una ráfaga en la cadencia `mode` (`fallback` si la ficha no dice).
