@@ -175,7 +175,43 @@ func setup(camera: TacticalCamera = null, voice_count: int = VoicePool.DEFAULT_V
 	shots = ShotSounds.new(self)
 	shells = ShellSounds.new(self)
 	vehicle_sounds = VehicleSounds.new(self)
+	_prepare_provisional()
 	_refresh_listener(false)
+
+
+## JUG-288 (D550): las fuentes sin grabación usan sonidos de prueba que se sintetizan muestra por muestra; hacerlo la primera
+## vez que suenan frenaba el juego (la deflagración de un vehículo: 167 ms). Se arman en otro hilo al empezar.
+func _prepare_provisional() -> void:
+	var makers: Dictionary = {}
+	for source: SoundSource in sources().missing(library):
+		match String(source.provisional):
+			"engine":
+				makers["engine"] = TestTones.engine_loop
+			"tracks":
+				makers["tracks"] = TestTones.tracks_loop
+			"tires":
+				makers["tires"] = TestTones.tires_loop
+			"tire_flap":
+				makers["tire_flap"] = TestTones.tire_flap_loop
+			"rim":
+				makers["rim"] = TestTones.rim_loop
+			"tire_burst":
+				makers["tire_burst"] = TestTones.tire_burst
+			"tire_hiss":
+				makers["tire_hiss"] = TestTones.tire_hiss
+			"roar":
+				for i in 3:
+					makers["roar%d" % i] = TestTones.roar.bind(i)
+			"smoke_pop":
+				for i in 3:
+					makers["pop%d" % i] = TestTones.smoke_pop.bind(i)
+	if not makers.is_empty():
+		_tones_task = WorkerThreadPool.add_task(func() -> void:
+			for maker: Callable in makers.values():
+				maker.call(), false, "sonidos de prueba")
+
+
+var _tones_task: int = -1
 
 
 ## Carga las fichas de `library_root` y une las explosiones del juego con ellas. Las fichas sin
@@ -367,6 +403,29 @@ func provisional_definition(source: SoundSource) -> SoundEventDefinition:
 				definition.layers = SoundEventDefinition.LAYER_MAIN
 				definition.volume_db = -12.0
 				definition.audible_range_m = 500.0
+			"tires":
+				definition.variants.append(TestTones.tires_loop())
+				definition.layers = SoundEventDefinition.LAYER_MAIN
+				definition.volume_db = -16.0
+				definition.audible_range_m = 300.0
+			"tire_flap":
+				definition.variants.append(TestTones.tire_flap_loop())
+				definition.layers = SoundEventDefinition.LAYER_MAIN
+				definition.volume_db = -8.0
+				definition.audible_range_m = 300.0
+			"rim":
+				definition.variants.append(TestTones.rim_loop())
+				definition.layers = SoundEventDefinition.LAYER_MAIN
+				definition.volume_db = -8.0
+				definition.audible_range_m = 400.0
+			"tire_burst":
+				definition.variants.append(TestTones.tire_burst())
+				definition.audible_range_m = 900.0
+			"tire_hiss":
+				definition.variants.append(TestTones.tire_hiss())
+				definition.layers = SoundEventDefinition.LAYER_MAIN
+				definition.volume_db = -10.0
+				definition.audible_range_m = 80.0
 			"roar":
 				for i in 3:
 					definition.variants.append(TestTones.roar(i))
@@ -683,6 +742,9 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	# JUG-212: ningún cálculo de color queda corriendo en otro hilo.
 	colors.flush()
+	if _tones_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tones_task)
+		_tones_task = -1
 	# Al cerrar el laboratorio o el mapa en cámara lenta, los buses vuelven a su volumen.
 	if slow_motion_mute_level > 0.0:
 		slow_motion_mute_level = 0.0

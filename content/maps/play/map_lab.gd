@@ -27,8 +27,13 @@ const SLOW_MOTION: float = 0.1
 const FALLBACK_SPAWN: Vector3 = Vector3(0, 0, 10)
 ## JUG-217: vehículo del jugador y dónde aparece (detrás de la primera aparición azul, m).
 const PLAYER_VEHICLE: VehicleDefinition = preload("res://content/definitions/vehicles/bradley_m3a3.tres")
+const ENEMY_VEHICLE: VehicleDefinition = preload("res://content/definitions/vehicles/btr_82a.tres")
+## JUG-295: y su BMP-2M, a estos metros del BTR.
+const ENEMY_IFV: VehicleDefinition = preload("res://content/definitions/vehicles/bmp_2m.tres")
+const ENEMY_VEHICLE_SPACING: float = 9.0
 const VEHICLE_SPAWN_BEHIND: float = 14.0
 const VEHICLE_SPAWN_SEARCH: float = 30.0
+const VEHICLE_EDGE_MARGIN: float = 3.0
 
 ## Ruta del mapa que abrir. Las pruebas y el editor la fijan antes de cambiar de escena.
 static var map_path: String = ""
@@ -63,6 +68,7 @@ var vegetation := VegetationBlast.new()
 var leaf_fall := LeafFall.new()
 ## JUG-277: ramas y troncos que se quiebran.
 var tree_breaker := TreeBreaker.new()
+var tree_sounds := TreeSounds.new()
 ## Zona de casas u objetos que cambiaron: lo salpicado ahí se revisa cada SPLATS_CHECK_FRAMES.
 var _splats_dirty := AABB()
 const SPLATS_CHECK_FRAMES: int = 30
@@ -119,6 +125,9 @@ var _pair_tiles: NavTiles = null
 ## Para pruebas: trincheras del autor cavadas al empezar.
 var author_trenches: Array[Trench] = []
 var _field_label: Label
+## JUG-297: HUD de la partida (consola, monitor con mapa y barra de arriba).
+const BMIS_HUD: PackedScene = preload("res://game/ui/bmis/bmis_hud.tscn")
+var bmis: BmisHud
 
 
 func _build_world() -> void:
@@ -268,7 +277,10 @@ func _start_battle() -> void:
 	grass_trample.grass = terrain.grass
 	$Services.add_child(grass_trample)
 	leaf_fall.name = "LeafFall"
-	leaf_fall.ground = func(point: Vector3) -> float: return map.height_at(point)
+	leaf_fall.ground = func(point: Vector3) -> float: return trenches.exact_height(map, point)
+	terrain_ruts.changed.connect(func(area: Rect2i) -> void:
+		var corner := map.vertex_position(area.position.x, area.position.y)
+		leaf_fall.ground_changed(AABB(corner, Vector3(area.size.x, 0.0, area.size.y) * MapData.CELL_M)))
 	$World.add_child(leaf_fall)
 	vegetation.name = "VegetationBlast"
 	vegetation.leaves = leaf_fall
@@ -337,9 +349,11 @@ func _start_battle() -> void:
 	$Services.add_child(tree_breaker)
 	tree_breaker.setup(structures, leaf_fall)
 	field_props.breaker = tree_breaker
+	tree_sounds.setup(player_sound, tree_breaker)
 	craters.crater_made.connect(func(_id: String, center: Vector3, radius: float, depth: float) -> void:
 		var reach := Vector3(radius * 1.6, depth + 3.0, radius * 1.6)
-		tree_breaker.ground_changed(AABB(center - reach, reach * 2.0)))
+		tree_breaker.ground_changed(AABB(center - reach, reach * 2.0))
+		leaf_fall.ground_changed(AABB(center - reach, reach * 2.0)))
 	tree_breaker.uprooted.connect(field_props.forget)
 	for pair: Array in _field_nodes:
 		field_props.add(pair[0], pair[1])
@@ -372,7 +386,8 @@ func _start_battle() -> void:
 		var above := AABB(box.position, box.size + Vector3.UP * 3.0)
 		structures.disturb(above)
 		structures.fragments.wake_in(above)
-		tree_breaker.ground_changed(above))
+		tree_breaker.ground_changed(above)
+		leaf_fall.ground_changed(above.grow(TrenchService.EXACT_MARGIN_M)))
 	trenches.navigation_dirty.connect(func() -> void:
 		if _nav_rebake_in < 0:
 			_nav_rebake_in = NAV_REBAKE_FRAMES)
@@ -418,15 +433,27 @@ func _start_battle() -> void:
 	_author_trenches.clear()
 	if with_vehicles:
 		_spawn_vehicles()
-	var layer := CanvasLayer.new()
-	layer.name = "MapLayer"
-	add_child(layer)
+	bmis = BMIS_HUD.instantiate()
+	# Encima del HUD anterior y debajo del menú de las casas.
+	$Presentation/HudLayer.add_child(bmis)
+	$Presentation/HudLayer.move_child(bmis, hud.get_index() + 1)
+	bmis.setup(self)
+	if vehicle_force != null:
+		bmis.add_vehicles(vehicle_force)
+	game_menu.add_action("BackToEditorMenu", "Volver al creador de mapas (F12)", func() -> void:
+		game_menu.close()
+		back_to_editor())
+	# Lo de probar (soldados, disparos, guardar el campo, tejados), junto en el panel «PRUEBAS».
+	var tools := get_node("FieldToolsLayer/FieldTools") as FieldTools
+	# JUG-297: abierto, tapa la brújula y no al revés.
+	(tools.get_parent() as CanvasLayer).layer = 2
+	tools.set_top_margin(42.0)
+	bmis.set_tools(tools)
 	# JUG-112: «◀ Editor», «Guardar el campo en el mapa» y «Borrar el campo» en una fila; el mensaje debajo.
 	var row := HBoxContainer.new()
 	row.name = "MapButtons"
-	row.position = Vector2(330, 110)
 	row.add_theme_constant_override("separation", 8)
-	layer.add_child(row)
+	tools.add_extra(row)
 	var back := Button.new()
 	back.name = "BackToEditor"
 	back.text = "◀ Editor"
@@ -452,19 +479,17 @@ func _start_battle() -> void:
 	set_roofs_hidden(roofs_hidden)
 	_field_label = Label.new()
 	_field_label.name = "FieldStatus"
-	_field_label.position = Vector2(330, 182)
 	_field_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_field_label.add_theme_constant_override("outline_size", 4)
-	layer.add_child(_field_label)
+	tools.add_extra(_field_label)
 	if not map.battle.is_empty():
 		_report_field("Campo guardado puesto: %d casas con daño" % restored_houses)
 	if not structures.structures.is_empty():
 		_structure_label = Label.new()
 		_structure_label.name = "StructureStats"
-		_structure_label.position = Vector2(330, 150)
 		_structure_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_structure_label.add_theme_constant_override("outline_size", 4)
-		layer.add_child(_structure_label)
+		tools.add_extra(_structure_label)
 
 
 ## JUG-217: el Bradley azul, su navegación y su conexión con la selección y las órdenes del jugador.
@@ -476,9 +501,14 @@ func _spawn_vehicles() -> void:
 	vehicle_force.smoke = smoke
 	vehicle_force.smoke_volumes = smoke_volumes
 	vehicle_force.solids = solids
+	vehicle_force.missiles.registry = registry
+	vehicle_force.missiles.damage = damage
+	vehicle_force.missiles.clock = clock
 	vehicle_force.setup(explosions, map_rect(), func(x: float, z: float) -> float: return trenches.ground_height(map, Vector3(x, 0.0, z)),
 		player_sound)
 	vehicle_force.message.connect(hud.add_log)
+	vehicle_force.tree_pusher.breaker = tree_breaker
+	structures.passable_changed.connect(vehicle_force.invalidate_area)
 	# JUG-266: huellas de las orugas.
 	vehicle_force.track_marker = VehicleTrackMarker.new()
 	vehicle_force.track_marker.name = "TrackMarker"
@@ -509,29 +539,85 @@ func _spawn_vehicles() -> void:
 	for spawn in map.spawns:
 		if spawn.faction_id == FACTION_ID:
 			facing = spawn.facing()
-			spawn_point = map.on_ground(Vector3(spawn.x, 0.0, spawn.z) - facing * VEHICLE_SPAWN_BEHIND)
+			spawn_point = _behind_spawn(spawn, PLAYER_VEHICLE)
 			break
-	var free := vehicle_force.navigation.nearest_free(spawn_point, VEHICLE_SPAWN_SEARCH)
-	if free.is_finite():
-		spawn_point = free
-	spawn_point.y = trenches.ground_height(map, spawn_point)
+	spawn_point = _vehicle_spot(spawn_point, PLAYER_VEHICLE)
 	vehicle_force.cover = cover
+	vehicle_force.care = care
+	vehicle_force.dispatcher = dispatcher
+	vehicle_force.soldiers = registry.soldiers
 	var bradley := vehicle_force.spawn(PLAYER_VEHICLE, spawn_point, atan2(-facing.x, -facing.z), "A-VEH-1", FACTION_ID)
 	_man_vehicle(bradley)
+	_spawn_enemy_vehicle()
 	hud.add_log("[VEH] Bradley A-VEH-1 del Bando A en (%.0f; %.0f): clic para seleccionarlo, clic derecho para moverlo, Alt + clic derecho para disparar" % [
 		spawn_point.x, spawn_point.z])
 
 
+## JUG-295: detrás de la salida de su bando; si el borde del mapa lo deja encima de su infantería, a un costado de ella.
+func _behind_spawn(spawn: MapData.Spawn, definition: VehicleDefinition) -> Vector3:
+	var at := Vector3(spawn.x, 0.0, spawn.z)
+	var facing := spawn.facing()
+	var spot := _inside_map(at - facing * VEHICLE_SPAWN_BEHIND, definition)
+	if GroundMath.flat_distance(spot, at) < definition.hull_length * 0.5 + 3.0:
+		var side := facing.cross(Vector3.UP) * ENEMY_VEHICLE_SPACING
+		spot = spot + side if _inside_map(spot + side, definition).is_equal_approx(spot + side) else spot - side
+	return spot
+
+
+## JUG-295: lugar libre más cercano a `wanted` con el vehículo entero sobre el terreno (uno que asomaba del borde se caía
+## del mapa).
+func _vehicle_spot(wanted: Vector3, definition: VehicleDefinition) -> Vector3:
+	var at := _inside_map(wanted, definition)
+	var free := vehicle_force.navigation.nearest_free(at, VEHICLE_SPAWN_SEARCH)
+	if free.is_finite():
+		at = _inside_map(free, definition)
+	at.y = trenches.ground_height(map, at)
+	return at
+
+
+func _inside_map(point: Vector3, definition: VehicleDefinition) -> Vector3:
+	var half := map.size_m * 0.5 - definition.hull_length * 0.5 - VEHICLE_EDGE_MARGIN
+	return Vector3(clampf(point.x, -half, half), point.y, clampf(point.z, -half, half))
+
+
+## JUG-291: el BTR-82A del Bando B, detrás de su salida, con tripulación y siete infantes adentro.
+func _spawn_enemy_vehicle() -> void:
+	for spawn in map.spawns:
+		if spawn.faction_id != HOSTILE_FACTION_ID:
+			continue
+		var facing := spawn.facing()
+		var at := _vehicle_spot(_behind_spawn(spawn, ENEMY_VEHICLE), ENEMY_VEHICLE)
+		# JUG-295: el BMP-2M, a un costado del BTR (el que entra en el mapa).
+		var side := facing.cross(Vector3.UP) * ENEMY_VEHICLE_SPACING
+		var beside := _vehicle_spot(at + side, ENEMY_IFV)
+		if GroundMath.flat_distance(beside, at) < ENEMY_VEHICLE_SPACING * 0.6:
+			beside = _vehicle_spot(at - side, ENEMY_IFV)
+		var btr := vehicle_force.spawn(ENEMY_VEHICLE, at, atan2(-facing.x, -facing.z), "B-VEH-1", HOSTILE_FACTION_ID)
+		_man_vehicle(btr, HOSTILE_FACTION_ID, ENEMY_VEHICLE.passenger_capacity)
+		if beside.distance_to(at) > ENEMY_VEHICLE_SPACING * 0.6:
+			var bmp := vehicle_force.spawn(ENEMY_IFV, beside, atan2(-facing.x, -facing.z), "B-VEH-2", HOSTILE_FACTION_ID)
+			_man_vehicle(bmp, HOSTILE_FACTION_ID, ENEMY_IFV.passenger_capacity)
+			hud.add_log("[VEH] BMP-2M B-VEH-2 del Bando B en (%.0f; %.0f)" % [beside.x, beside.z])
+		hud.add_log("[VEH] BTR-82A B-VEH-1 del Bando B en (%.0f; %.0f)" % [at.x, at.z])
+		return
+
+
 ## JUG-258: tripulación del vehículo (conductor, artillero y comandante): soldados del juego de su bando, en su propia
 ## escuadra, sentados adentro (los servicios los ignoran mientras van adentro; si evacúan, son infantería normal).
-func _man_vehicle(v: TrackedVehicle) -> void:
+func _man_vehicle(v: TrackedVehicle, faction: String = FACTION_ID, passengers: int = 0) -> void:
 	if v.crew == null:
 		return
 	var squad: Squad = null
 	for role: String in VEHICLE_CREW_ROLES:
-		var soldier := _create_soldier(FACTION_ID, v.global_position, -v.global_transform.basis.z, false)
+		var soldier := _create_soldier(faction, v.global_position, -v.global_transform.basis.z, false)
 		squad = squads.move_to_squad(soldier, squad)
 		v.crew.mount(soldier, role)
+	# JUG-291: los que transporta, en su propia escuadra.
+	squad = null
+	for i in passengers:
+		var soldier := _create_soldier(faction, v.global_position, -v.global_transform.basis.z, false)
+		squad = squads.move_to_squad(soldier, squad)
+		v.crew.mount(soldier, "passenger_%d" % i)
 	_refresh_presentation()
 
 
@@ -542,7 +628,8 @@ func set_controlled_faction(faction_id: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and event is InputEventKey and (event as InputEventKey).keycode == KEY_F12:
+	if event.is_pressed() and not event.is_echo() and event is InputEventKey and (event as InputEventKey).keycode == KEY_F12 \
+			and not (event as InputEventKey).shift_pressed:
 		back_to_editor()
 		return
 	# JUG-117: T traza una trinchera. JUG-119: con soldados seleccionados y el cursor sobre una trinchera
@@ -627,7 +714,7 @@ func _physics_process(_delta: float) -> void:
 		for structure in structures.structures:
 			alive += structure.graph.alive_count()
 			total += structure.graph.element_count()
-		_structure_label.text = "Destrucción (F8-1): piezas en pie %d/%d · cayendo %d · escombros %d · pulverizadas %d · solucionador %.2f ms/pasada · K: cargas" % [
+		_structure_label.text = "Casas: piezas en pie %d/%d · cayendo %d · escombros %d\npulverizadas %d · %.2f ms/pasada · K: cargas" % [
 			alive, total, structures.active_debris(), structures.rubble_count(), structures.pulverized,
 			structures.solver_usec / 1000.0 / maxf(structures.solver_passes, 1)]
 	for house in dispatcher.buildings:

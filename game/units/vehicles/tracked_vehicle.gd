@@ -97,8 +97,27 @@ var gun: VehicleGun
 var muzzle_effect: MuzzleEffect
 ## JUG-216: lanzagranadas de humo y humo de motor (null si la ficha no tiene).
 var smoke_launcher: VehicleSmokeLauncher
+## JUG-286: caja de misiles (null: no tiene).
+var missile_launcher: VehicleMissileLauncher
 ## JUG-225: rampa trasera (null si el rig no la trae o el modelo no tiene su nodo).
 var ramp: VehicleRamp
+## JUG-291: rodaje de ruedas (null con orugas), cuánto baja cada rueda por el neumático roto (m; lo escribe el daño) y
+## cuerpo cinemático con las ruedas (lo tocan las balas).
+var wheeled_gear: WheeledGear
+## JUG-293: neumáticos (los crea y los pasa VehicleDamageModel; null con orugas) y cómo se dibujan.
+var tires: VehicleTires
+var tire_visuals: TireVisuals
+## JUG-294: ruedas dobladas o arrancadas por la explosión del vehículo (null: no explotó).
+var wheel_wreck: VehicleWheelWreck
+var wheel_body: AnimatableBody3D
+## JUG-291: ametralladora coaxial (null: no tiene) y su fogonazo.
+var coax: VehicleGun
+var coax_effect: MuzzleEffect
+## JUG-295: lanzagranadas automático de la torreta, con su propia elevación.
+var grenades: VehicleGun
+var grenades_effect: MuzzleEffect
+var _grenade_node: Node3D
+var _grenade_rest := Transform3D.IDENTITY
 ## JUG-226: daño por punto, tripulación y piezas externas (null si el rig no trae `armor`).
 var damage_model: VehicleDamageModel
 var crew: VehicleCrew
@@ -202,6 +221,8 @@ func build() -> void:
 	_pair_road_wheels()
 	_track_gauge = maxf(0.5, rig.track_x(1) - rig.track_x(-1))
 	_road_centers_y.resize(road_wheels.size())
+	if rig.wheeled:
+		wheeled_gear = WheeledGear.new(self)
 	_wheel_shape.radius = rig.contact_radius
 	_query.shape = _wheel_shape
 	_query.collision_mask = GROUND_MASK
@@ -225,16 +246,53 @@ func build() -> void:
 		muzzle_effect.name = "MuzzleEffect"
 		muzzle_effect.top_level = true
 		add_child(muzzle_effect)
+		muzzle_effect.effect_scale = definition.main_gun.flash_scale
 		gun.fired.connect(muzzle_effect.play)
+	if definition.coax_gun != null and rig.coax_muzzle.is_finite():
+		coax = VehicleGun.new()
+		coax.name = "CoaxGun"
+		add_child(coax)
+		coax.setup(definition.coax_gun, self, hash(entity_id) + 1)
+		coax.muzzle_offset = rig.coax_muzzle
+		coax_effect = MuzzleEffect.new()
+		coax_effect.name = "CoaxEffect"
+		coax_effect.top_level = true
+		coax_effect.effect_scale = definition.coax_gun.flash_scale
+		add_child(coax_effect)
+		coax.fired.connect(coax_effect.play)
+	if definition.grenade_launcher != null and rig.grenade_pivot.is_finite():
+		grenades = VehicleGun.new()
+		grenades.name = "GrenadeLauncher"
+		add_child(grenades)
+		grenades.setup(definition.grenade_launcher, self, hash(entity_id) + 2)
+		grenades.mount_pivot = rig.grenade_pivot
+		grenades.muzzle_offset = rig.grenade_muzzle
+		grenades_effect = MuzzleEffect.new()
+		grenades_effect.name = "GrenadesEffect"
+		grenades_effect.top_level = true
+		grenades_effect.effect_scale = definition.grenade_launcher.flash_scale
+		add_child(grenades_effect)
+		grenades.fired.connect(grenades_effect.play)
+		_grenade_node = _model_node(_model, rig.grenade_node) if _model_bound else null
+		if _grenade_node != null:
+			_grenade_rest = _grenade_node.transform
 	if definition.smoke_launcher != null:
 		smoke_launcher = VehicleSmokeLauncher.new()
 		smoke_launcher.name = "SmokeLauncher"
 		add_child(smoke_launcher)
 		smoke_launcher.setup(definition.smoke_launcher, self)
 		smoke_launcher.salvo_fired.connect(func(count: int) -> void: smoke_fired.emit(count))
+	if definition.missile != null and _model_bound and not rig.missile_launcher.is_empty():
+		var launcher := VehicleMissileLauncher.new()
+		launcher.name = "MissileLauncher"
+		if launcher.setup(definition.missile, self, _model_node(model, String(rig.missile_launcher.get("node", ""))), rig.missile_launcher):
+			missile_launcher = launcher
+			add_child(launcher)
+		else:
+			launcher.free()
 	_build_ramp()
 	_build_damage()
-	for track in 2:
+	for track in 0 if rig.wheeled else 2:
 		var belt := TrackBelt.new()
 		belt.name = "Track%s" % ("Left" if track == 0 else "Right")
 		var order := PackedInt32Array()
@@ -256,14 +314,22 @@ func _physics_process(delta: float) -> void:
 	_place_turret_body(delta)
 	if gun != null:
 		gun.physics_step(delta)
+	if coax != null:
+		coax.physics_step(delta)
+	if grenades != null:
+		grenades.physics_step(delta)
 	if smoke_launcher != null:
 		smoke_launcher.physics_step(delta)
+	if missile_launcher != null:
+		missile_launcher.physics_step(delta)
 	if ramp != null:
 		ramp.physics_step(delta)
 	if crew != null:
 		crew.physics_step(delta)
 	if damage_model != null:
 		damage_model.physics_step(delta)
+	if wheel_wreck != null:
+		wheel_wreck.step(delta)
 	_step_running_gear(delta)
 	last_physics_usec = Time.get_ticks_usec() - t0
 
@@ -271,6 +337,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_update_visuals(delta)
+	if missile_launcher != null:
+		missile_launcher.update_visual()
 	last_visual_usec = Time.get_ticks_usec() - t0
 
 
@@ -341,7 +409,7 @@ func clear_aim() -> void:
 ## Daña la oruga `track` (0 izquierda, 1 derecha). Si llega a 0 se corta en el eslabón más cercano a
 ## `point` (mundo); `blast_origin` empuja los eslabones del corte. Devuelve true si la cortó ahora.
 func damage_track(track: int, amount: float, point: Vector3, blast_origin: Vector3 = Vector3.INF) -> bool:
-	if state.track_broken[track] or amount <= 0.0:
+	if rig.wheeled or state.track_broken[track] or amount <= 0.0:
 		return false
 	state.track_integrity[track] = maxf(0.0, state.track_integrity[track] - amount)
 	track_damaged.emit(track, amount, state.track_integrity[track])
@@ -365,6 +433,8 @@ func repair_track(track: int) -> void:
 
 
 func _restore_track(track: int) -> void:
+	if rig.wheeled:
+		return
 	state.track_integrity[track] = definition.track_integrity
 	state.track_broken[track] = false
 	if loose_tracks[track] != null:
@@ -372,6 +442,23 @@ func _restore_track(track: int) -> void:
 		loose_tracks[track] = null
 	belts[track].visible = true
 	_set_gear_colliders(track, false)
+
+
+## JUG-294: el vehículo explotó en `local_center`: sus ruedas se arrancan, se doblan y revientan.
+func wreck_wheels(local_center: Vector3, seed_value: int) -> void:
+	if wheel_wreck == null and _model_bound:
+		wheel_wreck = VehicleWheelWreck.new(self, local_center, seed_value)
+
+
+func clear_wheel_wreck() -> void:
+	if wheel_wreck != null:
+		wheel_wreck.clear()
+		wheel_wreck = null
+		# Quedó apoyado en la panza: se vuelve a parar donde está.
+		var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 3.0, global_position + Vector3.DOWN * 3.0, 1, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			place_on_ground(hit.position, global_rotation.y)
 
 
 ## JUG-226: los ocupantes capaces bajan (rampa y escotillas). false si no tiene tripulación o no hay a quién sacar.
@@ -419,6 +506,8 @@ func place_on_ground(ground_point: Vector3, yaw: float = 0.0) -> void:
 	_ramp_speed = PackedFloat32Array([0.0, 0.0])
 	_last_drive = PackedFloat32Array([0.0, 0.0])
 	_yaw_integral = 0.0
+	if wheeled_gear != null:
+		wheeled_gear.reset()
 	_place_turret_body(0.0)
 	if ramp != null:
 		ramp.place_body(0.0)
@@ -444,6 +533,8 @@ func top_speed(reverse: bool = false) -> float:
 	var top := definition.max_speed_reverse_kmh / 3.6 if reverse else definition.max_speed_mps(state.on_road)
 	# JUG-257: con el tope de la escolta (el mismo que aplica el paso de física): si no, el conductor pedía una
 	# fracción del tope sin escolta y el vehículo iba a una fracción de 2,5 m/s (frenaba de a poco 35 m antes).
+	if tires != null:
+		top = minf(top, tires.speed_limit)
 	return minf(minf(top, ramp_speed_limit()) * speed_factor, escort_speed_limit)
 
 
@@ -488,7 +579,7 @@ func link_global_transform(track: int, i: int) -> Transform3D:
 
 ## Punta del caño (mundo), sin el retroceso.
 func muzzle_position() -> Vector3:
-	return gun_frame() * Vector3(0.0, 0.0, -rig.gun_length)
+	return active_gun().frame() * active_gun().muzzle_offset_or_barrel()
 
 
 ## Sistema del cañón (mundo) según el estado de la simulación (sin el retroceso): origen en el
@@ -498,10 +589,59 @@ func gun_frame() -> Transform3D:
 		* Transform3D(Basis(Vector3.RIGHT, state.gun_pitch), rig.gun_pivot)
 
 
+## JUG-291: arma que usa el artillero: la principal (null), la coaxial o el lanzagranadas (JUG-295).
+var _chosen_gun: VehicleGun
+var use_coax: bool:
+	get:
+		return coax != null and _chosen_gun == coax
+
+
+func active_gun() -> VehicleGun:
+	return _chosen_gun if _chosen_gun != null else gun
+
+
+## Elige la coaxial o la principal (suelta el gatillo de la otra).
+func select_coax(on: bool) -> void:
+	select_gun(coax if on else null)
+
+
+## JUG-295: elige un arma del vehículo (null: la principal).
+func select_gun(chosen: VehicleGun) -> void:
+	set_trigger(false)
+	_chosen_gun = chosen
+
+
+## JUG-295: las que no son la principal.
+func extra_guns() -> Array[VehicleGun]:
+	var list: Array[VehicleGun] = []
+	for each: VehicleGun in [coax, grenades]:
+		if each != null:
+			list.append(each)
+	return list
+
+
+## JUG-292: armas y municiones entre las que elige el jugador: las del cañón, la coaxial y el lanzagranadas.
+func weapon_choices() -> int:
+	return (gun.feeds.size() if gun != null else 0) + extra_guns().size()
+
+
+## Pasa a la siguiente (en ronda).
+func cycle_weapon() -> void:
+	if gun == null or weapon_choices() < 2:
+		return
+	var extra := extra_guns()
+	var now := extra.find(_chosen_gun)
+	var next := (gun.feeds.size() + now if now >= 0 else gun.feed) + 1
+	next %= weapon_choices()
+	select_gun(extra[next - gun.feeds.size()] if next >= gun.feeds.size() else null)
+	if next < gun.feeds.size():
+		gun.select_feed(next)
+
+
 ## Comandos del arma (si tiene): gatillo y cadencia.
 func set_trigger(on: bool) -> void:
-	if gun != null:
-		gun.set_trigger(on)
+	if active_gun() != null:
+		active_gun().set_trigger(on)
 
 
 ## JUG-216: salva de granadas de humo con los tubos cargados de `side` (0 ambos, −1 izquierda, +1 derecha):
@@ -528,7 +668,7 @@ func set_smoke_services(smoke: SmokeService, volumes: SmokeVolumes = null) -> vo
 		smoke.register_vehicle(self)
 	if volumes != null:
 		volumes.register_vehicle(self)
-		if gun != null and not gun.fired.is_connected(volumes.add_muzzle_blast):
+		if gun != null and definition.main_gun.muzzle_smoke and not gun.fired.is_connected(volumes.add_muzzle_blast):
 			gun.fired.connect(volumes.add_muzzle_blast)
 
 
@@ -569,6 +709,11 @@ func _step_running_gear(delta: float) -> void:
 	var av := angular_velocity
 	var travel := definition.suspension_travel
 	var cast_length := travel + CAST_MARGIN
+	# JUG-293: con ruedas rotas el casco baja más.
+	var worn_tires := tires != null and tires.any_damaged
+	if worn_tires or wheel_wreck != null:
+		# Apoyado en la panza, el suelo queda por encima del eje: el barrido tiene que empezar más arriba.
+		cast_length += rig.contact_radius + 0.3
 	var k := definition.spring_stiffness
 	if _query.exclude.is_empty():
 		var own: Array[RID] = [get_rid()]
@@ -593,6 +738,13 @@ func _step_running_gear(delta: float) -> void:
 		compressions[i] = cast_length - distance if contact else 0.0
 		contacts[i] = contact
 		contact_points[i] = top - up * (distance + rig.contact_radius)
+		if worn_tires and (contact or tires.is_damaged(i)):
+			# JUG-293: neumático sin aire o roto: la rueda baja y ese rincón se inclina.
+			compressions[i] = maxf(0.0, tires.compress(i, compressions[i], k, delta))
+			contacts[i] = compressions[i] > 0.0
+		if wheel_wreck != null:
+			compressions[i] = maxf(0.0, wheel_wreck.compress(i, compressions[i]))
+			contacts[i] = compressions[i] > 0.0
 	# 2) Resorte, amortiguador y barra antibalanceo (une cada rueda con su par del otro lado).
 	var side_load := PackedFloat32Array([0.0, 0.0])
 	var total_load := 0.0
@@ -619,6 +771,9 @@ func _step_running_gear(delta: float) -> void:
 		state.wheel_contact[i] = contacts[i]
 	state.wheel_ground = contact_points
 	state.track_load = side_load
+	if wheeled_gear != null:
+		wheeled_gear.step(delta, contact_points, loads, total_load)
+		return
 	# 3) Tracción por oruga: velocidad pedida con rampa (aceleración y frenado reales), control con
 	# anticipación, topes de adherencia y potencia, y sacudida limitada (la fuerza sube de a poco).
 	var targets := _track_targets(delta)
@@ -872,6 +1027,9 @@ func _build_colliders(from_model: VehicleHullShape) -> void:
 			_add_box_collider(box.get_center(), box.size)
 		var turret_box_center := rig.turret_pivot + Vector3(0.0, rig.turret_size.y * 0.5, 0.0)
 		_add_box_collider(turret_box_center, rig.turret_size * Vector3(0.9, 1.0, 0.8))
+	if rig.wheeled:
+		_build_wheel_body()
+		return
 	# Tren de rodaje para la oruga suelta: ruedas en reposo un poco más chicas (no tocan el suelo).
 	# Sin los rodillos de retorno: el tramo de arriba cae sobre las ruedas y de ahí al suelo.
 	for wheel in rig.wheels:
@@ -895,10 +1053,47 @@ func _build_colliders(from_model: VehicleHullShape) -> void:
 		_gear_colliders[track].append(collider)
 
 
+## JUG-291: las ruedas como cilindros en un cuerpo aparte: les pegan las balas y las esquirlas.
+func _build_wheel_body() -> void:
+	wheel_body = AnimatableBody3D.new()
+	wheel_body.name = "WheelBody"
+	wheel_body.top_level = true
+	wheel_body.sync_to_physics = false
+	wheel_body.collision_layer = TURRET_LAYER
+	wheel_body.collision_mask = 0
+	wheel_body.set_meta("vehicle", self)
+	for wheel in road_wheels:
+		var shape := CylinderShape3D.new()
+		shape.radius = wheel.radius * 0.96
+		shape.height = rig.tire_width
+		var collider := CollisionShape3D.new()
+		collider.name = wheel.node_name.get_file()
+		collider.shape = shape
+		collider.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), wheel.center + Vector3.UP * definition.static_compression)
+		wheel_body.add_child(collider)
+	add_child(wheel_body)
+	add_collision_exception_with(wheel_body)
+
+
+## JUG-293: las formas de las ruedas siguen lo que queda de cada una (goma aplastada, llanta sola, nada).
+func _fit_wheel_body() -> void:
+	for i in road_wheels.size():
+		var collider := wheel_body.get_child(i) as CollisionShape3D
+		var radius := tires.hit_radius(i) * 0.96
+		collider.disabled = radius <= 0.0
+		if radius > 0.0:
+			(collider.shape as CylinderShape3D).radius = radius
+			collider.position = road_wheel_center(i)
+
+
 ## JUG-216: la forma de la torreta va adonde quedará el casco al terminar este paso (su velocidad por
 ## `delta`) con el giro de la torreta: Jolt la lleva ahí moviéndola durante el paso (con velocidad: las
 ## vainas apoyadas viajan con ella). `delta` 0: la pone ahí de golpe.
 func _place_turret_body(delta: float) -> void:
+	if wheel_body != null and wheel_body.is_inside_tree():
+		if tires != null and tires.any_damaged:
+			_fit_wheel_body()
+		wheel_body.global_transform = predicted_transform(delta)
 	if turret_body == null or not turret_body.is_inside_tree():
 		return
 	turret_body.global_transform = predicted_transform(delta) * Transform3D(Basis(Vector3.UP, state.turret_yaw), rig.turret_pivot)
@@ -1051,6 +1246,14 @@ func _build_provisional_visuals() -> void:
 
 ## JUG-225: rampa trasera si el rig la trae y el modelo tiene su nodo (y el interior, si lo tiene).
 func _build_ramp() -> void:
+	if not rig.side_doors.is_empty() and _model_bound:
+		var doors := VehicleSideDoors.new()
+		doors.name = "SideDoors"
+		_interior_node = _model_node(_model, rig.interior_node)
+		ramp = doors
+		add_child(doors)
+		doors.setup(self)
+		return
 	if not rig.has_ramp or not _model_bound:
 		return
 	_ramp_node = _model_node(_model, rig.ramp_node)
@@ -1079,6 +1282,8 @@ func _build_damage() -> void:
 	add_child(damage_model)
 	damage_model.setup(self, layout)
 	damage_model.crew = crew
+	if tires != null and _model_bound:
+		tire_visuals = TireVisuals.new(self)
 	if _model_bound:
 		part_visuals = VehiclePartVisuals.new()
 		part_visuals.name = "PartVisuals"
@@ -1210,6 +1415,8 @@ func _update_visuals(delta: float) -> void:
 		_barrel_node.transform = _barrel_rest * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, recoil * _spin_sign))
 	elif recoil > 0.0:
 		gun_node.transform = gun_node.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, recoil * _spin_sign))
+	if _grenade_node != null:
+		_grenade_node.transform = _grenade_rest * Transform3D(Basis(Vector3.RIGHT, grenades.mount_pitch), Vector3.ZERO)
 	var travel := definition.suspension_travel
 	for i in road_wheels.size():
 		_road_centers_y[i] = road_wheels[i].center.y + minf(state.wheel_compression[i], travel)
@@ -1221,19 +1428,33 @@ func _update_visuals(delta: float) -> void:
 		var lift := 0.0
 		if wheel.kind == VehicleRig.Kind.ROAD:
 			lift = minf(state.wheel_compression[road_index], travel) - (definition.static_compression if _model_bound else 0.0)
+			if wheel_wreck != null:
+				lift += wheel_wreck.lift(road_index)
 			if state.track_broken[track]:
 				speed = forward_speed()
 			road_index += 1
 		elif state.track_broken[track]:
 			speed = 0.0
-		state.wheel_spin[w] = wrapf(state.wheel_spin[w] - speed / wheel.radius * delta, -PI, PI)
+		var rolling := tires.rolling_radius(w) if tires != null else wheel.radius
+		state.wheel_spin[w] = wrapf(state.wheel_spin[w] - speed / rolling * delta, -PI, PI)
 		var rest := _wheel_rest[w]
 		_wheel_visuals[w].transform = Transform3D(rest.basis * Basis(Vector3.RIGHT, state.wheel_spin[w] * _spin_sign),
 			rest.origin + Vector3.UP * lift)
-	for track in 2:
+		if wheeled_gear != null:
+			_wheel_visuals[w].transform.basis = Basis(Vector3.UP, -wheeled_gear.wheel_angles[w]) * _wheel_visuals[w].transform.basis
+		if wheel_wreck != null and wheel.kind == VehicleRig.Kind.ROAD:
+			_wheel_visuals[w].transform.basis = wheel_wreck.tilt(road_index - 1) * _wheel_visuals[w].transform.basis
+	if tire_visuals != null:
+		tire_visuals.update()
+	for track in belts.size():
 		if not state.track_broken[track]:
 			belts[track].update_links(_road_centers_y, state.track_phase[track])
 	if ramp != null:
+		if _ramp_node == null:
+			(ramp as VehicleSideDoors).update_visual()
+			if _interior_node != null:
+				_interior_node.visible = not ramp.is_closed()
+			return
 		# El nodo de la rampa ya trae en reposo el ángulo de cerrada (rig): se le suma lo que bajó.
 		_ramp_node.transform = _ramp_rest * Transform3D(Basis(Vector3.RIGHT, (ramp.angle - rig.ramp_closed_angle) * _spin_sign), Vector3.ZERO)
 		if _interior_node != null:

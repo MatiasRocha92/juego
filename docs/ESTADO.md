@@ -1,4 +1,293 @@
-## Avance vigente — troncos que chocan entre sí y cráteres reales al pie (JUG-279), D541, 26/12/2026
+## Avance vigente — órdenes del vehículo en la matriz y evacuación médica (JUG-298), D576–D578, 27/12/2026
+
+```text
+Hito y tarjeta activos: HUD nuevo (pedido del usuario, doc 21), JUG-298.
+Última entrega comprobada: test_vehicle_medevac (30), test_bmis_hud (63) y regresiones de vehículos, heridos, escuadras y laboratorio.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa y elegir el Bradley. tools/capture_bmis_hud.gd -- <carpeta>.
+Implementado y validado: página de vehículos en la matriz, iconos en color, evacuación médica del Bradley (X).
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-298.md. No se corrió la suite completa.
+Evidencia: logs/jug298/ (capturas y registros).
+Limitaciones conocidas: sin hospital ni reposición del botiquín del vehículo; el laboratorio de vehículos conserva su HUD.
+Decisiones nuevas: D576–D578.
+Próximo incremento concreto: etapa 2, vista del artillero (V hoy es humo de motor: moverla).
+Punto de reanudación y archivos relevantes: game/ui/bmis/vehicle_actions.gd, game/units/vehicles/vehicle_medevac.gd, game/ai/casualty_care.gd.
+```
+
+## Avance histórico — HUD BMIS, etapa 1 (JUG-297), D571–D575, 27/12/2026
+
+```text
+Hito y tarjeta activos: HUD nuevo y modo artillero (pedido del usuario, doc 21), JUG-297.
+Última entrega comprobada: test_bmis_hud (47 comprobaciones) y regresiones de laboratorio, escuadras, terreno, casas, vehículos y creador.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa. tools/capture_bmis_hud.gd -- <carpeta>.
+Implementado y validado: consola con monitor (mapa), estado de la unidad y matriz; barra de arriba; menú de Esc; letra cambiable; panel PRUEBAS.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-297.md, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug297/ (capturas, t_*.txt, medida.txt).
+Limitaciones conocidas: 9 de 12 teclas de la matriz apagadas hasta la etapa 4; ARTILLERO, DRONE, POV, MODO y FILTRO apagadas; el laboratorio de vehículos conserva su HUD.
+Decisiones nuevas: D571–D575.
+Próximo incremento concreto: etapa 2, vista del artillero (V hoy es humo de motor: moverla).
+Punto de reanudación y archivos relevantes: docs/21-hud-bmis.md, game/ui/bmis/, content/maps/play/map_lab.gd.
+```
+
+## Avance histórico — BMP-2M del bando rojo (JUG-295 y 296), D564–D570, 27/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-295.
+Última entrega comprobada: test_vehicle_bmp (71 comprobaciones) y regresiones de vehículos, sonido, arranque, creador y escuadras.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de vehículos (panel I, «+ BMP-2M») o un mapa con salida del Bando B. tools/capture_bmp2m.gd -- <carpeta> [--missile|--wreck].
+Implementado y validado: oruga, torreta, 2A42 con dos municiones y cadencias, PKT, lanzagranadas en parábola, Kornet, dos puertas traseras con siete infantes, blindaje y faldones.
+Implementado sin validar: prueba a mano del usuario; sonidos provisionales.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-295.md, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug295/t_*.txt, logs/jug295/capturas/.
+Limitaciones conocidas: los vehículos enemigos no pelean solos; varios valores sin fuente firme.
+Decisiones nuevas: D564–D570.
+Próximo incremento concreto: siguiente vehículo rojo (T-72B3) o IA de vehículos.
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_gun.gd, vehicle_side_doors.gd, vehicle_missile_launcher.gd, tools/make_bmp2m_rig.py.
+```
+
+## Avance histórico — ruedas rotas al explotar el vehículo (JUG-294), D563, 27/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-294.
+Última entrega comprobada: test_vehicle_wheel_wreck (42 comprobaciones) y regresiones de vehículos, daño, efectos, sonido y arranque.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de vehículos, panel I, «Explotar vehículo». tools/capture_wheel_wreck.gd -- <carpeta> btr|bradley.
+Implementado y validado: ruedas arrancadas, partidas, dobladas y reventadas en BTR-82A y Bradley; la torreta baja con el casco.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-294.md. No se corrió la suite completa.
+Evidencia: logs/jug294/*.log, logs/jug294/capturas/.
+Limitaciones conocidas: las piezas sueltas no hieren ni frenan; un vehículo quemado sin explosión conserva sus ruedas.
+Decisiones nuevas: D563.
+Próximo incremento concreto: siguiente vehículo rojo (BMP-2 o BMP-1AM).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_wheel_wreck.gd, tire_meshes.gd, tire_debris.gd.
+```
+
+## Avance histórico — vainas y neumáticos del BTR (JUG-293), D561–D562, 27/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-293.
+Última entrega comprobada: test_vehicle_tires (53 comprobaciones), test_vehicle_btr (77) y regresiones de vehículos, sonido, arranque y terreno.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de vehículos, panel I, fila «Ruedas» (Pinchar, Desinflar, Reventar, Sin goma, Arrancar). tools/capture_btr_tires.gd -- <carpeta>.
+Implementado y validado: vainas lejos; neumáticos por etapas con su física, dibujo, piezas sueltas, panel y cambio de a una.
+Implementado sin validar: prueba a mano del usuario; sonidos provisionales.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-293.md. No se corrió la suite completa.
+Evidencia: logs/jug293/*.log, logs/jug293/capturas/.
+Limitaciones conocidas: valores de juego no medidos; las piezas sueltas no frenan vehículos ni dan cobertura.
+Decisiones nuevas: D561–D562.
+Próximo incremento concreto: siguiente vehículo rojo (BMP-2 o BMP-1AM).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_tires.gd, tire_visuals.gd, tire_meshes.gd, tire_debris.gd.
+```
+
+## Avance histórico — BTR-82A con modelo vendible (JUG-292), D558–D560, 27/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-292.
+Última entrega comprobada: test_vehicle_btr (77 comprobaciones) y regresiones de vehículos, sonido, arranque y terreno.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de vehículos (panel I, «Nuevo BTR-82A») o un mapa con salida del Bando B. tools/capture_btr82a.gd y tools/capture_btr82a_game.gd -- <carpeta>.
+Implementado y validado: modelo CC BY 4.0, puertas recortadas, cañón de 30 mm con explosiva y perforante, coaxial, y todo lo de JUG-291.
+Implementado sin validar: prueba a mano del usuario; sonidos provisionales.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-292.md, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug292/*.log, logs/jug292/capturas/, logs/jug292/partida/.
+Limitaciones conocidas: no flota; el BTR enemigo no actúa solo; el modelo trae «Z» pintadas (decidir antes de vender); btr-82.glb (CC BY-NC) no debe ir en la versión que se venda.
+Decisiones nuevas: D558–D560.
+Próximo incremento concreto: siguiente vehículo rojo (BMP-2 o BMP-1AM).
+Punto de reanudación y archivos relevantes: tools/prepare_btr82a.py, tools/make_btr82a_rig.py, content/definitions/vehicles/btr_82a.tres, game/units/vehicles/vehicle_gun.gd.
+```
+
+## Avance histórico — BTR-82 del bando rojo (JUG-291), D553–D557, 26/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-291.
+Última entrega comprobada: test_vehicle_btr (72 comprobaciones) y regresiones de vehículos, sonido, arranque y supresión.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de vehículos (BTR a la izquierda del Bradley; panel I, «Nuevo BTR-82») o un mapa con salida del Bando B. tools/capture_btr82.gd y tools/capture_btr82_game.gd -- <carpeta>.
+Implementado y validado: ruedas, dirección, conductor con maniobra, torreta, KPVT con cintas, PKT coaxial, puertas laterales, blindaje, neumáticos y huellas.
+Implementado sin validar: prueba a mano del usuario; sonido de neumáticos (es provisional).
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-291.md. No se corrió la suite completa.
+Evidencia: logs/jug291/capturas/, logs/jug291/medidas_test_vehicle_btr.txt.
+Limitaciones conocidas: no flota; el BTR enemigo no actúa solo (no hay IA de vehículos); el modelo es CC BY-NC (sin venta).
+Decisiones nuevas: D553–D557.
+Próximo incremento concreto: siguiente vehículo rojo (BMP-2 o BMP-1AM).
+Punto de reanudación y archivos relevantes: game/units/vehicles/wheeled_gear.gd, vehicle_side_doors.gd, vehicle_driver.gd, content/definitions/vehicles/btr_82.tres.
+```
+
+## Avance histórico — la torreta sigue al blanco del TOW (JUG-290), D552, 26/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-290.
+Última entrega comprobada: test_vehicle_tow (TW-08) y suites de vehículos, daño y arranque.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tecla M y clic derecho sobre un vehículo, en la partida o el laboratorio.
+Implementado y validado: seguimiento quieto y en marcha; el tiro espera si lo tapan o si el propio vehículo se mueve.
+Implementado sin validar: prueba a mano del usuario; sin capturas.
+Pruebas ejecutadas y resultado: logs/jug290/*.log. La medida de tiempo de vehicle_damage falla solo con otras pruebas en paralelo; sola pasa.
+Evidencia: logs/jug290/vehicle_tow.log.
+Limitaciones conocidas: una orden, un misil; solo sigue vehículos.
+Decisiones nuevas: D552.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_missile_launcher.gd, vehicle_gunner.gd.
+```
+
+## Avance histórico — un TOW destruye el vehículo (JUG-289), D551, 26/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-289.
+Última entrega comprobada: test_vehicle_tow (TW-07) y suites de daño, efectos, explosión y sonido de vehículos.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tecla M en la partida o el laboratorio. tools/capture_tow.gd -- <carpeta absoluta> final.
+Implementado y validado: 75 % estalla enseguida; 25 % munición encendida y explosión 2,5 a 4,5 s después.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug289/*.log, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug289/explota.png, municion.png.
+Limitaciones conocidas: un roce rasante en el techo (3 %) no destruye.
+Decisiones nuevas: D551.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_damage_model.gd (_kill), armor_penetration.gd.
+```
+
+## Avance histórico — sin tirones con el TOW y la artillería (JUG-288), D550, 26/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento (pedido del usuario), JUG-288.
+Última entrega comprobada: medidas antes/ahora y suites afectadas.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tools/bench_hitches.gd -- bosque|tow [nodos|detalle|fluido].
+Implementado y validado: bombardeo entre árboles, peor cuadro 106,6 -> 33,7 ms; TOW 176,4 -> 30,4 ms; ninguno de más de 50 ms.
+Implementado sin validar: prueba a mano del usuario; otras computadoras.
+Pruebas ejecutadas y resultado: logs/jug288/*.log, sin fallos. No se corrió la suite completa.
+Evidencia: docs/tareas/JUG-288.md, logs/jug288/comparacion_antes_ahora.png.
+Limitaciones conocidas: quedan cuadros de ~30 ms en el momento de un impacto.
+Decisiones nuevas: D550.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/effects/smoke_fluid.gd, smoke_volumes.gd, ejecta_streaks.gd, game/destruction/field_props.gd, game/maps/crater_service.gd.
+```
+
+## Avance histórico — explosión propia del misil TOW (JUG-287), D549, 26/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-287.
+Última entrega comprobada: test_vehicle_tow (TW-06) y suites de explosiones, árboles, daño y efectos de vehículos.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tecla M en la partida o el laboratorio. tools/capture_tow.gd -- <carpeta absoluta> [arbol].
+Implementado y validado: fuego, chispas, humo oscuro, onda de polvo, inercia contra árboles, cable fino y gris a los 20 m.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug287/t_*.txt. No se corrió la suite completa.
+Evidencia: logs/jug287/impacto.jpg, arbol.jpg.
+Limitaciones conocidas: el cuadro del impacto contra un blindado tarda ~110 ms la primera vez y ~37 ms después.
+Decisiones nuevas: D549.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/combat/missile_burst.gd, game/effects/missile_debris.gd, game/combat/missile_projectiles.gd.
+```
+
+## Avance histórico — misil TOW del Bradley (JUG-286), D548, 26/12/2026
+
+```text
+Hito y tarjeta activos: vehículos (pedido del usuario), JUG-286.
+Última entrega comprobada: test_vehicle_tow y suites de vehículos, daño, movilidad, sonido y arranque.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: partida o laboratorio de vehículos, tecla M. tools/capture_tow.gd -- <carpeta absoluta>.
+Implementado y validado: caja que se levanta, tiro, vuelo animado, daño, rebufo, recarga, botón y tecla, sonido conectado.
+Implementado sin validar: prueba a mano del usuario; el sonido no se escuchó; tiros de más de 145 m.
+Pruebas ejecutadas y resultado: logs/jug286/t_*.txt. No se corrió la suite completa.
+Evidencia: logs/jug286/tow.jpg.
+Limitaciones conocidas: ver docs/tareas/JUG-286.md.
+Decisiones nuevas: D548.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_missile_launcher.gd, game/combat/missile_projectiles.gd, game/effects/missile_visual.gd.
+```
+
+## Avance histórico — pasto de briznas 3D y césped corto (JUG-285), D547, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-285.
+Última entrega comprobada: test_vegetation (VG-02, VG-13) y suites de editor, trincheras, cráteres, huellas, barro, caminos.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tools/capture_grass.gd -- <carpeta absoluta> [casos].
+Implementado y validado: briznas de geometría con niveles de detalle; césped corto en suelos de pasto; mismo tono en el suelo.
+Implementado sin validar: prueba a mano del usuario; mapas de 1024 m.
+Pruebas ejecutadas y resultado: logs/jug285/t_*.txt.
+Evidencia: logs/jug285/.
+Limitaciones conocidas: 2,5 a 4,5 ms de placa a 1080p; el césped corto termina a 75 m (después, solo el tono del suelo).
+Decisiones nuevas: D547.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/maps/map_grass.gd, grass.gdshader, grass_tone.gdshaderinc, tools/make_grass_mesh.gd.
+```
+
+## Avance histórico — las hojas caen dentro de las trincheras (JUG-284), D546, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-284.
+Última entrega comprobada: test_tree_craters (TC-04) y suites de trincheras, vegetación, cráteres, barro y blindados con árboles.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tools/capture_trench_leaves.gd -- <carpeta absoluta>.
+Implementado y validado: hojas en el fondo y el borde de las trincheras; vuelven a caer si se cava o se abre un cráter debajo.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug284/t_*.txt.
+Evidencia: logs/jug284/hojas.jpg.
+Limitaciones conocidas: las hojas no se apoyan en techos ni objetos.
+Decisiones nuevas: D546.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/effects/leaf_fall.gd, game/maps/trench_service.gd (exact_height).
+```
+
+## Avance histórico — más variantes de explosión (JUG-282 y 283), D544–D545, 26/12/2026
+
+```text
+Hito y tarjeta activos: explosiones (pedido del usuario), JUG-282.
+Última entrega comprobada: test_blast_effects y suites de explosiones, cráteres, estructuras, caminos, vehículos y sonido.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones. tools/capture_explosion_styles.gd -- <carpeta absoluta> w=<id> libre=5 corto.
+Implementado y validado: diez formas sin repetir, variación por explosión, 120 como el 152 de antes, 152 más grande.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug282/t_*.txt.
+Evidencia: logs/jug282/nuevas.jpg, todo.jpg, tam.jpg.
+Limitaciones conocidas: el 152 se ve más grande que el 155; las explosiones en el aire no tienen variantes de forma.
+Decisiones nuevas: D544, D545 (sin «tubos» de humo rectos; logs/jug283).
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/combat/explosion_effect.gd, game/effects/smoke_fluid.gd (_add_blast_style).
+```
+
+## Avance histórico — la granada no mueve los árboles (JUG-281), D543, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación (pedido del usuario), JUG-281.
+Última entrega comprobada: test_vegetation (VG-12) y suites de árboles, explosiones y mapa.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: tools/capture_grenade_tree.gd -- <carpeta absoluta> [155].
+Implementado y validado: efecto de la onda en árboles según la carga.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug281/t_*.txt.
+Evidencia: logs/jug281/m67.jpg, 155.jpg.
+Limitaciones conocidas: las de JUG-280.
+Decisiones nuevas: D543.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/maps/vegetation_blast.gd, vegetation_wind.gdshaderinc, game/destruction/tree_breaker.gd.
+```
+
+## Avance histórico — sonido de quiebre y blindados que voltean árboles chicos (JUG-280), D542, 26/12/2026
+
+```text
+Hito y tarjeta activos: vegetación y vehículos (pedido del usuario), JUG-280.
+Última entrega comprobada: test_vehicle_trees (TP-01 a TP-06, partida real) y suites de vehículos, árboles, estructuras y sonido.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: creador de mapas, Probar. tools/capture_vehicle_trees.gd -- <carpeta absoluta>.
+Implementado y validado: volteo, aplastado, rutas por árboles chicos, grandes que frenan, guardado, sonidos en el laboratorio.
+Implementado sin validar: cómo suenan (revisados por espectro, no de oído); prueba a mano del usuario.
+Pruebas ejecutadas y resultado: logs/jug280/fin_*.txt. test_vehicle_damage falló solo en su medida de tiempo corriendo junto a otras cuatro; sola pasa las 123 (fin_damage_sola.txt).
+Evidencia: logs/jug280/all.jpg.
+Limitaciones conocidas: navegación única para todos los vehículos; las balas no quiebran árboles; tirón de ~180 ms en el estallido de un 155.
+Decisiones nuevas: D542.
+Próximo incremento concreto: creador de mapas C-13 (cultivos con surcos).
+Punto de reanudación y archivos relevantes: game/units/vehicles/vehicle_tree_pusher.gd, vehicle_navigation.gd, tree_breaker.gd, game/sound/tree_sounds.gd.
+```
+
+## Avance histórico — troncos que chocan entre sí y cráteres reales al pie (JUG-279), D541, 26/12/2026
 
 ```text
 Hito y tarjeta activos: vegetación (pedido del usuario), JUG-279.

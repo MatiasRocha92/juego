@@ -153,13 +153,15 @@ var squads := SquadRoster.new()
 ## Panel de escuadrones (D121) y minimapa (RTS-019, D122), en la capa del HUD.
 var squad_panel := SquadPanel.new()
 var minimap := Minimap.new()
+## JUG-297: menú de Esc (teclas, ayudas, interfaz, reiniciar y salir).
+var game_menu := GameMenu.new()
 ## Vista previa de puestos con Ctrl (D123), en el mundo.
 var cover_preview := CoverPreview.new()
 ## Explosiones (RTS-025, D128): metralla y onda por la línea de tiro; F6 hace explotar una de prueba.
 var explosions := ExplosionService.new()
 ## JUG-120 (D314): lo sólido del mundo, para que el polvo, el humo y la onda que se ven no lo atraviesen.
 var solids := SolidField.new()
-const SOLID_BUDGET_USEC: int = 5000
+const SOLID_BUDGET_USEC: int = 2500
 ## JUG-121 (D314): gas de las explosiones (humo y polvo con presión, flotación, viento y choques).
 var gas := GasService.new()
 var gas_view := GasView.new()
@@ -384,6 +386,11 @@ func _ready() -> void:
 	squad_panel.setup(self)
 	$Presentation/HudLayer.add_child(minimap)
 	minimap.setup(self)
+	$Presentation.add_child(game_menu)
+	game_menu.add_view("SightView", "Líneas de visión de todos (Mayús + F10)", func() -> bool: return sight_debug.show_all, func(on: bool) -> void: sight_debug.show_all = on)
+	game_menu.add_view("CoverView", "Coberturas (Mayús + F11)", func() -> bool: return cover_debug.visible, func(on: bool) -> void: cover_debug.visible = on)
+	game_menu.add_view("DecisionView", "Por qué deciden los elegidos (F10)", func() -> bool: return decision_debug.visible, func(on: bool) -> void: decision_debug.visible = on)
+	game_menu.add_view("ThreatView", "Dónde les pueden ver a los elegidos (F11)", func() -> bool: return threat_map_view.visible, func(on: bool) -> void: threat_map_view.visible = on)
 	$World.add_child(cover_preview)
 	cover_preview.setup(tactical_camera.camera, selection, squad, bounds)
 	cover_preview.squads = squads
@@ -421,10 +428,18 @@ func _start_battle() -> void:
 	pass
 
 
+## JUG-297: Esc que nadie usó (soltar la selección, cancelar una obra o una colocación): abre el menú. La raíz
+## recibe la entrada después que todos sus hijos.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_ESCAPE:
+		game_menu.open()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo() or not event is InputEventKey:
 		return
-	if event.keycode == KEY_F5:
+	if event.keycode == KEY_F12 and event.shift_pressed:
 		get_tree().reload_current_scene()
 	elif event.keycode == KEY_F6:
 		_test_explosion()

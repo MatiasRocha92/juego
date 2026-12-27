@@ -26,7 +26,10 @@ static var CELL_M: float = NORMAL_CELL_M
 const GROUP: int = 4
 const STEP_SECONDS: float = 1.0 / 30.0
 const MAX_STEPS_PER_FRAME: int = 2
-const JACOBI_ITERATIONS: int = 32
+## JUG-288 (D550): vueltas de presión (cada una, dos medias pasadas: rojo y negro) y cuánto se pasan de largo (SOR); la
+## última, sin pasarse, para no dejar rayado.
+static var pressure_sweeps: int = 6
+static var pressure_relax: float = 1.6
 ## Debajo de la explosión que queda dentro del volumen (m).
 const BELOW_M: float = 4.0
 
@@ -59,7 +62,7 @@ const DENSE_RAMP: float = 6.0
 ## Vida del volumen sin explosiones nuevas (s): después se apaga y se puede volver a usar.
 const LIFE_SECONDS: float = 60.0
 
-enum Mode { SOLID, INJECT, ADVECT_VEL, CURL, VORTICITY, DIVERGENCE, JACOBI, PROJECT, ADVECT_SCA, CLEAR, LIGHT, INJECT_BATCH, BODY, BODY_PUSH }
+enum Mode { SOLID, INJECT, ADVECT_VEL, CURL, VORTICITY, DIVERGENCE, PRESSURE, PROJECT, ADVECT_SCA, CLEAR, LIGHT, INJECT_BATCH, BODY, BODY_PUSH }
 
 var solids: SolidField
 ## JUG-139: viento de siempre (SmokeService lo usa para correr lo que tapa la vista).
@@ -262,7 +265,7 @@ var _urgent_chunks: Array[Vector3i] = []
 ## JUG-178: los mismos trozos, para saber en O(1) si ya están (con Array.has, una zona grande costaba ms).
 var _urgent_set: Dictionary = {}
 var _buffer_clear_pending: bool = false
-const CHUNK_BUDGET_USEC: int = 2500
+const CHUNK_BUDGET_USEC: int = 1800
 const CHUNK_BYTES: int = SolidField.CHUNK * SolidField.CHUNK * SolidField.CHUNK
 var _clear_pending: bool = false
 ## JUG-224: volumen recién colocado que todavía no dio su primer paso (no se dibuja).
@@ -463,6 +466,11 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 	# JUG-259: suelo blando removido (EARTH): toda la tierra más oscura.
 	if int(extras.get("style", STYLE_FAN)) == STYLE_EARTH:
 		dust_color = Color(dust_color.r * EARTH_SHADE, dust_color.g * EARTH_SHADE, dust_color.b * EARTH_SHADE)
+	# JUG-282: tono, hollín y fuego propios de cada explosión.
+	var tone: float = extras.get("tone", 1.0)
+	var soot: float = extras.get("soot", 1.0)
+	var fire: float = extras.get("fire", 1.0)
+	dust_color = Color(dust_color.r * tone, dust_color.g * tone, dust_color.b * tone)
 	_dust_color = dust_color
 	var root := pow(maxf(charge_kg, 0.05), 1.0 / 3.0)
 	age = 0.0
@@ -477,10 +485,10 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 			_inject(at + out * radius * (0.8 + spread * 0.6) + Vector3.UP * 0.6, radius * 0.75, 0.6, 0.6, -1.0, 2.4,
 				out * 14.0 * sqrt(root) * spread + Vector3.UP * 2.0, 1.4)
 	# Núcleo de hollín más concentrado (gases de la carga, gris oscuro casi negro).
-	_inject(at + Vector3.UP * 0.5, radius * 0.6, 0.0, 1.0, 8.0, 0.0, Vector3.ZERO, 2.5)
+	_inject(at + Vector3.UP * 0.5, radius * 0.6, 0.0, 1.0, 8.0, 0.0, Vector3.ZERO, 2.5 * soot)
 	if fire_enabled:
 		# Fuego en el corazón de la bola (más chico que el polvo que lo envuelve).
-		_inject(at + Vector3.UP * 0.4, radius * 0.9 * sqrt(spread), 0.0, 2.0, 22.0 * sqrt(root), 0.0, Vector3.ZERO, 0.4)
+		_inject(at + Vector3.UP * 0.4, radius * 0.9 * sqrt(spread), 0.0, 2.0 * fire, 22.0 * sqrt(root), 0.0, Vector3.ZERO, 0.4)
 	# Chorros: terrones que vuelan (con gravedad, chocan con lo sólido) y van soltando polvo detrás. Una
 	# mancha pequeña lanzada en la rejilla se diluye enseguida; una estela se ve como en las fotos.
 	var jrng := RandomNumberGenerator.new()
@@ -489,7 +497,9 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 		var dir0 := v.normalized()
 		for k in 5:
 			var f := float(k) / 4.0
-			var dir := (dir0 + Vector3(jrng.randf_range(-0.16, 0.16), jrng.randf_range(-0.08, 0.08), jrng.randf_range(-0.16, 0.16))).normalized()
+			# JUG-283: los empinados se abren más (si no, suben en fila y parecen un tubo).
+			var open := lerpf(0.16, 0.34, smoothstep(0.75, 1.0, dir0.y))
+			var dir := (dir0 + Vector3(jrng.randf_range(-open, open), jrng.randf_range(-0.08, 0.08), jrng.randf_range(-open, open))).normalized()
 			var speed := v.length() * lerpf(0.3, 0.75, f) * jrng.randf_range(0.85, 1.15)
 			_emitters.append(PackedFloat32Array([at.x, at.y, at.z, dir.x * speed, dir.y * speed, dir.z * speed,
 				lerpf(0.8, 1.4, f), 0.0, lerpf(0.75, 0.5, f) * sqrt(root) * jrng.randf_range(0.8, 1.2), 0.0,
@@ -519,6 +529,34 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 		_add_blast_style(at, root, radius, dust_color, extras)
 
 
+## JUG-287: explosión de misil: bola de fuego grande que se apaga en humo oscuro (hollín, casi sin tierra). Con
+## `passes_through` (un árbol no lo frena) parte del fuego y del humo sigue de largo en la dirección del misil.
+const MISSILE_SOOT: float = 3.2
+func add_missile_blast(at: Vector3, charge_kg: float, incoming: Vector3, passes_through: bool, dust_color: Color) -> void:
+	age = 0.0
+	_dust_color = dust_color
+	var root := pow(maxf(charge_kg, 0.05), 1.0 / 3.0)
+	var r2 := sqrt(root)
+	var radius := clampf(1.15 * root, 0.8, 3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(at) + 287
+	var ahead := incoming.normalized() if incoming.length_squared() > 0.01 else Vector3.UP
+	_inject(at, radius, 0.05, 1.4, 20.0 * r2, 0.2, Vector3.ZERO, MISSILE_SOOT)
+	if fire_enabled:
+		_inject(at + Vector3.UP * 0.2, radius * 1.05, 0.0, 3.2, 14.0 * r2, 0.0, ahead * (5.0 if passes_through else 0.0), 0.3)
+	# Bocanadas en llamas para todos lados, que dejan humo negro.
+	for k in 7:
+		var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / 7.0
+		var v := (Vector3(cos(yaw), rng.randf_range(0.25, 1.1), sin(yaw))).normalized() * rng.randf_range(5.0, 10.0) * r2
+		_add_plume(at, v, rng.randf_range(0.8, 1.3), radius * rng.randf_range(0.45, 0.65), dust_color,
+			0.02, 0.03, 2.2, 2.8, 2.4, 0.6, 1.0, 1.6, 0.05)
+	if passes_through:
+		for k in 5:
+			var v := (ahead * 2.6 + Vector3(rng.randfn(), rng.randfn() * 0.7 + 0.2, rng.randfn()) * 0.45).normalized() * rng.randf_range(16.0, 30.0) * r2
+			_add_plume(at + ahead * 0.6, v, rng.randf_range(0.7, 1.2), radius * rng.randf_range(0.35, 0.55), dust_color,
+				0.02, 0.03, 1.8, 2.4, 2.6, 0.5, 1.2, 2.2, 0.15)
+
+
 ## JUG-259 (video de artillería en cámara lenta): lo propio de cada forma de ExplosionEffect.Style.
 ## Lóbulos: terrones rápidos que van largando hollín negro (con fuego dentro las primeras décimas) y se frenan; el
 ## hollín queda y hierve. Columna: un chorro que sube derecho largando polvo claro (crema) y humo, con fuego al salir;
@@ -528,6 +566,12 @@ const STYLE_BUTTERFLY: int = 1
 const STYLE_COLUMN: int = 2
 const STYLE_SOOT: int = 3
 const STYLE_EARTH: int = 4
+## JUG-282.
+const STYLE_CROWN: int = 5
+const STYLE_OBLIQUE: int = 6
+const STYLE_FIREBALL: int = 7
+const STYLE_GEYSERS: int = 8
+const STYLE_STAR: int = 9
 ## Color de la columna y de la falda clara (polvo fino y seco, casi blanco en el video).
 const PALE_LIGHTEN: float = 0.12
 const EARTH_SHADE: float = 0.5
@@ -570,6 +614,38 @@ func _add_blast_style(at: Vector3, root: float, radius: float, dust_color: Color
 			for side: float in [1.0, -1.0]:
 				var v: Vector3 = (axis * side + Vector3.UP * 0.6).normalized() * 9.0 * r2
 				_add_plume(at + Vector3.UP * 0.4, v, 0.8, radius * 0.55, dust_color, 0.6, 0.05, 1.8, 1.2, 0.8, 0.35, 0.8, 1.2)
+		STYLE_CROWN:
+			# El medio se vacía: un golpe de aire hacia afuera y poco hollín abajo.
+			_inject(at + Vector3.UP * 1.5, radius * 0.9, 0.0, 0.3, 26.0 * r2, 0.0, Vector3.ZERO, 0.0)
+		STYLE_OBLIQUE:
+			# Nube de hollín con fuego que corre hacia adelante y se frena.
+			var ahead: Vector3 = extras.get("forward", Vector3.FORWARD)
+			for k in 4:
+				var flat := ahead.rotated(Vector3.UP, rng.randf_range(-0.4, 0.4))
+				var v := (flat + Vector3.UP * rng.randf_range(0.3, 0.7)).normalized() * rng.randf_range(8.0, 13.0) * r2
+				_add_plume(at + Vector3.UP * 0.5, v, rng.randf_range(0.8, 1.2), radius * rng.randf_range(0.55, 0.8), dust_color,
+					0.3, 0.1, 2.6, 1.6, 1.0, 0.4, 1.1, 1.5)
+		STYLE_FIREBALL:
+			# Bocanadas en llamas que suben juntas y al apagarse dejan humo negro.
+			for k in 6:
+				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / 6.0
+				var v := (Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.35, 1.0) + Vector3.UP).normalized() * rng.randf_range(5.0, 11.0) * r2
+				_add_plume(at + Vector3.UP * 0.8, v, rng.randf_range(1.1, 1.5), radius * 0.7, dust_color,
+					0.45, 0.05, 1.6, 2.4, 1.6, 0.55, 1.0, 1.5, 0.08)
+		STYLE_GEYSERS:
+			# Tierra oscura que sube en las mismas direcciones que los chorros altos.
+			for k in 3:
+				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / 3.0
+				var v := (Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.3, 0.7) + Vector3.UP).normalized() * rng.randf_range(9.0, 15.0) * r2
+				_add_plume(at + Vector3.UP * 0.5, v, rng.randf_range(0.9, 1.4), radius * 0.4, dust_color,
+					0.9, 0.05, 0.8, 0.3, 0.8, 0.2, 0.9, 0.4, 0.6)
+		STYLE_STAR:
+			# Puntas bajas de tierra y hollín, y nada que suba.
+			for k in 7:
+				var yaw := TAU * (k + rng.randf_range(-0.35, 0.35)) / 7.0
+				var v := Vector3(cos(yaw), rng.randf_range(0.12, 0.3), sin(yaw)).normalized() * rng.randf_range(9.0, 15.0) * r2
+				_add_plume(at + Vector3.UP * 0.5, v, rng.randf_range(0.7, 1.0), radius * 0.4, dust_color,
+					0.7, 0.05, 1.6, 0.8, 0.8, 0.25, 0.7, 1.3)
 	if column_m > 0.5:
 		_add_column(at, column_m, radius, root, pale, style == STYLE_COLUMN)
 
@@ -581,13 +657,25 @@ func _add_column(at: Vector3, height_m: float, radius: float, root: float, pale:
 	var speed := sqrt(2.0 * g * height_m) * 1.6
 	var life := speed / g
 	var width := clampf(0.22 * radius + 0.25, 0.4, 0.9)
-	_add_plume(at + Vector3.UP * 0.6, Vector3.UP * speed, life, width, pale,
-		1.0, 0.35, 0.0, 1.6 if dark_cap else 0.0, 1.0, COLUMN_FIRE_SECONDS, 0.25, 0.0, COLUMN_GRAVITY)
+	# JUG-283: varias bocanadas inclinadas cada una para su lado, a distinta altura y que se ensanchan; una sola recta era un tubo.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(at) + 283
+	var turn := rng.randf() * TAU
+	for k in COLUMN_PUFFS:
+		var yaw := turn + TAU * k / COLUMN_PUFFS + rng.randf_range(-0.5, 0.5)
+		var tilt := rng.randf_range(COLUMN_TILT.x, COLUMN_TILT.y)
+		var dir := Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))
+		var part := 1.0 if k == 0 else rng.randf_range(0.5, 0.85)
+		_add_plume(at + Vector3.UP * 0.6 + Vector3(cos(yaw), 0.0, sin(yaw)) * radius * 0.25, dir * speed * part, life * part, width * rng.randf_range(0.8, 1.2), pale,
+			0.6, 0.25, 0.0, 1.6 if dark_cap else 0.0, 0.7, COLUMN_FIRE_SECONDS, 0.8, 0.0, COLUMN_GRAVITY)
 
 
 ## Columna: gravedad (parte de la de los terrones; el gas caliente empuja) y segundos con fuego al salir.
 const COLUMN_GRAVITY: float = 0.55
 const COLUMN_FIRE_SECONDS: float = 0.18
+## JUG-283: bocanadas de la columna e inclinación (rad) de cada una.
+const COLUMN_PUFFS: int = 4
+const COLUMN_TILT := Vector2(0.1, 0.38)
 
 
 ## JUG-259: terrón (chorro) que larga lo que se pide por cada paso: `dust` × EMITTER_DUST de polvo de `color`,
@@ -945,12 +1033,12 @@ const SHOCK_FRONT_LOW_SIZE: float = 0.75
 ## Cuánto se aparta el borde de un círculo (parte del radio) con las ondas de 1, 2 y 5 vueltas.
 const SHOCK_FRONT_WOBBLE: Vector3 = Vector3(0.14, 0.1, 0.06)
 func add_shock_front(at: Vector3, radius_m: float, amount: float, dust_color: Color = DEFAULT_DUST,
-		from_m: float = 0.5) -> void:
+		from_m: float = 0.5, tall: float = 1.0) -> void:
 	age = 0.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(at) + 7
 	_fronts.append(PackedFloat32Array([at.x, at.y, at.z, 0.0, radius_m, from_m, dust_color.r, dust_color.g, dust_color.b,
-		amount, from_m, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]))
+		amount, from_m, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, tall]))
 
 
 ## Radio relativo del borde del frente `f` hacia `yaw` (1 = el radio pedido).
@@ -995,7 +1083,7 @@ func _front_ring(f: PackedFloat32Array, center: Vector3, radius_m: float, amount
 		var yaw := turn + TAU * (k + randf_range(-0.4, 0.4)) / count
 		var out := Vector3(cos(yaw), 0.0, sin(yaw))
 		var rk := radius_m * front_shape(f, yaw) * randf_range(0.96, 1.04)
-		var size := lerpf(SHOCK_FRONT_TALL_SIZE, SHOCK_FRONT_LOW_SIZE, smoothstep(SHOCK_FRONT_TALL_M, SHOCK_FRONT_LOW_M, rk))
+		var size := lerpf(SHOCK_FRONT_TALL_SIZE, SHOCK_FRONT_LOW_SIZE, smoothstep(SHOCK_FRONT_TALL_M, SHOCK_FRONT_LOW_M, rk)) * f[14]
 		_inject(center + out * rk + Vector3.UP * randf_range(0.15, 0.3) * (0.6 + size), randf_range(0.45, 0.7) * size,
 			0.0, 0.0, -1.0, randf_range(0.7, 1.1) * amount,
 			out * randf_range(1.0, 3.0) + Vector3.UP * randf_range(0.0, 0.4) * size)
@@ -1017,6 +1105,8 @@ const RETURN_UP_TO: float = 4.5
 const RETURN_UP_SPEED: float = 5.0
 const RETURN_IN_SPEED: float = 1.2
 const RETURN_RING_GAP_M: float = 2.0
+## Marca de un registro de anillos (ib.z; igual en smoke_fluid.glsl).
+const INJECT_RINGS: float = -3.0
 var _returns: Array[PackedFloat32Array] = []
 func add_return_flow(at: Vector3, radius_m: float, root: float) -> void:
 	_returns.append(PackedFloat32Array([at.x, at.y, at.z, 0.0, radius_m, root]))
@@ -1047,18 +1137,10 @@ func _step_returns() -> void:
 			for h in [1.0, 2.5, 4.0, 5.5]:
 				_inject(center + Vector3.UP * h, width, 0.0, 0.0, -1.0, 0.0, Vector3.UP * up)
 		if inward > 0.05:
-			var rk := 2.5
-			while rk < e[4]:
-				var count := clampi(roundi(TAU * rk / 1.6), 8, 60)
-				var turn := randf() * TAU
-				# Más fuerte cerca, se apaga hacia el borde de la onda.
-				var k_speed := inward * (1.0 - smoothstep(e[4] * 0.5, e[4], rk))
-				for k in count:
-					var yaw := turn + TAU * k / count
-					var out := Vector3(cos(yaw), 0.0, sin(yaw))
-					_inject(center + out * rk + Vector3.UP * 0.4, 0.7, 0.0, 0.0, -1.0, 0.0,
-						-out * k_speed + Vector3.UP * k_speed * 0.15)
-				rk += RETURN_RING_GAP_M
+			# JUG-288: anillos de bocanadas de 0,7 m cada RETURN_RING_GAP_M, a 0,4 m del suelo, que empujan hacia adentro (más
+			# fuerte cerca, se apaga hacia el borde de la onda). Va un solo registro y cada celda calcula la única que le toca
+			# (no se superponen); antes iban unos 400 y cada celda los recorría todos.
+			_inject(center + Vector3.UP * 0.4, e[4] + 0.7, 0.0, 0.0, INJECT_RINGS, 0.0, Vector3(inward, randf(), RETURN_RING_GAP_M))
 		_returns[i] = e
 		i += 1
 
@@ -1245,12 +1327,21 @@ func _queue_all_chunks(center: Vector3) -> void:
 	_urgent_chunks.clear()
 	_urgent_set.clear()
 	var local := (center - corner) / SolidField.CHUNK_M
+	var keys := PackedInt64Array()
 	for z in _chunk_counts.z:
 		for y in _chunk_counts.y:
 			for x in _chunk_counts.x:
-				_chunk_queue.append(Vector3i(x, y, z))
-	_chunk_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		return (Vector3(a) + Vector3.ONE * 0.5).distance_squared_to(local) > (Vector3(b) + Vector3.ONE * 0.5).distance_squared_to(local))
+				# Clave: distancia (lo que manda) y lugar; ordenar enteros cuesta diez veces menos que comparar con una función.
+				var far := int((Vector3(x, y, z) + Vector3.ONE * 0.5).distance_squared_to(local) * 256.0)
+				keys.append((far << 24) | (x << 16) | (y << 8) | z)
+	keys.sort()
+	keys.reverse()
+	for key in keys:
+		_chunk_queue.append(Vector3i((key >> 16) & 255, (key >> 8) & 255, key & 255))
+
+
+static var _chunk_frame: int = -1
+static var _chunk_spent: int = 0
 
 
 ## Trozos pendientes de copiar (sondas).
@@ -1268,7 +1359,12 @@ func _take_chunks() -> Array:
 		_urgent_set.clear()
 		return out
 	var base := Vector3i((corner / SolidField.CHUNK_M).round())
-	while Time.get_ticks_usec() - t0 < CHUNK_BUDGET_USEC:
+	# JUG-288: el presupuesto es de todos los volúmenes juntos (cinco nubes gastaban cinco veces esto en un cuadro).
+	if _chunk_frame != Engine.get_process_frames():
+		_chunk_frame = Engine.get_process_frames()
+		_chunk_spent = 0
+	var left := CHUNK_BUDGET_USEC - _chunk_spent
+	while Time.get_ticks_usec() - t0 < left:
 		var c: Vector3i
 		if not _urgent_chunks.is_empty():
 			c = _urgent_chunks.pop_back()
@@ -1288,6 +1384,7 @@ func _take_chunks() -> Array:
 			break
 		out.append([index, bytes])
 	solid_upload_usec = Time.get_ticks_usec() - t0
+	_chunk_spent += solid_upload_usec
 	solid_upload_max_usec = maxi(solid_upload_max_usec, solid_upload_usec)
 	return out
 
@@ -1304,6 +1401,19 @@ func _process(delta: float) -> void:
 	total_process_usec += Time.get_ticks_usec() - t0
 
 
+## JUG-288: pasos que puede dar en este cuadro (los reparte SmokeVolumes entre todos los volúmenes).
+var granted: int = MAX_STEPS_PER_FRAME
+
+
+## JUG-288: pasos que le tocarían en un cuadro de `delta` s, y tiempo que lleva atrasado.
+func steps_due(delta: float) -> int:
+	return int(minf(_accumulator + delta, STEP_SECONDS * MAX_STEPS_PER_FRAME) / STEP_SECONDS)
+
+
+func lag() -> float:
+	return _accumulator
+
+
 func _process_volume(delta: float) -> void:
 	age += delta
 	_update_wind()
@@ -1312,7 +1422,7 @@ func _process_volume(delta: float) -> void:
 		return
 	_accumulator = minf(_accumulator + delta, STEP_SECONDS * MAX_STEPS_PER_FRAME)
 	var n := 0
-	while _accumulator >= STEP_SECONDS:
+	while _accumulator >= STEP_SECONDS and n < granted:
 		_accumulator -= STEP_SECONDS
 		n += 1
 	for i in n:
@@ -1419,9 +1529,7 @@ func _simulate(n: int, clear: bool, clear_buffer: bool, uploads: Array, injects:
 		_dispatch(cl, Mode.VORTICITY, Vector4(VORTICITY, 0, 0, 0))
 		_parity.x ^= 1
 		_dispatch(cl, Mode.DIVERGENCE)
-		for j in JACOBI_ITERATIONS:
-			_dispatch(cl, Mode.JACOBI)
-			_parity.z ^= 1
+		_solve_pressure(cl)
 		_dispatch(cl, Mode.PROJECT)
 		_parity.x ^= 1
 		_dispatch(cl, Mode.ADVECT_SCA, Vector4(COOL_SECONDS, SMOKE_LIFE, DUST_FALL, DUST_LIFE),
@@ -1447,10 +1555,29 @@ func soot_grey_rate() -> float:
 	return 1.0 / SOOT_GREY_SECONDS
 
 
+## JUG-288: presión en el lugar (siempre en _prs[0]), media rejilla por pasada.
+func _solve_pressure(cl: int) -> void:
+	var bytes := _params(Mode.PRESSURE, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO)
+	for j in pressure_sweeps:
+		bytes.encode_float(36, 1.0 if j == pressure_sweeps - 1 else pressure_relax)
+		for color in 2:
+			bytes.encode_float(32, color)
+			_rd.compute_list_set_push_constant(cl, bytes, bytes.size())
+			_rd.compute_list_dispatch(cl, DIMS.x / GROUP / 2, DIMS.y / GROUP, DIMS.z / GROUP)
+			_rd.compute_list_add_barrier(cl)
+
+
 func _dispatch(cl: int, mode: int, a := Vector4.ZERO, b := Vector4.ZERO, c := Vector4.ZERO) -> void:
 	if mode != Mode.INJECT:
 		var white_fade := 0.0 if _since_sources == INF else WHITE_FADE_RATE * smoothstep(0.0, WHITE_FADE_RAMP, _since_sources)
 		c = Vector4(wind.x, wind.y, wind.z, white_fade)
+	var bytes := _params(mode, a, b, c)
+	_rd.compute_list_set_push_constant(cl, bytes, bytes.size())
+	_rd.compute_list_dispatch(cl, DIMS.x / GROUP, DIMS.y / GROUP, DIMS.z / GROUP)
+	_rd.compute_list_add_barrier(cl)
+
+
+func _params(mode: int, a: Vector4, b: Vector4, c: Vector4) -> PackedByteArray:
 	var bytes := PackedByteArray()
 	bytes.resize(112)
 	bytes.encode_s32(0, DIMS.x)
@@ -1466,9 +1593,7 @@ func _dispatch(cl: int, mode: int, a := Vector4.ZERO, b := Vector4.ZERO, c := Ve
 		soot_grey_rate(), 0.0, 0.0, float(_reach_count_rt)]
 	for i in values.size():
 		bytes.encode_float(32 + i * 4, values[i])
-	_rd.compute_list_set_push_constant(cl, bytes, bytes.size())
-	_rd.compute_list_dispatch(cl, DIMS.x / GROUP, DIMS.y / GROUP, DIMS.z / GROUP)
-	_rd.compute_list_add_barrier(cl)
+	return bytes
 
 
 func _create_resources() -> void:

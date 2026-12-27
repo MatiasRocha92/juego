@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="VehicleDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/2a72_30mm_he.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/tucha_902v_81mm.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_vehicle_cookoff.tres" id="4"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/pkt_7_62.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+main_gun = ExtResource("2")
+coax_gun = ExtResource("5")
+smoke_launcher = ExtResource("3")
+cookoff_explosive = ExtResource("4")
+vehicle_id = "btr_82a"
+display_name = "BTR-82A"
+mass_kg = 16000.0
+push_tree_radius = 0.18
+push_tree_height = 7.0
+engine_power_kw = 221.0
+max_speed_road_kmh = 80.0
+max_speed_field_kmh = 55.0
+max_speed_reverse_kmh = 12.0
+track_grip = 0.7
+lateral_grip = 0.75
+rolling_resistance = 0.025
+max_acceleration = 1.8
+max_braking = 5.0
+coast_deceleration = 1.0
+max_jerk = 7.0
+max_lateral_accel_g = 0.35
+turn_speed_loss = 0.05
+min_turn_radius = 12.0
+wheel_steer_rate_deg = 30.0
+inertia = Vector3(77000, 83000, 15000)
+anti_roll_stiffness = 30000.0
+anti_pitch = 0.6
+anti_roll_lateral = 0.35
+turret_yaw_speed_deg = 60.0
+gun_min_elevation_deg = -5.0
+gun_max_elevation_deg = 45.0
+gun_elevation_speed_deg = 35.0
+stabilized = true
+passenger_capacity = 7
+ramp_lower_seconds = 1.6
+ramp_raise_seconds = 2.0
+ramp_max_speed_kmh = 5.0
+crew_swap_seconds = 8.0
+track_patch_seconds = 8.0
+ring_repair_seconds = 30.0
+spring_stiffness = 130000.0
+spring_damping = 15500.0
+suspension_travel = 0.3
+static_compression = 0.15
+hull_length = 7.65
+hull_width = 2.9
+hull_height = 2.0
+ground_clearance = 0.5
+turret_size = Vector3(1.45, 0.9, 1.65)
+model_path = "res://assets/vehicles/red/btr_82a/btr_82a.glb"
+rig_path = "res://assets/vehicles/red/btr_82a/rig.json"

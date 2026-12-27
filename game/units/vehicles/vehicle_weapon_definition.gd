@@ -8,6 +8,8 @@ extends Resource
 
 @export var weapon_id: String = ""
 @export var display_name: String = ""
+## JUG-298: lo que dice la tecla de arma del HUD (vacío: `display_name`).
+@export var short_name: String = ""
 
 @export_group("Fuego")
 ## Cadencias seleccionables (disparos por minuto); 0 = tiro a tiro.
@@ -15,6 +17,32 @@ extends Resource
 @export var fire_mode_names: PackedStringArray = PackedStringArray(["tiro a tiro", "baja (100/min)", "alta (200/min)"])
 ## Dispersión (mrad, desvío típico).
 @export var dispersion_mrad: float = 0.6
+## JUG-291: disparos de una ráfaga del artillero en cada cadencia (vacío: los de VehicleGunner).
+@export var burst_shots: PackedInt32Array = PackedInt32Array()
+## Tamaño del fogonazo (1: cañón de 25 mm).
+@export var flash_scale: float = 1.0
+## JUG-291: munición por cinta y de reserva (sin contar la cinta puesta), y segundos de cambiarla. Cinta 0: sin límite.
+@export var belt_rounds: int = 0
+@export var reserve_rounds: int = 0
+@export var reload_seconds: float = 8.0
+
+## JUG-292: segunda cinta del mismo cañón, con otra munición (alimentación doble). Se cuenta aparte; null: una sola.
+@export var second_feed: VehicleWeaponDefinition
+
+@export_group("Montaje propio")
+## JUG-295: arma con su propia elevación (lanzagranadas de la torreta): límites (grados) y velocidad (grados/s).
+@export var mount_elevation_deg: Vector2 = Vector2(-5.0, 45.0)
+@export var mount_speed_deg: float = 30.0
+
+@export_group("Daño a soldados sin explosivo")
+## JUG-291: bala maciza (sin `impact_explosive`): daño a quien toca, a quien toca tras una pared fina (fracción) y
+## probabilidad de arrancar el miembro. 0: no hace daño directo.
+@export var person_damage: float = 0.0
+@export_range(0.0, 1.0) var limb_loss_chance: float = 0.0
+## Humo volumétrico en la boca con cada disparo (cañón; no en ametralladoras, que tiran 10 por segundo).
+@export var muzzle_smoke: bool = true
+## Balas entre trazadoras (1: todas se ven).
+@export var tracer_every: int = 1
 
 @export_group("Proyectil")
 @export var muzzle_velocity: float = 1100.0
@@ -50,6 +78,11 @@ extends Resource
 ## Giro inicial de la vaina (rad/s).
 @export var case_spin: float = 25.0
 @export_file("*.glb", "*.tscn") var case_model_path: String = ""
+
+
+## JUG-291: disparos de una ráfaga en la cadencia `mode` (`fallback` si la ficha no dice).
+func burst_for(mode: int, fallback: int) -> int:
+	return burst_shots[mode] if mode >= 0 and mode < burst_shots.size() else fallback
 
 
 ## Cuadros de física entre dos disparos en el modo `mode` (0: tiro a tiro).

@@ -3,6 +3,7 @@ extends TestSuite
 ## JUG-279 (D541): cráteres de verdad al pie de árboles, en la partida (MapLab con sus conexiones).
 ## - TC-01: tras varios 155 al pie, ningún árbol ni tocón queda sobre el vacío.
 ## - TC-02: todo lo caído (y el escombro que ya estaba ahí) termina apoyado en el terreno nuevo o en otra cosa.
+## - TC-04 (JUG-284): las hojas caen adentro de la trinchera, y las que ya estaban bajan si se cava o se abre un cráter debajo.
 ## - TC-03: guardar y volver a abrir el campo deja lo mismo, también apoyado.
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
@@ -51,8 +52,51 @@ func run() -> void:
 	var back := _hanging_rubble(lab)
 	check(again[0] == state[0] and again[1] == 0, "TC-03: al reabrir están los mismos %d en pie, sin huecos (peor %.2f m)" % [again[0], again[2]])
 	check(back[0] == pieces and back[1] == 0, "TC-03: y las piezas caídas, apoyadas (%d de %d, %d en el aire)" % [back[0], pieces, back[1]])
+	await _check_leaves(lab)
 	await h.close_lab()
 	h.dispose()
+
+
+func _check_leaves(lab: MapLab) -> void:
+	var leaves := lab.leaf_fall
+	var line := PackedVector3Array([lab.map.on_ground(Vector3(-40, 0, -30)), lab.map.on_ground(Vector3(-28, 0, -30))])
+	# Hojas en el suelo, sobre donde se va a cavar.
+	var first := leaves._next
+	for i in 60:
+		leaves.drop(lab.map.on_ground(Vector3(-39.0 + i * 0.17, 0, -30.0 + (i % 13) * 0.25 - 1.5)) + Vector3.UP * 0.5, Vector3.ZERO, 0.0, 0.15, 0, Color.GREEN, 0.5)
+	for i in 90:
+		await tree.process_frame
+	var flat := _leaf_gap(lab, first, 60)
+	var trench := lab.trenches.add_trench(line)
+	trench.dig_all()
+	lab.trenches.mark_dirty(trench)
+	for i in 60:
+		await tree.physics_frame
+	var after := _leaf_gap(lab, first, 60)
+	check(flat[0] < 0.1 and after[0] < 0.1 and after[1] > 0.8, "TC-04: al cavar debajo, las hojas del suelo bajan (hueco %.2f m, bajan hasta %.2f m)" % after)
+	# Hojas que caen de un árbol sobre la trinchera ya cavada, algunas con la onda.
+	first = leaves._next
+	for i in 60:
+		leaves.drop(lab.map.on_ground(Vector3(-39.0 + i * 0.17, 0, -30)) + Vector3.UP * 5.0, Vector3(0, 1, (i % 13 - 6) * 0.6), 0.0, 0.15, 0, Color.GREEN, 0.5)
+	var falling := _leaf_gap(lab, first, 60)
+	check(falling[0] < 0.1 and falling[1] > 0.8, "TC-04: las que caen entran en la trinchera (hueco %.2f m, hasta %.2f m bajo el terreno)" % falling)
+	lab.explosions.detonate(ARTILLERY_155, lab.map.on_ground(Vector3(-34, 0, -27)))
+	for i in 60:
+		await tree.physics_frame
+	var blasted := _leaf_gap(lab, first, 60)
+	check(blasted[0] < 0.1, "TC-04: tras un 155 al lado siguen apoyadas (hueco %.2f m)" % blasted[0])
+
+
+## [peor hueco (m) entre una hoja y la geometría de colisión de abajo, lo más hondo bajo el terreno]
+func _leaf_gap(lab: MapLab, first: int, count: int) -> Array:
+	var out := [0.0, 0.0]
+	for k in count:
+		var at := lab.leaf_fall.rest_point((first + k) % LeafFall.MAX_LEAVES)
+		var top := Vector3(at.x, lab.map.height_at(at) + 0.7, at.z)
+		var hit := lab.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 5.0, 1))
+		out[0] = maxf(out[0], absf(at.y - hit["position"].y) if not hit.is_empty() else 9.0)
+		out[1] = maxf(out[1], lab.map.height_at(at) - at.y)
+	return out
 
 
 func _settle(lab: MapLab) -> void:

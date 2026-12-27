@@ -44,11 +44,16 @@ func register(soldier: Soldier) -> void:
 
 ## Aplica la presión de un disparo de `shooter` que fue de `from` a `to`.
 func report_shot(shooter: Soldier, from: Vector3, to: Vector3) -> void:
+	report_line(shooter.faction_id, from, to, shooter)
+
+
+## JUG-291: igual, para un disparo que no es de un soldado (ametralladora de un vehículo) del bando `faction`.
+func report_line(faction: String, from: Vector3, to: Vector3, shooter: Soldier = null) -> void:
 	if not enabled:
 		return
 	var box := AABB(from, Vector3.ZERO).expand(to).grow(NEAR_MISS_RADIUS)
 	for soldier in _soldiers:
-		if soldier == shooter or soldier.faction_id == shooter.faction_id or not soldier.is_capable() or soldier.is_aboard():
+		if soldier == shooter or soldier.faction_id == faction or not soldier.is_capable() or soldier.is_aboard():
 			continue
 		var chest := soldier.get_aim_point()
 		if not box.has_point(chest):

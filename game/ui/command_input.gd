@@ -17,7 +17,7 @@ extends Node
 ## clic derecho en el suelo = ir allí (varios en formación), Mayús + clic derecho = punto de paso,
 ## Alt + clic derecho (o clic sobre un enemigo) = disparar a ese punto (la convención del fuego sobre un
 ## punto de los soldados), Ctrl + clic derecho = ir allí, Espacio = detener; JUG-216: G = salva de humo,
-## V = humo de motor; JUG-225: B = bajar o subir la rampa trasera. El doble clic no repite la
+## V = humo de motor; JUG-286: M = misil TOW (después, clic derecho sobre el blanco); JUG-225: B = bajar o subir la rampa trasera; JUG-298: X = evacuación médica. El doble clic no repite la
 ## orden. Con solo vehículos seleccionados no se manda nada a los soldados (ni el rechazo por selección
 ## vacía). Los soldados no montan todavía: sus órdenes siguen iguales.
 
@@ -118,17 +118,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B \
 			and not _selected_vehicles().is_empty():
-		# JUG-225: B = bajar o subir la rampa trasera de los vehículos seleccionados.
+		# JUG-225: B = bajar o subir la rampa trasera (o abrir las puertas laterales) de los vehículos seleccionados.
 		vehicles.order_ramp(_selected_vehicles())
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P 			and not _selected_vehicles().is_empty():
 		# JUG-226: P = evacuar los vehículos seleccionados (otra vez: cancelar).
 		vehicles.order_evacuate(_selected_vehicles())
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M \
+			and not _selected_vehicles().is_empty():
+		# JUG-286: M = levantar el lanzador TOW y marcar el blanco con clic derecho (otra vez: cancelar).
+		vehicles.toggle_missile_aim(_selected_vehicles())
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U \
 			and not _selected_vehicles().is_empty():
 		# JUG-258: U = desembarcar los pasajeros (o embarcar a los que bajaron).
 		vehicles.order_dismount(_selected_vehicles())
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X \
+			and not _selected_vehicles().is_empty():
+		# JUG-298: X = evacuación médica (otra vez: cortarla).
+		vehicles.order_medevac(_selected_vehicles())
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Z:
 		_issue(Command.Kind.DIVE)
@@ -145,6 +155,9 @@ func _physics_process(_delta: float) -> void:
 	_pending_click = null
 	# JUG-217: los vehículos seleccionados; con solo vehículos, los soldados no reciben nada.
 	var picked := _selected_vehicles()
+	if not picked.is_empty() and vehicles.missile_aiming:
+		_issue_missile(picked, screen_pos)
+		return
 	if not picked.is_empty():
 		_issue_vehicles(picked, screen_pos)
 		if _selection.selected_ids().is_empty():
@@ -197,6 +210,28 @@ func _selected_vehicles() -> Array[TrackedVehicle]:
 	if vehicles != null and _selection != null:
 		picked = _selection.selected_vehicles()
 	return picked
+
+
+## JUG-286: el misil va al vehículo bajo el cursor (de cualquier bando, menos los elegidos), al enemigo o al suelo.
+func _issue_missile(picked: Array[TrackedVehicle], screen_pos: Vector2) -> void:
+	var others: Array[TrackedVehicle] = []
+	for v in vehicles.vehicles:
+		if is_instance_valid(v) and not picked.has(v):
+			others.append(v)
+	var target := VehicleForce.pick(_camera, others, screen_pos)
+	var enemy := SelectionController.pick_unit(_camera, _enemies, screen_pos)
+	var point: Vector3
+	if target != null:
+		point = target.global_position + Vector3.UP * MissileProjectiles.TARGET_HEIGHT
+	elif enemy != null:
+		point = enemy.get_center()
+	else:
+		var hit := _raycast(screen_pos)
+		if hit.is_empty():
+			return
+		point = hit["position"]
+	var accepted := vehicles.order_missile(picked, point, target)
+	OrderMarker.spawn(_marker_root, point, accepted, vehicles.last_missile_refusal)
 
 
 ## JUG-217: la orden de los vehículos para el clic en `screen_pos`: Alt o un enemigo debajo = disparar
@@ -406,7 +441,12 @@ func _toggle_fire_stance() -> void:
 	for unit in units:
 		all_holding = all_holding and unit.fire_stance == Soldier.FireStance.HOLD_FIRE
 	var stance := Soldier.FireStance.FIRE_AT_WILL if all_holding else Soldier.FireStance.HOLD_FIRE
-	_issue(Command.Kind.SET_FIRE_STANCE, Vector3.ZERO, "", {Command.STANCE_PARAMETER: stance})
+	set_fire_stance(stance)
+
+
+## JUG-297: la postura de fuego de los seleccionados (también las teclas de la matriz del HUD).
+func set_fire_stance(stance: Soldier.FireStance) -> CommandResult:
+	return _issue(Command.Kind.SET_FIRE_STANCE, Vector3.ZERO, "", {Command.STANCE_PARAMETER: stance})
 
 
 func _issue(kind: Command.Kind, target: Vector3 = Vector3.ZERO, target_entity_id: String = "",

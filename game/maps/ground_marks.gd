@@ -77,7 +77,7 @@ func watch(explosions: ExplosionService) -> void:
 			return
 		if terrain != null and MapTerrain.in_cutout(terrain.cutouts, at, 0.1):
 			return
-		flatten(at, flatten_radius(report.definition)))
+		_flattening.append([at, flatten_radius(report.definition), 0]))
 
 
 ## JUG-267: hasta dónde tumba el pasto una explosión: 4·∛carga m (granada ~2,3 m, mortero de 120 ~5 m, 155 mm ~7,5 m).
@@ -91,6 +91,7 @@ func clear() -> void:
 	_images.clear()
 	_keys.clear()
 	_dirty.clear()
+	_flattening.clear()
 	_tiles = null
 	stamp_count = 0
 	if map == null:
@@ -179,21 +180,77 @@ func stamp(center: Vector3, forward: Vector2, length: float, width: float, stren
 func flatten(center: Vector3, radius: float) -> int:
 	if map == null or radius <= 0.0:
 		return 0
+	var job: Array = [center, radius, 0]
+	return _flatten_rows(job, 1 << 30)
+
+
+## JUG-288 (D550): los pasos de una explosión grande son miles de píxeles (24 ms de un 155): se hacen por renglones, unos
+## FLATTEN_PIXELS por cuadro (el fogonazo y la tierra tapan el suelo mientras tanto). [centro, radio, renglón que sigue].
+const FLATTEN_PIXELS: int = 1800
+var _flattening: Array = []
+
+
+## Termina lo que quede por tumbar (antes de leer o guardar la máscara).
+func flush() -> void:
+	while not _flattening.is_empty():
+		_flatten_rows(_flattening.pop_front(), 1 << 30)
+
+
+## Renglones de `job` hasta gastar `pixels`. Devuelve los píxeles que cambió.
+func _flatten_rows(job: Array, pixels: int) -> int:
 	var started := Time.get_ticks_usec()
-	var c := Vector2(center.x, center.z)
-	var from := ((c - Vector2.ONE * radius - _corner) * PX_PER_M).floor()
-	var to := ((c + Vector2.ONE * radius - _corner) * PX_PER_M).ceil()
+	var c := Vector2(job[0].x, job[0].z)
+	var radius: float = job[1]
+	var from := ((c - Vector2.ONE * radius * 1.2 - _corner) * PX_PER_M).floor()
+	var to := ((c + Vector2.ONE * radius * 1.2 - _corner) * PX_PER_M).ceil()
 	var changed := 0
-	for py in range(int(from.y), int(to.y) + 1):
-		for px in range(int(from.x), int(to.x) + 1):
-			var rel := _corner + (Vector2(px, py) + Vector2(0.5, 0.5)) / PX_PER_M - c
-			var d := rel.length()
-			var edge := radius * (0.8 + 0.4 * _hash(px >> 3, py >> 3))
-			if d >= edge:
-				continue
-			var amount := 1.0 - smoothstep(edge * 0.5, edge, d)
-			if _flatten_pixel(px, py, amount, fposmod(atan2(rel.y, rel.x), TAU) / TAU):
-				changed += 1
+	var py := int(from.y) + int(job[2])
+	const HALF: float = 0.5 / 255.0
+	while py <= int(to.y) and pixels > 0:
+		var ry := _corner.y + (py + 0.5) / PX_PER_M - c.y
+		var half := sqrt(maxf(radius * radius * 1.44 - ry * ry, 0.0))
+		var px := maxi(int(from.x), floori((c.x - half - _corner.x) * PX_PER_M))
+		var last := mini(int(to.x), ceili((c.x + half - _corner.x) * PX_PER_M))
+		pixels -= maxi(last - px, 1)
+		var block := -1000000000
+		var edge := 0.0
+		var tile := -1000000000
+		var image: Image = null
+		var layer := -1
+		var iy := posmod(py, TILE_PX)
+		while px <= last:
+			if px >> 3 != block:
+				block = px >> 3
+				edge = radius * (0.8 + 0.4 * _hash(block, py >> 3))
+			var rx := _corner.x + (px + 0.5) / PX_PER_M - c.x
+			var d := sqrt(rx * rx + ry * ry)
+			if d < edge:
+				if floori(float(px) / TILE_PX) != tile:
+					tile = floori(float(px) / TILE_PX)
+					var key := Vector2i(tile, floori(float(py) / TILE_PX))
+					layer = _layer_of.get(key, -1) if _in_map(key) else -1
+					if layer < 0 and _in_map(key):
+						layer = _add_tile(key, null)
+					image = _images[layer] if layer >= 0 else null
+				if image != null:
+					var ix := px - tile * TILE_PX
+					var amount := 1.0 - smoothstep(edge * 0.5, edge, d)
+					var old := image.get_pixel(ix, iy)
+					if old.b < amount:
+						# Donde hay huella, su dirección manda (los tacos).
+						if old.r <= 0.05:
+							old.g = minf(fposmod(atan2(ry, rx), TAU) / TAU + HALF, 1.0)
+						else:
+							old.g = minf(old.g + HALF, 1.0)
+						old.b = minf(amount + HALF, 1.0)
+						image.set_pixel(ix, iy, old)
+						_dirty[layer] = true
+						changed += 1
+			px += 1
+		py += 1
+	job[2] = py - int(from.y)
+	if py > int(to.y):
+		job[2] = -1
 	stamp_usec += Time.get_ticks_usec() - started
 	return changed
 
@@ -244,6 +301,7 @@ func wear(point: Vector3, forward: Vector2, strength: float) -> int:
 
 ## Marcas guardadas: {"x,y": PNG en base64} por cuadro.
 func capture() -> Dictionary:
+	flush()
 	var out := {}
 	for layer in _images.size():
 		var key := _keys[layer]
@@ -275,6 +333,7 @@ func tile_count() -> int:
 
 ## Valor de la máscara en `point` (para las pruebas): R huella, G dirección, B pasto, A borde.
 func value_at(point: Vector3) -> Color:
+	flush()
 	var p := (Vector2(point.x, point.z) - _corner) * PX_PER_M
 	var px := floori(p.x)
 	var py := floori(p.y)
@@ -285,6 +344,10 @@ func value_at(point: Vector3) -> Color:
 
 
 func _process(_delta: float) -> void:
+	if not _flattening.is_empty():
+		_flatten_rows(_flattening[0], FLATTEN_PIXELS)
+		if _flattening[0][2] < 0:
+			_flattening.pop_front()
 	if _dirty.is_empty() or _tiles == null:
 		return
 	for layer: int in _dirty:
@@ -321,29 +384,6 @@ func _write(px: int, py: int, amount: float, g: float, berm: float) -> bool:
 	# Image trunca al pasar a 8 bits: medio escalón para que redondee.
 	const HALF: float = 0.5 / 255.0
 	image.set_pixel(x, y, Color(minf(r + HALF, 1.0), minf(gg + HALF, 1.0), minf(b + HALF, 1.0), minf(a + HALF, 1.0)))
-	_dirty[layer] = true
-	return true
-
-
-func _flatten_pixel(px: int, py: int, amount: float, g: float) -> bool:
-	var key := Vector2i(floori(float(px) / TILE_PX), floori(float(py) / TILE_PX))
-	if not _in_map(key):
-		return false
-	var layer: int = _layer_of.get(key, -1)
-	if layer < 0:
-		layer = _add_tile(key, null)
-		if layer < 0:
-			return false
-	var image := _images[layer]
-	var x := px - key.x * TILE_PX
-	var y := py - key.y * TILE_PX
-	var old := image.get_pixel(x, y)
-	if old.b >= amount:
-		return false
-	# Donde hay huella, su dirección manda (los tacos).
-	var gg := old.g if old.r > 0.05 else g
-	const HALF: float = 0.5 / 255.0
-	image.set_pixel(x, y, Color(old.r, minf(gg + HALF, 1.0), minf(amount + HALF, 1.0), old.a))
 	_dirty[layer] = true
 	return true
 

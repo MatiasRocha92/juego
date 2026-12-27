@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "14_5_ap"
+display_name = "14,5 mm perforante (B-32)"
+kind = 1
+caliber_mm = 14.5
+penetration_near_mm = 40.0
+near_range_m = 100.0
+penetration_far_mm = 20.0
+far_range_m = 1000.0
+ricochet_start_deg = 62.0
+ricochet_full_deg = 76.0
+core_damage = 40.0
+core_person_damage = 180.0
+spall_fragments = 6
+spall_damage = 12.0
+spall_person_damage = 30.0
+external_damage = 18.0
+track_damage = 3.0
+incendiary_factor = 1.3

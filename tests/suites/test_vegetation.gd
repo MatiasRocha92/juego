@@ -8,6 +8,8 @@ extends TestSuite
 ## JUG-276 (D538):
 ## - VG-03: la onda llega a los materiales, envejece y se apaga sola.
 ## - VG-04: un árbol al lado pierde hojas (más el más cercano), uno lejano no; las hojas salen de a poco y bajan al suelo.
+## - VG-12: una granada tumba el pasto y arranca algunas hojas, pero no dobla el árbol ni parte ramas gruesas.
+## - VG-13 (JUG-285, D547): césped corto donde el suelo es pasto.
 ## - VG-05: lo que perdió cada árbol se guarda y se recupera.
 
 ## JUG-277 (D539):
@@ -62,13 +64,63 @@ func run() -> void:
 	var node := grass.get_child(0) as MultiMeshInstance3D
 	check(grass.clump_count() > 1000 and node.multimesh.mesh == MapGrass.CLUMP, "VG-02: el pasto usa la mata nueva (%d matas)" % grass.clump_count())
 	var material := node.material_override as ShaderMaterial
-	check(material.get_shader_parameter("cards") != null, "VG-02: con su textura")
+	check(MapGrass.CLUMP.surface_get_array_index_len(0) / 3 > 200, "VG-02: son briznas de geometría (%d triángulos por mata)" % (MapGrass.CLUMP.surface_get_array_index_len(0) / 3))
 	_test_blast(holder, map, material)
+	await _test_lawn(holder)
 	_test_variants()
 	await _test_breaking(holder, map)
 	await _test_support(map)
 	await _test_trunk_hit(map)
 	holder.queue_free()
+
+
+## Césped corto: solo sobre suelo de pasto, nunca en el camino ni en un recorte, y se rehace si cambia el suelo.
+func _test_lawn(holder: Node3D) -> void:
+	var map := MapData.create(64, "prueba_cesped")
+	var lawn := map.ground_layer_index("grass_ground")
+	var mud := map.ground_layer_index("brown_mud")
+	for iz in map.side():
+		for ix in map.side():
+			if map.vertex_position(ix, iz).x > 10.0:
+				map.set_ground_word(map.index_of(ix, iz), MapData.FULL_WEIGHT << (8 * mud))
+	var road := MapData.Road.new()
+	road.road_id = "camino"
+	road.width = 5.0
+	road.points = PackedVector2Array([Vector2(-30, -10), Vector2(30, -10)])
+	map.roads.append(road)
+	var grass := MapGrass.new()
+	grass.lawn_enabled = true
+	grass.cutouts = [{"center": Vector2(-10, 10), "half": Vector2(3, 2), "yaw": 0.0}] as Array[Dictionary]
+	var camera := Camera3D.new()
+	holder.add_child(camera)
+	camera.position = Vector3(0, 12, 0)
+	camera.make_current()
+	holder.add_child(grass)
+	grass.build(map)
+	var points := await _grown(grass)
+	var wrong := 0
+	for p in points:
+		if p.x > 11.0 or absf(p.z + 10.0) < 2.5 + road.shoulder or (absf(p.x + 10.0) < 3.0 and absf(p.z - 10.0) < 2.0):
+			wrong += 1
+	check(lawn == 0 and points.size() > 5000 and wrong == 0 and grass.clump_count() == 0,
+		"VG-13: el suelo de pasto lleva césped corto (%d matas), sin tapar camino, recorte ni barro (%d mal puestas)" % [points.size(), wrong])
+	for iz in map.side():
+		for ix in map.side():
+			map.set_ground_word(map.index_of(ix, iz), MapData.FULL_WEIGHT << (8 * mud))
+	grass.refresh_lawn(Rect2i(0, 0, map.side(), map.side()))
+	points = await _grown(grass)
+	check(points.is_empty(), "VG-13: al pintar barro encima, el césped se va (%d matas)" % points.size())
+	grass.queue_free()
+	camera.queue_free()
+
+
+func _grown(grass: MapGrass) -> PackedVector3Array:
+	var limit := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < limit:
+		await tree.process_frame
+		if grass._lawn.size() == 4 and grass._lawn_jobs.is_empty() and grass._lawn_dirty.is_empty():
+			break
+	return grass.lawn_positions()
 
 
 func _test_blast(holder: Node3D, map: MapData, grass: ShaderMaterial) -> void:
@@ -110,7 +162,20 @@ func _test_blast(holder: Node3D, map: MapData, grass: ShaderMaterial) -> void:
 	check(absf(VegetationBlast.loss_of(trees[0]) - float(loss[0])) < 0.01, "VG-05: se recupera lo que había perdido")
 	for i in 60:
 		blast._process(0.1)
-	check(blast.blasts.is_empty() and grass.get_shader_parameter("blast_count") == 0 and blast.pending() == 0, "VG-03: la onda se apaga sola")
+	# VG-12: M67 (0,18 kg) a 2 m del tronco, contra un 155.
+	blast.restore({})
+	var foot := trees[0].global_position
+	blast.add_blast(foot + Vector3(2.0, 0.2, 0.0), 0.18)
+	var sent_trees: PackedVector4Array = grass.get_shader_parameter("blast_trees")
+	var sent_grass: PackedVector4Array = grass.get_shader_parameter("blasts")
+	var few := blast.pending()
+	check(sent_trees[0].y == 0.0 and sent_trees[0].w > 0.0 and sent_grass[0].w > 3.0, "VG-12: la granada no dobla el árbol; sacude hojas y tumba el pasto (%.1f m)" % sent_grass[0].w)
+	check(few > 5 and few < 70 and VegetationBlast.loss_of(trees[0]) < 0.04, "VG-12: arranca algunas hojas (%d; copa %.3f más rala)" % [few, VegetationBlast.loss_of(trees[0])])
+	check(VegetationBlast.tree_power(10.8) == 1.0 and VegetationBlast.tree_power(0.4) < 0.1 and VegetationBlast.tree_power(2.2) > 0.6, "VG-12: un 155 lo dobla del todo, un mortero de 82 casi nada")
+	check(TreeBreaker.breaking_radius(0.18, 1.0) < 0.025 and TreeBreaker.breaking_radius(10.8, 1.0) > 0.5, "VG-12: a 1 m la granada solo parte ramitas")
+	for i in 60:
+		blast._process(0.1)
+	check(blast.blasts.is_empty() and blast.tree_blasts.is_empty() and grass.get_shader_parameter("blast_count") == 0 and blast.pending() == 0, "VG-03: la onda se apaga sola")
 
 
 func _test_variants() -> void:

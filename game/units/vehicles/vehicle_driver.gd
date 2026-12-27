@@ -119,6 +119,23 @@ const PEER_REPLAN_COOLDOWN: float = 5.0
 const PEER_AVOID_RADIUS: float = 6.5
 const PEER_AVOID_RANGE: float = 40.0
 
+## JUG-291 (D553): vehículo de ruedas (`min_turn_radius` > 0): no gira en el lugar. Si el punto queda adentro del círculo
+## que no puede hacer, o muy de costado sin lugar para dar la vuelta andando, maniobra: tramos de hasta WHEEL_LEG m
+## adelante y atrás con el volante a fondo (al ir para atrás lo cambia de lado), hasta apuntar a menos de WHEEL_EXIT_DEG.
+const WHEEL_LEG: float = 9.0
+const WHEEL_LEG_THROTTLE: float = 0.22
+const WHEEL_LEG_REVERSE: float = 0.7
+const WHEEL_EXIT_DEG: float = 12.0
+## Tramo que tiene que estar libre adelante (o atrás) para seguir, y cuánto espera trabado antes de cambiar (s).
+const WHEEL_LOOK: float = 5.5
+const WHEEL_BLOCKED_SECONDS: float = 1.2
+const WHEEL_MAX_SECONDS: float = 60.0
+## Margen sobre el radio mínimo con que maneja; velocidad en una curva cerrada; a esto de un destino que no puede
+## alcanzar sin maniobrar, da por llegado.
+const WHEEL_RADIUS_MARGIN: float = 1.1
+const WHEEL_TIGHT_SPEED: float = 4.0
+const WHEEL_ARRIVE: float = 3.5
+
 var vehicle: TrackedVehicle
 var status: Status = Status.IDLE
 ## Navegación de vehículos (null: línea recta entre puntos).
@@ -167,6 +184,13 @@ var _yield_time: float = 0.0
 var _peer_replan_at: float = -INF
 ## Acaba de pasar una esquina cerrada de la navegación y todavía no apunta al tramo nuevo.
 var _sharp_exit: bool = false
+## Maniobra de ruedas: sentido del tramo (+1 adelante), dónde empezó, tiempo trabado, giro elegido y tramos hechos.
+var _leg_sign: float = 1.0
+var _leg_start := Vector3.ZERO
+var _leg_blocked: float = 0.0
+var _leg_turn: float = 1.0
+var _leg_time: float = 0.0
+var legs: int = 0
 
 
 ## Conductor listo, agregado como hijo del vehículo.
@@ -376,10 +400,20 @@ func _drive(delta: float) -> void:
 	var definition := vehicle.definition
 	# JUG-217: el destino final quedó muy de costado estando cerca (llegó cruzado): en vez de dar vueltas
 	# alrededor, frena, gira en el lugar y entra derecho.
-	var near_miss := final and not reversing and distance > ARRIVE_RADIUS * 1.5 and distance < NEAR_MISS_DISTANCE \
+	var wheeled := definition.min_turn_radius > 0.0
+	if wheeled:
+		curvature = clampf(curvature, -1.0 / definition.min_turn_radius, 1.0 / definition.min_turn_radius)
+		if final and distance < WHEEL_ARRIVE and _inside_turn(distance, target_angle):
+			_finish_arrived(target)
+			return
+		if _wheel_maneuver(delta, position, speed, alpha, carrot_distance, target_angle, distance, final):
+			return
+	var near_miss := not wheeled and final and not reversing and distance > ARRIVE_RADIUS * 1.5 and distance < NEAR_MISS_DISTANCE \
 		and absf(target_angle) > deg_to_rad(NEAR_MISS_DEG)
 	# Giro en el lugar: el punto muy de costado o atrás y casi detenido (no en reversa).
-	if not reversing:
+	if wheeled:
+		_sharp_exit = false
+	elif not reversing:
 		# JUG-217: saliendo de una esquina cerrada de la navegación termina de girar casi en el lugar.
 		if _sharp_exit and absf(alpha) < deg_to_rad(PIVOT_EXIT_DEG):
 			_sharp_exit = false
@@ -436,6 +470,89 @@ func _drive(delta: float) -> void:
 		brake = MAX_SERVICE_BRAKE
 		steer = 0.0
 	_command(-throttle if reversing else throttle, steer, brake, wanted)
+
+
+## JUG-291: un punto a `distance` m y `angle` del rumbo que ningún arco del radio mínimo alcanza.
+func _inside_turn(distance: float, angle: float) -> bool:
+	var diameter := 2.0 * vehicle.definition.min_turn_radius * WHEEL_RADIUS_MARGIN
+	if absf(angle) > PI * 0.5:
+		return distance < diameter
+	return distance < diameter * absf(sin(angle))
+
+
+## Hay lugar para dar la vuelta andando hacia adelante con el volante a fondo hasta apuntar al punto.
+func _arc_free(position: Vector3, angle: float) -> bool:
+	if navigation == null:
+		return true
+	var radius := vehicle.definition.min_turn_radius * WHEEL_RADIUS_MARGIN
+	var forward := _travel_direction()
+	var from := position
+	var left := absf(angle)
+	var step := deg_to_rad(30.0)
+	while left > 0.0:
+		var turn := signf(angle) * minf(step, left)
+		var heading := forward.rotated(Vector3.UP, turn * 0.5)
+		var to := from + heading * (2.0 * radius * sin(absf(turn) * 0.5))
+		if not navigation.segment_free(from, to):
+			return false
+		from = to
+		forward = forward.rotated(Vector3.UP, turn)
+		left -= step
+	return true
+
+
+## Maniobra adelante y atrás de un vehículo de ruedas. Devuelve true si manejó este paso.
+func _wheel_maneuver(delta: float, position: Vector3, speed: float, alpha: float, carrot_distance: float,
+		target_angle: float, distance: float, final: bool) -> bool:
+	if not pivoting:
+		if reversing:
+			# En reversa, si el punto ya no se alcanza, sale adelante.
+			if not (final and _inside_turn(distance, target_angle) and absf(target_angle) > deg_to_rad(WHEEL_EXIT_DEG)):
+				return false
+			reversing = false
+			return false
+		var unreachable := final and _inside_turn(distance, target_angle)
+		var sideways := absf(alpha) > deg_to_rad(PIVOT_ENTER_DEG) and not _arc_free(position, alpha)
+		if not unreachable and not sideways:
+			return false
+		if absf(speed) > PIVOT_MAX_SPEED:
+			_command(0.0, clampf(-signf(alpha), -1.0, 1.0), MAX_SERVICE_BRAKE, 0.0)
+			return true
+		pivoting = true
+		legs = 0
+		_leg_time = 0.0
+		_leg_turn = -signf(alpha)
+		# Con el punto adentro del círculo conviene empezar para atrás: se aleja y ya apunta.
+		_start_leg(position, -1.0 if unreachable or not _leg_free(position, 1.0) else 1.0)
+	_leg_time += delta
+	var facing := target_angle if final else alpha
+	var aligned := absf(facing) < deg_to_rad(WHEEL_EXIT_DEG) or not final and absf(alpha) < deg_to_rad(PIVOT_EXIT_DEG)
+	if aligned and not (final and _inside_turn(distance, facing)) or _leg_time > WHEEL_MAX_SECONDS:
+		pivoting = false
+		return false
+	# Pasado de largo: el punto cambió de lado.
+	if absf(facing) < PI * 0.75:
+		_leg_turn = -signf(facing)
+	var moved := GroundMath.flat(position - _leg_start).length()
+	_leg_blocked = _leg_blocked + delta if absf(speed) < 0.2 else 0.0
+	if moved > WHEEL_LEG or _leg_blocked > WHEEL_BLOCKED_SECONDS or moved > 1.0 and not _leg_free(position, _leg_sign):
+		_start_leg(position, -_leg_sign)
+	var throttle := WHEEL_LEG_THROTTLE if _leg_sign > 0.0 else -WHEEL_LEG_REVERSE
+	_command(throttle, _leg_turn, 0.0, vehicle.top_speed(_leg_sign < 0.0) * absf(throttle))
+	return true
+
+
+func _start_leg(position: Vector3, sign: float) -> void:
+	_leg_sign = sign
+	_leg_start = position
+	_leg_blocked = 0.0
+	legs += 1
+
+
+func _leg_free(position: Vector3, sign: float) -> bool:
+	if navigation == null:
+		return true
+	return navigation.segment_free(position, position + _travel_direction() * sign * WHEEL_LOOK)
 
 
 ## Pasa al siguiente punto de la ruta; si era un punto del jugador, avisa.
@@ -530,10 +647,10 @@ func _corner_limit(distance: float, lateral: float) -> float:
 		var sharp := angle > deg_to_rad(VehicleNavigation.SHARP_CORNER_DEG)
 		# Esquina cerrada de la navegación: casi a paso de giro en el lugar (la curva no se abre contra
 		# lo que hay del lado de adentro).
-		if sharp and not is_goal(i):
+		if sharp and not is_goal(i) and vehicle.definition.min_turn_radius <= 0.0:
 			corner = minf(corner, NAV_SHARP_CORNER_SPEED)
 		var pass_at := NAV_SHARP_PASS_RADIUS if sharp else NAV_PASS_RADIUS
-		if is_goal(i):
+		if is_goal(i) or vehicle.definition.min_turn_radius > 0.0:
 			pass_at = _turn_in_for(angle, corner)
 		limit = minf(limit, sqrt(corner * corner + 2.0 * PLAN_DECELERATION * maxf(0.0, along - pass_at)))
 		along += GroundMath.flat(route[i + 1] - route[i]).length()
@@ -554,6 +671,11 @@ func _corner_speed_for(angle: float, lateral: float, cut: float) -> float:
 	if angle < 0.05:
 		return top
 	var radius := cut / tan(minf(angle, 3.0) * 0.5)
+	if vehicle.definition.min_turn_radius > 0.0:
+		# JUG-291: con ruedas la curva nunca es más cerrada que el radio mínimo; las cerradas, despacio.
+		var tightest := vehicle.definition.min_turn_radius * WHEEL_RADIUS_MARGIN
+		var by_grip := sqrt(lateral * maxf(radius, tightest))
+		return minf(top, by_grip if radius > tightest else minf(by_grip, WHEEL_TIGHT_SPEED))
 	var by_rate := radius * LATERAL_MARGIN * deg_to_rad(vehicle.definition.max_turn_rate_deg)
 	return minf(top, minf(sqrt(lateral * radius), by_rate))
 
@@ -593,6 +715,11 @@ func _turn_in_for(angle: float, speed: float) -> float:
 func _pass_distance(corner: Vector3, next: Vector3, speed: float) -> float:
 	if is_goal(0):
 		return _turn_in_distance(corner, next, speed)
+	if vehicle.definition.min_turn_radius > 0.0:
+		# JUG-291: empieza a doblar antes si el atajo está libre; si no, llega a la esquina (y maniobra).
+		var early := _turn_in_distance(corner, next, speed)
+		var out := corner + GroundMath.flat(next - corner).limit_length(early)
+		return early if navigation == null or navigation.segment_free(vehicle.global_position, out) else NAV_PASS_RADIUS
 	return NAV_SHARP_PASS_RADIUS if _corner_angle(corner, next) > deg_to_rad(VehicleNavigation.SHARP_CORNER_DEG) else NAV_PASS_RADIUS
 
 

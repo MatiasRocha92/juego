@@ -49,11 +49,11 @@ func run() -> void:
 
 
 func _test_api(fx: VehicleDamageEffects) -> void:
-	# JUG-231: ricochet, penetration, impact y exit_spall suman `ammo_kind` opcional (los obligatorios no cambian).
+	# JUG-231: ricochet, penetration, impact y exit_spall suman `ammo_kind` opcional (los obligatorios no cambian). JUG-287: heat_jet suma `with_ball` opcional.
 	var expected := {
 		"ricochet": 6, "penetration": 5, "add_mark": 6, "start_fire": 3, "set_fire_intensity": 2, "stop_fire": 1,
 		"ammo_cookoff": 3, "vehicle_explosion": 3, "set_burnt": 2,
-		"impact": 5, "exit_spall": 4, "heat_jet": 4, "debris": 5,
+		"impact": 5, "exit_spall": 4, "heat_jet": 5, "debris": 5,
 	}
 	var found := {}
 	for m in fx.get_method_list():

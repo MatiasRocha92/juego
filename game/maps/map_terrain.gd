@@ -243,8 +243,11 @@ func refresh_ground(area: Rect2i, with_grass: bool = false) -> void:
 		for cx in range(from.x, to.x + 1):
 			if _chunks.has(Vector2i(cx, cz)):
 				_recolor_chunk(cx, cz)
-	if with_grass and grass != null and grass.data != null:
-		grass.refresh(area)
+	if grass != null and grass.data != null:
+		if with_grass:
+			grass.refresh(area)
+		else:
+			grass.refresh_lawn(area)
 
 
 ## Cambia solo los colores (pesos del suelo) de un trozo ya armado; si no tiene malla, lo arma.
@@ -963,6 +966,7 @@ func _update_material() -> bool:
 		var breakup := Vector4.ONE
 		var relief := Vector4.ZERO
 		var mud := Vector4.ZERO
+		var lawn := Vector4.ZERO
 		for k in MapData.MAX_GROUND_LAYERS:
 			var entry := TextureLibrary.get_entry(data.ground_layers[k]) if k < data.ground_layers.size() else null
 			if entry == null:
@@ -973,6 +977,7 @@ func _update_material() -> bool:
 			breakup[k] = 0.0 if entry.regular else 1.0
 			relief[k] = relief_of(entry)
 			mud[k] = RutPatches.mud_of(entry)
+			lawn[k] = float(MapGrass.LAWN_CATEGORIES.get(entry.category, 0.0))
 			layered.set_shader_parameter("albedo%d" % k, load(entry.albedo_path))
 			if not entry.normal_path.is_empty():
 				layered.set_shader_parameter("normal%d" % k, load(entry.normal_path))
@@ -983,6 +988,7 @@ func _update_material() -> bool:
 		layered.set_shader_parameter("layer_breakup", breakup)
 		layered.set_shader_parameter("layer_relief", relief)
 		layered.set_shader_parameter("layer_mud", mud)
+		layered.set_shader_parameter("layer_lawn", lawn)
 		_material = layered
 	_material.set_shader_parameter("relief_map", RELIEF_MAP)
 	_apply_soil(_material)
@@ -1014,6 +1020,8 @@ static func relief_of(entry: TextureLibrary.Entry) -> float:
 func set_scorch_map(texture: Texture2D, rect: Rect2) -> void:
 	_scorch_map = texture
 	_scorch_rect = rect
+	if grass != null:
+		grass.set_scorch_map(texture, rect)
 	_apply_scorch(_material)
 	_apply_chunk_materials()
 

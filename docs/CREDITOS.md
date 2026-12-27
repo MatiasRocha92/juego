@@ -15,3 +15,15 @@ Ninguna de las dos permite repartir las capturas sueltas, ni siquiera convertida
 ## Modelos de soldados y fusiles
 
 Licencia dudosa: solo prototipo local, no distribuir (D146/D148). Ver `assets/characters/README.md`.
+
+## Vehículos
+
+- **BTR-82A** (JUG-292): «russian btr» de mamont nikita (https://sketchfab.com/3d-models/russian-btr-e1d23aec3127469084e8f8b7ead252b4), CC BY 4.0, modificado para el juego. Detalle en `assets/vehicles/red/btr_82a/origen.cfg`.
+- **BMP-2M** (JUG-295): «BMP-2M Berezhok – Russian Army (WARNO mod)» de rran81 (https://sketchfab.com/3d-models/bmp-2m-berezhok-russian-army-warno-mod-4063cb240b7c498bae35f3d5fcc2bb47), licencia Sketchfab Standard, modificado para el juego. El usuario confirma que la malla es del autor. Detalle en `assets/vehicles/red/bmp_2m/origen.cfg`.
+- **Misil Kornet** (JUG-295): propio, `tools/build_kornet_missile.py`.
+- **M3A3 Bradley**: detalle en `assets/vehicles/blue/bradley_m3a3/origen.cfg` (CC BY 4.0).
+
+## HUD
+
+- **JetBrains Mono** 2.304 (`assets/fonts/jetbrains_mono`): The JetBrains Mono Project Authors, licencia SIL OFL 1.1 (`OFL.txt` incluido). Se puede vender dentro del juego.
+- **Imágenes de la consola** (`assets/ui/bmis`): recortadas con `tools/cut_bmis_hud.py` y `tools/cut_bmis_icons.py` (los iconos, de `MAS-ICONOS.jpeg`; nueve armados o dibujados en su estilo) de las láminas que entregó el usuario en `HUD-nuevo/`. Falta que confirme su origen antes de vender.

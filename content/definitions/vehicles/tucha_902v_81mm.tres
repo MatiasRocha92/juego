@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="VehicleSmokeLauncherDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_smoke_launcher_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+launcher_id = "tucha_902v"
+display_name = "902V «Tucha» (6 granadas de humo de 81 mm)"
+reserve_grenades = 6
+reload_seconds = 45.0
+ripple_seconds = 0.1
+launch_speed = 26.0
+launch_elevation_deg = 45.0
+fuse_seconds = 3.6
+provisional_tubes_per_side = 3
+cloud_size = Vector3(13, 7, 8)
+cloud_grow_seconds = 3.0
+cloud_seconds = 40.0
+cloud_fade_seconds = 10.0
+burst_radius_m = 2.6
+white_phosphorus = false
+engine_smoke = false

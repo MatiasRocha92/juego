@@ -114,6 +114,7 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_mud.gd",
 	"res://tests/suites/test_vegetation.gd",
 	"res://tests/suites/test_tree_craters.gd",
+	"res://tests/suites/test_vehicle_trees.gd",
 	"res://tests/suites/test_roads.gd",
 	"res://tests/suites/test_trenches.gd",
 	"res://tests/suites/test_trench_digging.gd",
@@ -148,6 +149,13 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_vehicle_explosion.gd",
 	"res://tests/suites/test_vehicle_mobility.gd",
 	"res://tests/suites/test_vehicle_dismount.gd",
+	"res://tests/suites/test_vehicle_medevac.gd",
+	"res://tests/suites/test_vehicle_tow.gd",
+	"res://tests/suites/test_vehicle_btr.gd",
+	"res://tests/suites/test_vehicle_bmp.gd",
+	"res://tests/suites/test_bmis_hud.gd",
+	"res://tests/suites/test_vehicle_tires.gd",
+	"res://tests/suites/test_vehicle_wheel_wreck.gd",
 ]
 
 

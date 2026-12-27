@@ -22,7 +22,7 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float size2 = dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
-	float shake = blast_shake(root.xz);
+	float shake = blast_shake(world);
 	// Temblor de cada ramita, más fuerte en las ráfagas y al pasar la onda.
 	float phase = COLOR.b * 40.0 + world.x * 0.7 + world.z * 0.5;
 	float quick = sin(TIME * (2.4 + 9.0 * step(0.02, shake)) + phase);

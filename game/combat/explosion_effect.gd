@@ -36,18 +36,43 @@ const IMPACTS_PER_ROOT: float = 30.0
 ##   en una nube oscura arriba y base negra compacta;
 ## - SOOT: nube de hollín negro, más ancha que alta, que hierve y sube despacio (poca tierra);
 ## - EARTH: suelo blando, mucha tierra oscura: más chorros, más terrones y algo de hollín a los costados.
+## JUG-282 (D544), cinco más:
+## - CROWN: corona hueca de muchos chorros finos abiertos, con el medio casi vacío;
+## - OBLIQUE: llega tendido y la tierra sale casi toda hacia adelante, con una nube de hollín que corre;
+## - FIREBALL: bola de fuego grande que sube y se vuelve negra;
+## - GEYSERS: dos o tres columnas de tierra de distinto alto, algo inclinadas;
+## - STAR: revienta al tocar: puntas largas de tierra a ras del suelo y poca altura.
 ## Solo presentación: el daño, la metralla y el cráter no cambian.
-enum Style { FAN, BUTTERFLY, COLUMN, SOOT, EARTH }
-const STYLE_NAMES: PackedStringArray = ["abanico", "mariposa", "columna", "hollín", "tierra"]
-## Desde estos kilos (visuales) se elige forma; las más chicas, siempre FAN.
+enum Style { FAN, BUTTERFLY, COLUMN, SOOT, EARTH, CROWN, OBLIQUE, FIREBALL, GEYSERS, STAR }
+const STYLE_NAMES: PackedStringArray = ["abanico", "mariposa", "columna", "hollín", "tierra", "corona", "oblicua", "bola de fuego", "géiseres", "estrella"]
+## Desde estos kilos (visuales) se elige entre todas las formas; desde SMALL_STYLE_KG (mortero de 82), entre las que no son de
+## proyectil grande (SMALL_STYLE_WEIGHTS) y sin columna blanca; las más chicas, siempre FAN.
 const STYLE_MIN_KG: float = 2.0
+const SMALL_STYLE_KG: float = 0.7
 ## Peso de cada forma (en el orden de Style).
-const STYLE_WEIGHTS: PackedFloat32Array = [0.2, 0.35, 0.2, 0.13, 0.12]
+const STYLE_WEIGHTS: PackedFloat32Array = [0.11, 0.17, 0.11, 0.08, 0.1, 0.11, 0.1, 0.08, 0.07, 0.07]
+const SMALL_STYLE_WEIGHTS: PackedFloat32Array = [0.28, 0.12, 0.0, 0.1, 0.17, 0.14, 0.12, 0.0, 0.0, 0.07]
+## Las últimas formas que salieron no se repiten (entre todas las explosiones que eligen).
+const NO_REPEAT: int = 3
+## Variación propia de cada explosión, dentro de su forma: kilos, ancho, cada chorro, hollín, fuego y tono del polvo.
+const VARY_KG := Vector2(0.8, 1.25)
+const VARY_SPREAD := Vector2(0.9, 1.15)
+const VARY_JET := Vector2(0.75, 1.2)
+const VARY_SOOT := Vector2(0.6, 1.4)
+const VARY_FIRE := Vector2(0.7, 1.4)
+const VARY_TONE := Vector2(0.82, 1.12)
 ## Probabilidad de la columna blanca central por forma (en el orden de Style) y su alto (m por kg^(1/3)).
-const COLUMN_CHANCE: PackedFloat32Array = [0.55, 1.0, 1.0, 0.3, 0.5]
-const COLUMN_M_PER_ROOT: float = 4.2
+const COLUMN_CHANCE: PackedFloat32Array = [0.35, 0.5, 1.0, 0.2, 0.3, 0.0, 0.2, 0.0, 0.0, 0.0]
+## JUG-283: baja y ancha (con 4,2 era un caño recto muy alto).
+const COLUMN_M_PER_ROOT: float = 2.4
+## Un chorro más empinado que STEEP (coseno con la vertical) sale más lento: ninguno sube como un tubo.
+const STEEP: float = 0.8
+const STEEP_SLOW: float = 0.62
+## Tope de lo que sube un chorro (m/s, por la raíz de la escala).
+const MAX_CLIMB: float = 12.0
 ## Las herramientas y las pruebas fijan la forma (−1: al azar).
 static var forced_style: int = -1
+static var _recent: Array[int] = []
 
 var flash: OmniLight3D
 ## JUG-132: luz naranja del fuego interior (dura lo que el fuego, FIRE_LIGHT_SECONDS).
@@ -71,6 +96,12 @@ var start_point: Vector3
 var style: Style = Style.FAN
 var axis: Vector3 = Vector3.RIGHT
 var column_m: float = 0.0
+## JUG-282: hacia dónde sale la oblicua (horizontal, unitario), kilos con que se dibuja esta explosión y su variación.
+var forward: Vector3 = Vector3.FORWARD
+var visual_kg: float = 0.0
+var soot: float = 1.0
+var fire: float = 1.0
+var tone: float = 1.0
 ## JUG-260: hacia dónde venía el proyectil (cero: sin dirección). La mariposa revienta a los costados de la trayectoria
 ## (la vaina se abre de lado) y la tierra sale algo más hacia adelante (FORWARD_BIAS).
 var incoming: Vector3 = Vector3.ZERO
@@ -85,6 +116,9 @@ var mud: float = 0.0
 const MUD_MIN: float = 0.2
 ## Color lineal del barro que vuela.
 const MUD_COLOR := Color(0.05, 0.036, 0.024)
+## JUG-287: explosión de misil (null: la de siempre) y cuánto sigue de largo.
+var burst: MissileBurst
+var carry: float = 0.0
 var _age: float = 0.0
 var _flash_energy: float = 0.0
 var _fire_energy: float = 0.0
@@ -95,8 +129,9 @@ static var _shadowed_lights: int = 0
 ## `definition`: el proyectil (su carga da el tamaño). `rng_seed`: variación visual (no la de la batalla).
 ## JUG-260: `incoming`: hacia dónde venía el proyectil (cero: sin dirección).
 static func spawn(parent: Node3D, origin: Vector3, definition: ExplosiveDefinition, solids: SolidField = null,
-		rng_seed: int = 0, incoming: Vector3 = Vector3.ZERO, mud_amount: float = 0.0) -> ExplosionEffect:
+		rng_seed: int = 0, incoming: Vector3 = Vector3.ZERO, mud_amount: float = 0.0, passes_through: bool = false) -> ExplosionEffect:
 	var effect := ExplosionEffect.new()
+	effect.carry = MissileBurst.PASS_THROUGH if passes_through else MissileBurst.STOPPED
 	effect.incoming = incoming
 	effect.mud = mud_amount if mud_amount >= MUD_MIN else 0.0
 	parent.add_child(effect)
@@ -121,9 +156,18 @@ static func spawn_airburst(parent: Node3D, origin: Vector3, definition: Explosiv
 func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField, rng_seed: int) -> void:
 	var charge := maxf(definition.visual_kg(), 0.05)
 	spread = maxf(definition.visual_spread, 1.0)
-	var root := pow(charge, 1.0 / 3.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed if rng_seed != 0 else hash(origin)
+	if not airburst and charge >= SMALL_STYLE_KG:
+		var own := RandomNumberGenerator.new()
+		own.seed = rng.seed + 282
+		charge *= own.randf_range(VARY_KG.x, VARY_KG.y)
+		spread = maxf(spread * own.randf_range(VARY_SPREAD.x, VARY_SPREAD.y), 1.0)
+		soot = own.randf_range(VARY_SOOT.x, VARY_SOOT.y)
+		fire = own.randf_range(VARY_FIRE.x, VARY_FIRE.y)
+		tone = own.randf_range(VARY_TONE.x, VARY_TONE.y)
+	visual_kg = charge
+	var root := pow(charge, 1.0 / 3.0)
 	# El origen, apenas sobre el suelo y fuera de lo sólido (si el cráter lo dejó dentro).
 	var start := origin + Vector3.UP * 0.3
 	if airburst:
@@ -190,7 +234,12 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 		_spray_airburst(start, root, rng)
 		_shake_camera(origin, root * 0.8)
 		return
-	_choose_style(charge, root, rng)
+	if definition.missile_blast:
+		burst = MissileBurst.new()
+		burst.build(self, start, root, incoming, carry, rng)
+		_shake_camera(origin, root)
+		return
+	_choose_style(definition.visual_kg(), root, rng)
 	_throw_dirt(start, root, rng)
 	_shake_camera(origin, root)
 
@@ -216,10 +265,10 @@ func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> voi
 				lobe_dirs.append(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
 			jet_speed = 15.0
 		Style.COLUMN:
-			lobes = rng.randi_range(3, 4)
+			lobes = rng.randi_range(4, 5)
 			for k in lobes:
 				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes
-				var tilt := deg_to_rad(rng.randf_range(4.0, 18.0))
+				var tilt := deg_to_rad(rng.randf_range(12.0, 34.0))
 				lobe_dirs.append(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw)))
 			jet_speed = 24.0
 		Style.SOOT:
@@ -229,19 +278,51 @@ func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> voi
 				var tilt := deg_to_rad(rng.randf_range(20.0, 45.0))
 				lobe_dirs.append(_widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))))
 			jet_speed = 11.0
+		Style.CROWN:
+			lobes = rng.randi_range(8, 10)
+			var open := rng.randf_range(30.0, 40.0)
+			for k in lobes:
+				lobe_dirs.append(_widen(_dir(TAU * (k + rng.randf_range(-0.25, 0.25)) / lobes, open + rng.randf_range(-4.0, 4.0))))
+			jet_speed = 19.0
+		Style.OBLIQUE:
+			lobes = rng.randi_range(5, 6)
+			var ahead_yaw := atan2(forward.z, forward.x)
+			for k in lobes:
+				# El último, corto y hacia atrás.
+				var back := k == lobes - 1
+				lobe_dirs.append(_dir(ahead_yaw + (PI if back else 0.0) + rng.randf_range(-0.55, 0.55), rng.randf_range(15.0, 30.0) if back else rng.randf_range(38.0, 66.0)) * (0.55 if back else 1.0))
+			jet_speed = 22.0
+		Style.FIREBALL:
+			lobes = 3
+			for k in lobes:
+				lobe_dirs.append(_widen(_dir(TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes, rng.randf_range(25.0, 50.0))))
+			jet_speed = 12.0
+		Style.GEYSERS:
+			lobes = rng.randi_range(2, 3)
+			for k in lobes:
+				lobe_dirs.append(_dir(TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes, rng.randf_range(16.0, 38.0)) * (1.0 if k == 0 else rng.randf_range(0.55, 0.85)))
+			jet_speed = 21.0
+		Style.STAR:
+			lobes = rng.randi_range(7, 9)
+			for k in lobes:
+				lobe_dirs.append(_dir(TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes, rng.randf_range(66.0, 78.0)))
+			jet_speed = 17.0
 		_:
 			if style == Style.EARTH:
 				lobes += 2
 			for k in lobes:
 				var yaw := TAU * (k + rng.randf_range(-0.3, 0.3)) / lobes
-				var tilt := deg_to_rad(rng.randf_range(8.0, 42.0))
+				var tilt := deg_to_rad(rng.randf_range(16.0, 46.0))
 				lobe_dirs.append(_widen(Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))))
 	var ahead := GroundMath.flat(incoming)
 	if ahead.length_squared() > 0.0001:
 		for k in lobe_dirs.size():
 			lobe_dirs[k] = (lobe_dirs[k] + ahead.normalized() * FORWARD_BIAS * GroundMath.flat(lobe_dirs[k]).length()).normalized() * lobe_dirs[k].length()
 	for dir0 in lobe_dirs:
-		jet_velocities.append(dir0 * jet_speed * scale)
+		var slow := lerpf(1.0, STEEP_SLOW, smoothstep(STEEP, 1.0, dir0.normalized().y))
+		var jet := dir0 * jet_speed * scale * slow * rng.randf_range(VARY_JET.x, VARY_JET.y)
+		jet.y = minf(jet.y, MAX_CLIMB * scale)
+		jet_velocities.append(jet)
 	var per_lobe := 0 if volumetric_smoke else roundi(16.0 * root)
 	for dir0 in lobe_dirs:
 		for i in per_lobe:
@@ -331,33 +412,46 @@ func _choose_style(charge: float, root: float, rng: RandomNumberGenerator) -> vo
 	var flight := GroundMath.flat(incoming)
 	if flight.length_squared() > 0.0001:
 		axis = flight.normalized().cross(Vector3.UP).normalized().rotated(Vector3.UP, rng.randf_range(-AXIS_JITTER_RAD, AXIS_JITTER_RAD))
+	forward = flight.normalized() if flight.length_squared() > 0.0001 else axis.cross(Vector3.UP).normalized()
 	if forced_style >= 0:
 		style = forced_style as Style
-	elif charge < STYLE_MIN_KG:
+	elif charge < SMALL_STYLE_KG:
 		style = Style.FAN
 	else:
+		var weights := STYLE_WEIGHTS if charge >= STYLE_MIN_KG else SMALL_STYLE_WEIGHTS
 		var total := 0.0
-		for w in STYLE_WEIGHTS:
-			total += w
+		for i in weights.size():
+			total += 0.0 if _recent.has(i) else weights[i]
 		var pick := rng.randf() * total
 		style = Style.FAN
-		for i in STYLE_WEIGHTS.size():
-			pick -= STYLE_WEIGHTS[i]
+		for i in weights.size():
+			if _recent.has(i) or weights[i] <= 0.0:
+				continue
+			style = i as Style
+			pick -= weights[i]
 			if pick <= 0.0:
-				style = i as Style
 				break
+		_recent.append(style)
+		if _recent.size() > NO_REPEAT:
+			_recent.pop_front()
 	column_m = 0.0
 	if charge >= STYLE_MIN_KG and rng.randf() < COLUMN_CHANCE[style]:
-		column_m = COLUMN_M_PER_ROOT * root * rng.randf_range(0.8, 1.2) * (1.6 if style == Style.COLUMN else 1.0)
+		column_m = COLUMN_M_PER_ROOT * root * rng.randf_range(0.8, 1.2) * (1.35 if style == Style.COLUMN else 1.0)
 
 
 ## Lo que el fluido de humo necesita para dibujar la forma (SmokeVolumes.add_blast).
 func style_extras() -> Dictionary:
-	return {"style": style, "axis": axis, "column_m": column_m}
+	return {"style": style, "axis": axis, "column_m": column_m, "forward": forward, "soot": soot, "fire": fire, "tone": tone}
 
 
 func style_name() -> String:
 	return STYLE_NAMES[style]
+
+
+## Dirección unitaria a `yaw` rad y `tilt` grados de la vertical.
+static func _dir(yaw: float, tilt: float) -> Vector3:
+	var t := deg_to_rad(tilt)
+	return Vector3(sin(t) * cos(yaw), cos(t), sin(t) * sin(yaw))
 
 
 ## JUG-126: abre una dirección de lanzamiento hacia los lados: la parte horizontal se multiplica por
@@ -405,6 +499,8 @@ func _shake_camera(origin: Vector3, root: float) -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
+	if burst != null:
+		burst.step(delta)
 	var t := clampf(_age / FLASH_SECONDS, 0.0, 1.0)
 	if flash != null:
 		flash.light_energy = _flash_energy * (1.0 - t) * (1.0 - t)

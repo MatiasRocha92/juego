@@ -161,6 +161,11 @@ func tip_world() -> Vector3:
 	return frame() * (tips[tips.size() / 2] if not tips.is_empty() else Vector3.ZERO)
 
 
+## JUG-291: por dónde se sale (sistema del vehículo): origen al pie y +Z hacia afuera. La rampa trasera, una sola.
+func exit_frames() -> Array[Transform3D]:
+	return [Transform3D(Basis.IDENTITY, rig.exit_point)]
+
+
 # --- Paso -----------------------------------------------------------------------------------
 
 func physics_step(delta: float) -> void:

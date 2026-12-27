@@ -28,6 +28,14 @@ var max_distance: float = MAX_DISTANCE
 var overview_pitch_deg: float = FAR_PITCH_DEG
 const FAR_ZOOM_STEP: float = 1.25
 
+## JUG-297: fracción del alto de la pantalla que sube el pivote respecto del centro (la consola del HUD tapa la
+## parte de abajo). 0: en el centro.
+var view_bias: float = 0.0:
+	set(value):
+		view_bias = value
+		if is_node_ready():
+			_place_camera()
+
 ## Límite del pivote: medio lado del área jugable, en metros.
 @export var bounds_half_extent: float = 32.0
 
@@ -172,6 +180,7 @@ func use_orthographic(size: float) -> void:
 	var length := camera.position.length()
 	var pitch := deg_to_rad(ORTHOGRAPHIC_PITCH_DEG)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.v_offset = 0.0
 	camera.size = size
 	camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * length
 	camera.rotation = Vector3(-pitch, 0.0, 0.0)
@@ -182,3 +191,5 @@ func _place_camera() -> void:
 	_shake_offset = Vector3.ZERO
 	camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * distance
 	camera.rotation = Vector3(-pitch, 0.0, 0.0)
+	if camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		camera.v_offset = -2.0 * distance * tan(deg_to_rad(camera.fov) * 0.5) * view_bias

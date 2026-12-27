@@ -72,6 +72,10 @@ extends Resource
 ## la explosión no abre además un agujero por contacto en el vehículo (sí rompe piezas externas y hiere afuera).
 @export var shaped_charge: bool = false
 
+## JUG-287: solo aspecto. Explosión de misil (MissileBurst): fuego, chispas y humo oscuro en vez de tierra lanzada; lo que
+## sale sigue la inercia del misil.
+@export var missile_blast: bool = false
+
 ## JUG-262: espoleta de proximidad (estallido en el aire): a cuántos metros sobre el suelo revienta. 0: al tocar.
 ## En el aire no hay cráter (CraterService deja una marca de esquirlas en el suelo) y la metralla sale sobre todo
 ## hacia abajo (AIRBURST_DOWN_SHARE): la trinchera sin techo no protege.

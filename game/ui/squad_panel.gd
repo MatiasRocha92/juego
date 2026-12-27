@@ -45,6 +45,14 @@ var _rows := VBoxContainer.new()
 var _faction: String = ""
 var _dirty: bool = true
 var _refresh_left: float = 0.0
+## JUG-297: lo que deja libre debajo y si está plegado (el HUD BMIS lo pone encima de su consola).
+var bottom_margin: int = MARGIN
+var collapsed: bool = false:
+	set(value):
+		collapsed = value
+		visible = not collapsed and _rows.get_child_count() > 0
+		if visible:
+			_place()
 
 
 func setup(lab: Lab) -> void:
@@ -209,7 +217,7 @@ func _rebuild() -> void:
 		_rows.add_child(row)
 	_update_texts()
 	# Sin escuadrones (otro bando sin soldados), el panel no ocupa sitio.
-	visible = not squads.is_empty()
+	visible = not squads.is_empty() and not collapsed
 
 
 ## Los renglones son ya los de `squads`, en su orden y con los mismos nombres en «Unir a…».
@@ -257,7 +265,7 @@ func _update_texts() -> void:
 ## Abajo en el centro, al tamaño de su contenido (cambia con los textos).
 func _place() -> void:
 	reset_size()
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, MARGIN)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, bottom_margin)
 
 
 func _button(button_name: String) -> Button:

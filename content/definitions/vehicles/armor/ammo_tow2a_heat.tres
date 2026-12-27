@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "tow2a_heat"
+display_name = "TOW 2A (carga hueca 152 mm)"
+kind = 5
+caliber_mm = 152.0
+penetration_near_mm = 900.0
+near_range_m = 10.0
+penetration_far_mm = 900.0
+far_range_m = 3750.0
+ricochet_start_deg = 72.0
+ricochet_full_deg = 82.0
+core_damage = 420.0
+core_person_damage = 500.0
+spall_fragments = 16
+spall_damage = 60.0
+spall_person_damage = 110.0
+external_damage = 100.0
+track_damage = 80.0
+spall_half_angle_deg = 12.0
+incendiary_factor = 3.5
+overpressure_damage = 45.0
+core_length_m = 7.0
+kill_explode_chance = 0.75
+kill_cookoff_chance = 0.25

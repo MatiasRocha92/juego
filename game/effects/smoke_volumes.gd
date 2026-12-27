@@ -8,7 +8,7 @@ extends Node3D
 ## volumen activo más cercano que la contenga, y solo si ninguno la contiene se recicla el más viejo.
 ## Sin GPU no crea nada (`SmokeFluid.available()`).
 
-const POOL: int = 3
+const POOL: int = 5
 const MAX_VOLUMES: int = 10
 const EDGE_MARGIN_M: float = 8.0
 
@@ -100,6 +100,21 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 	var chosen := _volume_for(at)
 	if chosen != null:
 		chosen.add_blast(at, charge_kg, jets, spread, dust_color, extras)
+
+
+## JUG-287: explosión de misil: fuego y humo oscuro (SmokeFluid.add_missile_blast).
+func add_missile_blast(at: Vector3, charge_kg: float, incoming: Vector3, passes_through: bool) -> void:
+	var chosen := _volume_for(at)
+	if chosen != null:
+		chosen.add_missile_blast(at, charge_kg, incoming, passes_through, dust_color_at(at))
+
+
+## JUG-287: onda de polvo a ras del suelo en `ground`, de `from_m` a `radius_m`, con `amount` de polvo y `tall` de alto
+## (1: los de la artillería).
+func add_dust_wave(ground: Vector3, radius_m: float, amount: float, from_m: float, tall: float) -> void:
+	var chosen := _volume_for(ground + Vector3.UP * 0.5)
+	if chosen != null:
+		chosen.add_shock_front(ground, radius_m, amount, dust_color_at(ground), from_m, tall)
 
 
 ## JUG-262: estallido en el aire en `at` sobre `ground` (SmokeFluid.add_airburst).
@@ -331,11 +346,35 @@ func muzzle_ground(at: Vector3, direction: Vector3) -> Vector3:
 	return hit["position"] if not hit.is_empty() else Vector3.INF
 
 
+## JUG-288 (D550): entre todos los volúmenes no se dan más de MAX_FRAME_STEPS pasos en un cuadro (con cinco nubes
+## coincidían hasta diez: un cuadro de 40 ms). Van primero los más atrasados; el resto da el suyo en el que sigue.
+const MAX_FRAME_STEPS: int = 3
+
+
+func _share_steps(delta: float) -> void:
+	var waiting: Array[SmokeFluid] = []
+	for v in volumes:
+		v.granted = 0
+		if v.active and v.steps_due(delta) > 0:
+			waiting.append(v)
+	waiting.sort_custom(func(a: SmokeFluid, b: SmokeFluid) -> bool: return a.lag() > b.lag())
+	var left := MAX_FRAME_STEPS
+	for turn in SmokeFluid.MAX_STEPS_PER_FRAME:
+		for v in waiting:
+			if left > 0 and v.steps_due(delta) > v.granted:
+				v.granted += 1
+				left -= 1
+
+
 func _process(delta: float) -> void:
 	var frame_bodies := _frame_bodies
 	_frame_bodies = []
 	if volumes.is_empty():
 		return
+	_share_steps(delta)
+	# JUG-288: siempre queda uno libre hecho: crearlo (unos 31 MB de texturas) justo en la explosión sumaba 8 ms a su cuadro.
+	if volumes.size() < MAX_VOLUMES and volumes.all(func(v: SmokeFluid) -> bool: return v.active):
+		_new_volume()
 	if not push_bodies:
 		for v in volumes:
 			v.clear_bodies()

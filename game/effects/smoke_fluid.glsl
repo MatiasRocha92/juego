@@ -57,7 +57,8 @@ const int MODE_ADVECT_VEL = 2;
 const int MODE_CURL = 3;
 const int MODE_VORTICITY = 4;
 const int MODE_DIVERGENCE = 5;
-const int MODE_JACOBI = 6;
+// JUG-288: media rejilla por pasada.
+const int MODE_PRESSURE = 6;
 const int MODE_PROJECT = 7;
 const int MODE_ADVECT_SCA = 8;
 const int MODE_CLEAR = 9;
@@ -132,6 +133,8 @@ const float WHITE_COLUMN_M = 3.5;
 const float WHITE_CURL_NEAR_M = 6.0;
 const float WHITE_CURL_FAR_M = 15.0;
 const float WHITE_EXTINCTION = 2.5;
+
+const ivec3 SIDES[6] = ivec3[6](ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0), ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1));
 
 ivec3 dims() { return pc.dims_mode.xyz; }
 bool inside(ivec3 p) { return all(greaterThanEqual(p, ivec3(0))) && all(lessThan(p, dims())); }
@@ -429,6 +432,27 @@ void main() {
 			if (r > ia.w) continue;
 			vec4 ib = injects.rec[i * 4 + 1];
 			vec4 ic = injects.rec[i * 4 + 2];
+			// JUG-288: anillos de bocanadas hacia el centro (SmokeFluid._step_returns): la única que puede tocar esta celda.
+			if (ib.z < -2.5) {
+				float dist = length(off.xz) * h;
+				float k = max(floor((dist - 2.5) / ic.z + 0.5), 0.0);
+				float rk = 2.5 + k * ic.z;
+				float reach = ia.w * h - 0.7;
+				if (rk >= reach) continue;
+				float blobs = clamp(floor(6.2831853 * rk / 1.6 + 0.5), 8.0, 60.0);
+				float gap = 6.2831853 / blobs;
+				float turn = fract(ic.y + k * 0.618034) * 6.2831853;
+				float yaw = turn + floor((atan(off.z, off.x) - turn) / gap + 0.5) * gap;
+				vec3 out_dir = vec3(cos(yaw), 0.0, sin(yaw));
+				float far = length(off * h - out_dir * rk);
+				if (far > 0.7) continue;
+				float speed = ic.x * (1.0 - smoothstep(reach * 0.5, reach, rk));
+				float wr = 1.0 - smoothstep(0.7 * 0.55, 0.7, far);
+				v.xyz = mix(v.xyz, vec3(0.0, speed * 0.15, 0.0) - out_dir * speed, wr);
+				v.w = max(v.w, wr);
+				touched = true;
+				continue;
+			}
 			float w = 1.0 - smoothstep(ia.w * 0.55, ia.w, r);
 			// JUG-222: empuje sin humo (boca de cañón): marca la estela en v.w (remolinos que duran).
 			bool pure_push = ib.x == 0.0 && ib.w == 0.0 && ic.w == 0.0 && ib.y == 0.0;
@@ -547,17 +571,37 @@ void main() {
 		float dv = (vel_side(p + ivec3(1, 0, 0)).x - vel_side(p - ivec3(1, 0, 0)).x
 			+ vel_side(p + ivec3(0, 1, 0)).y - vel_side(p - ivec3(0, 1, 0)).y
 			+ vel_side(p + ivec3(0, 0, 1)).z - vel_side(p - ivec3(0, 0, 1)).z) / (2.0 * h);
-		imageStore(div_tex, p, vec4(is_solid(p) || is_body(p) ? 0.0 : dv));
+		bool wall = is_solid(p) || is_body(p);
+		imageStore(div_tex, p, vec4(wall ? 0.0 : dv));
+		// JUG-288: qué vecinas tienen presión (un bit cada una) y cuántas no son pared, para no volver a leer lo
+		// sólido en cada pasada de presión. En curl_tex, que ya se usó (los remolinos van antes).
+		int open = 0;
+		int count = 0;
+		if (!wall) {
+			for (int k = 0; k < 6; k++) {
+				ivec3 q = p + SIDES[k];
+				if (!inside(q)) { count++; continue; }
+				if (imageLoad(solid_tex, q).r > 0.25) continue;
+				open |= 1 << k;
+				count++;
+			}
+		}
+		imageStore(curl_tex, p, vec4(float(open), float(count), 0.0, 0.0));
 		return;
 	}
 
-	if (mode == MODE_JACOBI) {
-		if (is_solid(p) || is_body(p)) { prs_next(p, 0.0); return; }
-		float c = prs_cur(p);
-		float sum = prs_side(p, ivec3(1, 0, 0), c) + prs_side(p, ivec3(-1, 0, 0), c)
-			+ prs_side(p, ivec3(0, 1, 0), c) + prs_side(p, ivec3(0, -1, 0), c)
-			+ prs_side(p, ivec3(0, 0, 1), c) + prs_side(p, ivec3(0, 0, -1), c);
-		prs_next(p, (sum - imageLoad(div_tex, p).r * h * h) / 6.0);
+	if (mode == MODE_PRESSURE) {
+		// JUG-288 (D550): rojo y negro con sobrerrelajación (SOR): cada pasada resuelve en el lugar la mitad de las
+		// celdas (a.x: color) con sus vecinas del otro color ya al día. Llega al mismo equilibrio que 32 vueltas de
+		// Jacobi con cuatro veces menos trabajo. a.y: sobrerrelajación.
+		ivec3 q = ivec3(p.x * 2 + ((p.y + p.z + int(pc.a.x)) & 1), p.y, p.z);
+		vec4 near = imageLoad(curl_tex, q);
+		if (near.y < 0.5) { imageStore(prs_a, q, vec4(0.0)); return; }
+		int open = int(near.x + 0.5);
+		float sum = 0.0;
+		for (int k = 0; k < 6; k++) if ((open & (1 << k)) != 0) sum += imageLoad(prs_a, q + SIDES[k]).r;
+		float old = imageLoad(prs_a, q).r;
+		imageStore(prs_a, q, vec4(mix(old, (sum - imageLoad(div_tex, q).r * h * h) / near.y, pc.a.y)));
 		return;
 	}
 

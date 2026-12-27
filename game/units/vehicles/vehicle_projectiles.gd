@@ -20,6 +20,9 @@ signal impacted(point: Vector3, normal: Vector3, definition: VehicleWeaponDefini
 ## Lo que tocan los proyectiles: mundo (1), soldados (2), obstáculos (7) y vehículos (8).
 const HIT_MASK: int = 1 | 2 | (1 << 6) | (1 << 7) | (1 << 9)
 const MAX_ROUNDS: int = 256
+## JUG-291: paredes finas que cruza una bala maciza y cuánto avanza al salir (m).
+const MAX_WALLS: int = 2
+const WALL_STEP: float = 0.35
 const TRACER_LENGTH: float = 12.0
 const TRACER_WIDTH: float = 0.12
 const TRACER_COLOR: Color = Color(1.0, 0.45, 0.15)
@@ -47,6 +50,12 @@ var _excludes: Array[RID] = []
 ## JUG-224: boca de donde salió cada proyectil (el trazador no se dibuja detrás) y si ya se dibujó una vez.
 var _origins := PackedVector3Array()
 var _shown := PackedByteArray()
+## JUG-291: servicios para la bala maciza (los toma de `explosions`) y bando de un tirador: (id) -> String.
+var faction_of: Callable
+var soldiers_hit: int = 0
+var _tracer_on := PackedByteArray()
+var _walls := PackedByteArray()
+var _rng := RandomNumberGenerator.new()
 ## JUG-224: destello y chispas de los impactos (solo dibujo; se crea en _ready).
 var impact_effect: ShellImpactEffect
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -86,7 +95,8 @@ func _ready() -> void:
 
 ## Dispara un proyectil de `definition` desde `origin` con velocidad `velocity` (mundo). `exclude`:
 ## el cuerpo del tirador (no se pega a sí mismo al salir).
-func fire(definition: VehicleWeaponDefinition, origin: Vector3, velocity: Vector3, source_id: String, exclude: RID) -> void:
+func fire(definition: VehicleWeaponDefinition, origin: Vector3, velocity: Vector3, source_id: String, exclude: RID,
+		tracer: bool = true) -> void:
 	if _positions.size() >= MAX_ROUNDS:
 		_remove(0)
 	_positions.append(origin)
@@ -97,6 +107,8 @@ func fire(definition: VehicleWeaponDefinition, origin: Vector3, velocity: Vector
 	_excludes.append(exclude)
 	_origins.append(origin)
 	_shown.append(0)
+	_tracer_on.append(1 if tracer else 0)
+	_walls.append(0)
 	fired_count += 1
 
 
@@ -130,6 +142,12 @@ func _physics_process(delta: float) -> void:
 			guard += 1
 		if not hit.is_empty():
 			_impact(i, hit, velocity.normalized())
+			# JUG-291: la bala maciza cruza paredes finas (como la del fusil) hasta MAX_WALLS.
+			if _definitions[i].impact_explosive == null and _walls[i] < MAX_WALLS and LineOfFire.is_penetrable(hit["collider"]):
+				_walls[i] += 1
+				_positions[i] = (hit["position"] as Vector3) + velocity.normalized() * WALL_STEP
+				i += 1
+				continue
 			_remove(i)
 			continue
 		_positions[i] = to
@@ -148,7 +166,7 @@ func _process(_delta: float) -> void:
 	# JUG-224: la física corre a su ritmo; el dibujo pone la cabeza donde está el proyectil en este instante.
 	var ahead := Engine.get_physics_interpolation_fraction() / float(Engine.physics_ticks_per_second)
 	for i in _positions.size():
-		if _ages[i] > _definitions[i].tracer_seconds:
+		if _ages[i] > _definitions[i].tracer_seconds or _tracer_on[i] == 0:
 			continue
 		var span := tracer_span(_origins[i], _positions[i] + _velocities[i] * ahead, _velocities[i], _shown[i] == 0)
 		var length: float = span[2]
@@ -219,11 +237,47 @@ func _impact(i: int, hit: Dictionary, direction: Vector3) -> void:
 		if explosions != null and impact_effect.solids == null:
 			impact_effect.solids = explosions.solids
 		impact_effect.play(point, normal)
+	if definition.impact_explosive == null:
+		_solid_impact(i, hit, direction, target != null)
 	if explosions != null and definition.impact_explosive != null:
 		# El origen de la explosión queda un poco afuera de la superficie tocada.
 		# JUG-233: contra la chapa de un vehículo no se dibuja la explosión de suelo (tierra, polvo, humo).
 		explosions.detonate(definition.impact_explosive, point + normal * 0.05 - Vector3.UP * ExplosionService.ORIGIN_LIFT, _sources[i],
 			drawn_by_vehicle)
+
+
+## JUG-291: bala maciza: hiere al soldado que toca, suprime a los que pasa cerca y levanta tierra o polvo donde pega.
+func _solid_impact(i: int, hit: Dictionary, direction: Vector3, on_vehicle: bool) -> void:
+	var definition := _definitions[i]
+	var point: Vector3 = hit["position"]
+	if explosions == null:
+		return
+	var suppression := explosions.suppression_service()
+	if suppression != null:
+		suppression.report_line(String(faction_of.call(_sources[i])) if faction_of.is_valid() else "", _origins[i], point)
+	var victim := hit["collider"] as Soldier
+	if victim != null:
+		if victim.is_capable() and definition.person_damage > 0.0 and explosions.damage_service() != null:
+			var service := explosions.damage_service()
+			var zone := FireControl.hit_zone_of(victim, point, direction)
+			var clock := explosions.simulation_clock()
+			var event := service.new_event(_sources[i], victim.entity_id, point, "bullet",
+				definition.person_damage * pow(FireControl.THROUGH_WALL_DAMAGE, _walls[i]), clock.tick if clock != null else 0)
+			event.hit_zone = zone
+			event.direction = direction
+			if service.apply(event):
+				soldiers_hit += 1
+				var lost := LimbLoss.bullet_zone(definition.limb_loss_chance, zone, point.y - victim.global_position.y,
+					victim.posture.is_prone(), _rng)
+				if not lost.is_empty():
+					victim.health.amputate(lost, point - direction * 0.5)
+		return
+	if on_vehicle or impact_effect == null:
+		return
+	if impact_effect.solids == null:
+		impact_effect.solids = explosions.solids
+	if explosions.on_open_ground(point):
+		impact_effect.play_earth(point, explosions.smoke.dust_color_at(point) if explosions.smoke != null else SmokeFluid.DEFAULT_DUST)
 
 
 static func _is_shooter(collider: Object, shooter: RID) -> bool:
@@ -240,3 +294,5 @@ func _remove(i: int) -> void:
 	_excludes.remove_at(i)
 	_origins.remove_at(i)
 	_shown.remove_at(i)
+	_tracer_on.remove_at(i)
+	_walls.remove_at(i)

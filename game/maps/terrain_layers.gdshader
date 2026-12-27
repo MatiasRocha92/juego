@@ -95,7 +95,19 @@ uniform sampler2D mud_normal : hint_normal, filter_nearest_mipmap, repeat_enable
 uniform sampler2D mud_rough : hint_roughness_r, filter_nearest_mipmap, repeat_enable;
 uniform float mud_tile_m = 6.0;
 
+// JUG-285 (D547): cuánto césped corto lleva cada suelo (MapGrass): ahí el suelo toma el tono de las briznas.
+uniform vec4 layer_lawn = vec4(0.0);
+#include "res://game/maps/grass_tone.gdshaderinc"
+
 varying vec3 world_position;
+
+// Suelo entre las briznas: el dibujo de la textura con el color del pasto; de lejos, lo que se vería del césped junto.
+vec3 lawn_ground(vec3 albedo, vec2 p, float far) {
+	vec3 tone = grass_tone(p);
+	float detail = clamp(dot(albedo, vec3(0.3, 0.55, 0.15)) / 0.12, 0.45, 1.7);
+	float tufts = 0.78 + 0.44 * tone_noise(p * 2.3) * (0.6 + 0.8 * tone_noise(p * 7.1 + 9.0));
+	return tone * mix(detail, 1.0, 0.45) * mix(0.5, 1.0, smoothstep(12.0, 65.0, far)) * tufts;
+}
 
 float scorch_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -437,6 +449,7 @@ void fragment() {
 		// Seco: menos verde, hacia el pajizo (en suelos sin verde casi no cambia).
 		float lum = dot(albedo, vec3(0.3, 0.55, 0.15));
 		albedo = mix(albedo, vec3(lum * 1.3, lum * 1.12, lum * 0.62), dry * 0.55);
+		albedo = mix(albedo, lawn_ground(albedo, p, distance(world_position, CAMERA_POSITION_WORLD)), 0.85 * dot(w, layer_lawn));
 		ALBEDO = albedo;
 		NORMAL_MAP = normal;
 		ROUGHNESS = rough;
@@ -450,6 +463,8 @@ void fragment() {
 		wet_marks = marks;
 	} else {
 		ALBEDO = srgb_to_linear(COLOR.rgb);
+		// Lo verde (sin suelos pintados) también lleva césped.
+		ALBEDO = mix(ALBEDO, lawn_ground(ALBEDO, world_position.xz, distance(world_position, CAMERA_POSITION_WORLD)), 0.85 * smoothstep(0.0, 0.05, COLOR.g - COLOR.r));
 		ROUGHNESS = 1.0;
 		NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 		vec4 marks = sample_marks(world_position.xz);

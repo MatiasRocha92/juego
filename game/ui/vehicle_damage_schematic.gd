@@ -162,6 +162,9 @@ func _draw_tracks() -> void:
 				z1 = maxf(z1, vehicle.road_wheels[i].center.z + vehicle.road_wheels[i].radius)
 		if z0 > z1:
 			continue
+		if vehicle.rig.wheeled:
+			_draw_tires(track)
+			continue
 		var a := Vector2(x - TRACK_WIDTH_M * 0.5, z0) * _scale + _offset
 		var b := Vector2(x + TRACK_WIDTH_M * 0.5, z1) * _scale + _offset
 		var rect := Rect2(a, b - a)
@@ -190,6 +193,40 @@ func _draw_tracks() -> void:
 				draw_arc(at, r, 0.0, TAU, 12, Color(DevTheme.TEXT_DIM, 0.7), 1.0)
 
 
+## JUG-291: neumáticos vistos desde arriba (vehículos de ruedas).
+func _draw_tires(track: int) -> void:
+	for i in vehicle.road_wheels.size():
+		if vehicle.road_track[i] != track:
+			continue
+		var w := vehicle.road_wheels[i]
+		var size := Vector2(maxf(5.0, vehicle.rig.tire_width * 1.6 * _scale), w.radius * 1.8 * _scale)
+		var rect := Rect2(_to_screen(w.center, false) - size * 0.5, size)
+		# JUG-293: verde sana; se vacía de arriba abajo mientras pierde aire; naranja desinflada; roja reventada; solo la
+		# llanta, un rectángulo angosto; arrancada, el hueco.
+		var tires := vehicle.tires
+		if tires == null:
+			draw_rect(rect, Color(OK_COLOR, 0.55))
+			continue
+		match tires.stage(i):
+			VehicleTires.Stage.OK:
+				var air := tires.tires[i].pressure
+				draw_rect(rect, Color(HURT_COLOR, 0.3 if tires.is_damaged(i) else 0.0))
+				draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y * (1.0 - air)), Vector2(rect.size.x, rect.size.y * air)),
+					Color(HURT_COLOR if tires.is_damaged(i) else OK_COLOR, 0.55))
+			VehicleTires.Stage.FLAT:
+				draw_rect(rect, Color(HURT_COLOR, 0.9))
+				draw_line(rect.position, rect.end, Color.BLACK, 1.2)
+			VehicleTires.Stage.BURST:
+				draw_rect(rect, Color(DEAD_COLOR, 0.85))
+				draw_line(rect.position, rect.end, Color.BLACK, 1.2)
+				draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color.BLACK, 1.2)
+			VehicleTires.Stage.RIM:
+				draw_rect(rect.grow_individual(0.0, -rect.size.y * 0.24, 0.0, -rect.size.y * 0.24), Color(DEAD_COLOR, 0.9))
+				draw_rect(rect, Color(DEAD_COLOR, 0.6), false, 1.0)
+			_:
+				draw_rect(rect, Color(DEAD_COLOR, 0.8), false, 1.0)
+
+
 func _get_tooltip(at_position: Vector2) -> String:
 	if not _ready_model():
 		return ""
@@ -203,6 +240,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 				return "%s: %s" % [role, "vacío" if s == null else VehicleCrew._health_word(s)]
 	for i in vehicle.road_wheels.size():
 		if _to_screen(vehicle.road_wheels[i].center, false).distance_to(at_position) <= maxf(4.0, vehicle.road_wheels[i].radius * _scale * 0.6):
+			if vehicle.tires != null:
+				return "rueda %s %d: %s" % ["izq." if vehicle.road_track[i] == 0 else "der.", vehicle.road_wheels[i].axle, vehicle.tires.describe(i)]
 			var broken := model.part_state("wheel_%d" % i) == VehicleDamageModel.PartState.DESTROYED
 			return "rueda %s %d: %s" % ["izq." if vehicle.road_track[i] == 0 else "der.", i + 1, "rota" if broken else "sana"]
 	# Las de la torreta primero (quedan arriba en el dibujo).
@@ -218,11 +257,11 @@ func _get_tooltip(at_position: Vector2) -> String:
 			else:
 				hit = Geometry2D.is_point_in_polygon(at_position, _box_points(c.box, on_turret))
 			if hit:
-				var name: String = VehicleDamageModel.PART_TEXT.get(c.id, c.id.replace("_", " "))
+				var name: String = model.part_name(c.id)
 				var text := "%s: %s (%.0f %%)" % [name, VehicleDamageModel.STATE_TEXT[model.part_state(c.id)],
 					model.health_fraction(c.id) * 100.0]
 				return text + (" · ARDE" if model.burning_part(c.id) else "")
-	for track in 2:
+	for track in 0 if vehicle.rig.wheeled else 2:
 		var x := vehicle.rig.track_x(-1 if track == 0 else 1) * _scale + _offset.x
 		if absf(at_position.x - x) <= TRACK_WIDTH_M * _scale * 0.5 + 2.0:
 			var side := "izquierda" if track == 0 else "derecha"

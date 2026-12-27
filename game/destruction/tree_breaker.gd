@@ -12,6 +12,10 @@ extends Node
 
 ## Cayó algo grande en `point` (hojas y polvo al dar contra el suelo).
 signal landed(point: Vector3, size: float)
+## Se quebró algo: lo más grueso de este quiebre, su radio (m) y si es tronco.
+signal cracked(point: Vector3, radius: float, trunk: bool)
+## Un vehículo pasó por encima de un árbol caído.
+signal crushed(point: Vector3)
 ## Un árbol entero cayó por quedarse sin suelo: `body` está por borrarse (`box`: donde estaba su tronco).
 signal uprooted(body: StaticBody3D, box: AABB)
 
@@ -19,6 +23,10 @@ signal uprooted(body: StaticBody3D, box: AABB)
 const BREAK_RADIUS: float = 0.021
 const BREAK_Z: float = 6.5
 const BREAK_POWER: float = 1.3
+## JUG-281: una carga chica (hasta SMALL_KG: granadas, minas) solo parte ramitas; desde BIG_KG vale la cuenta entera.
+const SMALL_KG: float = 0.2
+const BIG_KG: float = 0.6
+const SMALL_BREAK: float = 0.3
 ## No se parte más de esto por árbol ni por explosión (lo más grueso primero).
 const MAX_CUTS: int = 9
 const MAX_PIECES: int = 34
@@ -32,6 +40,12 @@ const UPROOT: float = 0.8
 ## JUG-279: a esta distancia (m) de una pieza que cae, los árboles enteros tienen su tronco verdadero para chocar.
 const SOLID_REACH: float = 18.0
 const SOLID_RADIUS: float = 0.05
+## JUG-280: alto al que queda aplastado lo que pisa un blindado (parte del que tenía) y cuánto tarda (s).
+const FLAT: float = 0.2
+const FLAT_SECONDS: float = 0.45
+const FLAT_META: StringName = &"tree_flat"
+## Volteado por un blindado: el giro (rad/s) sale de la velocidad del casco a esta altura (m).
+const PUSH_HEIGHT: float = 1.4
 const SOLID: StringName = &"TrunkSolid"
 const WOOD_DENSITY: float = 750.0
 const LEAF_MASS: float = 0.012
@@ -45,7 +59,10 @@ var leaves: LeafFall
 var broken_trunks: int = 0
 var broken_branches: int = 0
 var _rng := RandomNumberGenerator.new()
-var _budget: int = MAX_PIECES
+## Pedazos que todavía puede soltar la explosión que se está resolviendo (la lleva FieldProps).
+var pieces_left: int = MAX_PIECES
+## True mientras FieldProps reparte una explosión; si no, el límite vuelve a empezar en cada paso.
+var shared: bool = false
 var _frame: int = -1
 ## Troncos en el aire: [cuerpo, velocidad anterior].
 var _falling: Array = []
@@ -81,7 +98,13 @@ static func leaves_left(tree: MeshInstance3D) -> float:
 ## Radio (m) de la madera que parte una carga a `distance` m.
 static func breaking_radius(charge_kg: float, distance: float) -> float:
 	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
-	return BREAK_RADIUS * root * pow(BREAK_Z / maxf(distance / root, 0.5), BREAK_POWER)
+	return BREAK_RADIUS * lerpf(SMALL_BREAK, 1.0, smoothstep(SMALL_KG, BIG_KG, charge_kg)) * root * pow(BREAK_Z / maxf(distance / root, 0.5), BREAK_POWER)
+
+
+## JUG-287: velocidad (m/s) del misil que atraviesa los árboles en la explosión que se está resolviendo (la pone FieldProps).
+var carry: Vector3 = Vector3.ZERO
+const CARRY_SHARE: float = 0.05
+const CARRY_MASS: float = 25.0
 
 
 ## Explosión en `point` cerca del árbol `body`. Devuelve true si se partió el tronco.
@@ -89,9 +112,9 @@ func blast(body: StaticBody3D, point: Vector3, charge_kg: float) -> bool:
 	var tree := tree_of(body)
 	if tree == null or service == null:
 		return false
-	if _frame != Engine.get_physics_frames():
+	if not shared and _frame != Engine.get_physics_frames():
 		_frame = Engine.get_physics_frames()
-		_budget = MAX_PIECES
+		pieces_left = MAX_PIECES
 	var bones := TreeSkeleton.of(tree.mesh)
 	var mask := TreeModels.hidden(tree)
 	var scale := tree.global_basis.get_scale().x
@@ -135,11 +158,11 @@ func cut(body: StaticBody3D, cuts: PackedInt32Array, point: Vector3, charge_kg: 
 	var allowed := PackedInt32Array()
 	for bone in cuts:
 		var trunk := bones.is_trunk(bone)
-		if room <= (0 if trunk else DEBRIS_RESERVE) or (_budget <= 0 and not trunk) or TreeSkeleton.is_hidden(mask, bone):
+		if room <= (0 if trunk else DEBRIS_RESERVE) or (pieces_left <= 0 and not trunk) or TreeSkeleton.is_hidden(mask, bone):
 			continue
 		allowed.append(bone)
 		room -= 1
-		_budget -= 1
+		pieces_left -= 1
 	if allowed.is_empty():
 		return false
 	var owner := bones.owners(allowed)
@@ -152,10 +175,13 @@ func cut(body: StaticBody3D, cuts: PackedInt32Array, point: Vector3, charge_kg: 
 	_build_solids(body.global_position)
 	var fell := false
 	var gone := PackedInt32Array()
+	var thickest := -1
 	for start: int in groups:
 		var group: PackedInt32Array = groups[start]
 		_drop(tree, start, group, point, charge_kg)
 		gone.append_array(group)
+		if thickest < 0 or (bones.is_trunk(start) and not bones.is_trunk(thickest)) or (bones.is_trunk(start) == bones.is_trunk(thickest) and bones.radius[start] > bones.radius[thickest]):
+			thickest = start
 		_chips(tree.global_transform * bones.from[start], bones.radius[start] * tree.global_basis.get_scale().x)
 		if bones.is_trunk(start):
 			fell = true
@@ -163,6 +189,7 @@ func cut(body: StaticBody3D, cuts: PackedInt32Array, point: Vector3, charge_kg: 
 		else:
 			broken_branches += 1
 	TreeModels.set_hidden(tree, TreeSkeleton.merge(mask, TreeSkeleton.mask_of(gone)))
+	cracked.emit(tree.global_transform * bones.from[thickest], bones.radius[thickest] * tree.global_basis.get_scale().x, fell)
 	if fell:
 		_shorten(body, tree)
 	return fell
@@ -195,11 +222,6 @@ func check_ground(box: AABB, quiet: bool = false) -> void:
 
 
 func _uproot(body: StaticBody3D, tree: MeshInstance3D) -> void:
-	var bones := TreeSkeleton.of(tree.mesh)
-	var left := PackedInt32Array()
-	for bone in bones.size():
-		if not TreeSkeleton.is_hidden(TreeModels.hidden(tree), bone):
-			left.append(bone)
 	# Se inclina hacia donde el suelo está más bajo.
 	var at := body.global_position
 	var low := Vector3.ZERO
@@ -210,15 +232,101 @@ func _uproot(body: StaticBody3D, tree: MeshInstance3D) -> void:
 		if ground < lowest:
 			lowest = ground
 			low = way
+	_pull_out(body, tree, at - low * 4.0)
+
+
+## Suelta el árbol entero (lo que le quede), con las raíces, y quita su cuerpo.
+func _pull_out(body: StaticBody3D, tree: MeshInstance3D, from: Vector3) -> RigidBody3D:
+	var bones := TreeSkeleton.of(tree.mesh)
+	var left := PackedInt32Array()
+	for bone in bones.size():
+		if not TreeSkeleton.is_hidden(TreeModels.hidden(tree), bone):
+			left.append(bone)
 	var box := _trunk_box(body)
-	_build_solids(at)
-	_drop(tree, 0, left, at - low * 4.0, 0.0)
+	_build_solids(body.global_position)
+	var piece := _drop(tree, 0, left, from, 0.0)
+	cracked.emit(body.global_position + Vector3.UP * 0.4, bones.radius[0] * tree.global_basis.get_scale().x, true)
 	broken_trunks += 1
 	uprooted.emit(body, box)
 	body.get_parent().remove_child(body)
 	body.queue_free()
 	service.disturb(box)
 	service.navigation_dirty.emit()
+	return piece
+
+
+## JUG-280: si `definition` puede voltear o aplastar `body` (árbol en pie, tocón o pedazo caído): blindado, y el árbol chico.
+## Cuenta el árbol entero del que salió: un pedazo de árbol grande no se aplasta.
+static func is_pushable(body: Node, definition: VehicleDefinition) -> bool:
+	if definition == null or definition.push_tree_radius <= 0.0:
+		return false
+	for child in body.get_children():
+		if child is MeshInstance3D and child.has_meta(TreeModels.MODEL_META):
+			var tree := child as MeshInstance3D
+			var model: Array = tree.get_meta(TreeModels.MODEL_META)
+			var scale := tree.global_basis.get_scale() if tree.is_inside_tree() else tree.scale
+			if body is StaticBody3D and tree.name == "Tree":
+				return TreeSkeleton.of(tree.mesh).radius[0] * scale.x <= definition.push_tree_radius \
+					and TreeModels.height_of(model[0], model[1]) * scale.y <= definition.push_tree_height
+			# Lo caído puede estar aplastado: vale el ancho.
+			var wide := maxf(scale.x, maxf(scale.y, scale.z))
+			return TreeSkeleton.of(tree.mesh).radius[0] * wide <= definition.push_tree_radius \
+				and TreeModels.height_of(model[0], model[1]) * wide <= definition.push_tree_height
+	return false
+
+
+## Un blindado que va a `velocity` (m/s, en el punto de contacto) voltea el árbol `body` hacia adelante, con raíces. No estorba
+## después: soldados y vehículos le pasan por encima. Devuelve el peso (kg), o 0 si no hay lugar para otro cuerpo.
+func push_over(body: StaticBody3D, velocity: Vector3) -> float:
+	var tree := tree_of(body)
+	if tree == null or service.active_debris() >= StructureService.MAX_ACTIVE_DEBRIS:
+		return 0.0
+	var way := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := way.length()
+	way = way / speed if speed > 0.01 else Vector3.FORWARD
+	var foot := body.global_position
+	var piece := _pull_out(body, tree, foot - way * 4.0)
+	piece.set_meta(&"rubble_small", true)
+	var spin := clampf(speed / PUSH_HEIGHT, 0.7, 3.2)
+	piece.angular_velocity = Vector3.UP.cross(way) * spin
+	piece.linear_velocity = piece.angular_velocity.cross(piece.transform.origin - foot)
+	piece.angular_damp = 0.3
+	broken_trunks += 1
+	return piece.mass
+
+
+## Un blindado pasa por encima de `body` (árbol caído, moviéndose o ya quieto): queda aplastado contra el suelo y deja de tapar
+## el paso. false si ya lo estaba o si todavía está cayendo.
+func crush(body: PhysicsBody3D) -> bool:
+	if body.has_meta(FLAT_META) or StructureService._is_upright(body):
+		return false
+	var branch: MeshInstance3D = null
+	for child in body.get_children():
+		if child.has_meta(TreeModels.MODEL_META):
+			branch = child
+	if branch == null:
+		return false
+	body.set_meta(FLAT_META, true)
+	var ground: float = service.fragments.ground_height.call(body.global_position)
+	var press := Transform3D(Basis.from_scale(Vector3(1.0, FLAT, 1.0)), Vector3(0.0, ground * (1.0 - FLAT), 0.0))
+	var to_body := body.global_transform.affine_inverse()
+	var start := branch.transform
+	var target := to_body * press * branch.global_transform
+	for child in body.get_children():
+		if child is CollisionShape3D:
+			# Las cajas bajan (sin deformarse: Jolt no admite cajas torcidas).
+			var shape := child as CollisionShape3D
+			var at := shape.global_position
+			shape.global_position = Vector3(at.x, ground + (at.y - ground) * FLAT, at.z)
+	var tween := branch.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		branch.transform = Transform3D(Basis(start.basis.x.lerp(target.basis.x, t), start.basis.y.lerp(target.basis.y, t), start.basis.z.lerp(target.basis.z, t)),
+			start.origin.lerp(target.origin, t)), 0.0, 1.0, FLAT_SECONDS)
+	if body is StaticBody3D:
+		service.make_passable(body as StaticBody3D)
+	_shed(branch, LEAVES_ON_LANDING / 2)
+	crushed.emit(body.global_position)
+	return true
 
 
 static func _trunk_box(body: StaticBody3D) -> AABB:
@@ -286,7 +394,7 @@ func _build_solids(point: Vector3) -> void:
 
 
 ## Suelta como cuerpo físico los huesos `group`, que cuelgan de `start`.
-func _drop(tree: MeshInstance3D, start: int, group: PackedInt32Array, point: Vector3, charge_kg: float) -> void:
+func _drop(tree: MeshInstance3D, start: int, group: PackedInt32Array, point: Vector3, charge_kg: float) -> RigidBody3D:
 	var bones := TreeSkeleton.of(tree.mesh)
 	var trunk := bones.is_trunk(start)
 	var xf := tree.global_transform
@@ -345,11 +453,17 @@ func _drop(tree: MeshInstance3D, start: int, group: PackedInt32Array, point: Vec
 	# Las livianas salen volando; el tronco apenas se corre y se vuelca hacia afuera.
 	var speed := clampf(push * clampf(0.05 / maxf(bones.radius[start] * scale, 0.01), 0.15, 1.6), 0.4, 11.0)
 	body.linear_velocity = (flat + Vector3.UP * (0.12 if trunk else 0.4)).normalized() * speed
+	# JUG-287: el misil que atraviesa el árbol arrastra lo que rompe (más, lo liviano).
+	if carry != Vector3.ZERO:
+		body.linear_velocity += carry * CARRY_SHARE * clampf(CARRY_MASS / body.mass, 0.12, 1.0) * _rng.randf_range(0.6, 1.2)
+		if trunk:
+			flat = GroundMath.flat(carry).normalized()
 	body.angular_velocity = Vector3.UP.cross(flat) * _rng.randf_range(0.45, 0.8) if trunk \
 		else Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()) * minf(speed * 0.4, 2.5)
 	service.add_body(body, place, Color(0.3, 0.24, 0.17))
 	if trunk or bones.radius[start] * scale > 0.06:
 		_falling.append([body, 0.0])
+	return body
 
 
 ## Astillas que saltan del quiebre.
@@ -394,17 +508,22 @@ func _land(body: RigidBody3D) -> void:
 			branch = child
 	if branch == null:
 		return
+	landed.emit(body.global_position, body.mass)
+	_shed(branch, LEAVES_ON_LANDING)
+
+
+## Hojas que suelta `branch` de un golpe.
+func _shed(branch: MeshInstance3D, most: int) -> void:
 	var bones := TreeSkeleton.of(branch.mesh)
 	var mask := TreeModels.hidden(branch)
 	var shown := PackedInt32Array()
 	for bone in bones.size():
 		if not TreeSkeleton.is_hidden(mask, bone) and bones.leaves[bone] > 0:
 			shown.append(bone)
-	landed.emit(body.global_position, body.mass)
 	if leaves == null or shown.is_empty():
 		return
 	var look: Array = branch.get_meta(&"litter")
-	for i in mini(LEAVES_ON_LANDING, shown.size() * 12):
+	for i in mini(most, shown.size() * 12):
 		var bone := shown[_rng.randi() % shown.size()]
 		var from := branch.global_transform * bones.from[bone].lerp(bones.to[bone], _rng.randf())
 		var way := Vector3(_rng.randfn(), _rng.randf_range(0.2, 1.4), _rng.randfn())

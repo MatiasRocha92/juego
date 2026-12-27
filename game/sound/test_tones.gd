@@ -12,6 +12,15 @@ const PEAK_DB: float = -1.0
 const RNG_SEED: int = 182
 
 static var _cache: Dictionary = {}
+## JUG-288: los sonidos de prueba se arman en otro hilo al empezar (ver SoundService._prepare_provisional).
+static var _lock := Mutex.new()
+
+
+static func _cached(key: String) -> AudioStreamWAV:
+	_lock.lock()
+	var stream: AudioStreamWAV = _cache.get(key)
+	_lock.unlock()
+	return stream
 
 
 ## Golpe de explosión de prueba: chasquido inicial, ruido que se apaga y un golpe grave que baja de
@@ -19,8 +28,9 @@ static var _cache: Dictionary = {}
 ## golpe grave, para oír que el sistema no repite la misma (S-1b).
 static func boom(variant: int = 0) -> AudioStreamWAV:
 	var key := "boom" if variant == 0 else "boom_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 31 * variant
 	var count := roundi(1.4 * MIX_RATE)
@@ -50,8 +60,9 @@ static func boom(variant: int = 0) -> AudioStreamWAV:
 ## `variant` cambia el ruido y la caída (S-1b: variantes que no se repiten).
 static func shot(variant: int = 0) -> AudioStreamWAV:
 	var key := "shot_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 101 + 13 * variant
 	var count := roundi(0.4 * MIX_RATE)
@@ -73,8 +84,9 @@ static func shot(variant: int = 0) -> AudioStreamWAV:
 ## 25 ms. Seco y agudo, sin cuerpo grave.
 static func crack(variant: int = 0) -> AudioStreamWAV:
 	var key := "crack_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 201 + 7 * variant
 	var count := roundi(0.06 * MIX_RATE)
@@ -98,8 +110,9 @@ static func crack(variant: int = 0) -> AudioStreamWAV:
 ## Mecánica del arma de prueba (S-2): «clic-clac» metálico de 0,12 s (dos golpecitos con zumbido).
 static func mech(variant: int = 0) -> AudioStreamWAV:
 	var key := "mech_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 301 + 5 * variant
 	var count := roundi(0.12 * MIX_RATE)
@@ -121,8 +134,9 @@ static func mech(variant: int = 0) -> AudioStreamWAV:
 ## (chasquido con polvo), metal (golpe que zumba), madera (golpe hueco), cuerpo (golpe apagado).
 static func impact(material: String, variant: int = 0) -> AudioStreamWAV:
 	var key := "impact_%s_%d" % [material, variant]
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 401 + 11 * variant + material.hash() % 1000
 	var seconds := 0.25
@@ -151,8 +165,9 @@ static func impact(material: String, variant: int = 0) -> AudioStreamWAV:
 ## Fondo de tiroteo lejano en bucle (S-2): 4 s de estampidos apagados a ritmo irregular (unos 12 por
 ## segundo), para el «tiroteo de fondo». Empieza y termina en silencio: el bucle no hace clic.
 static func firefight_bed() -> AudioStreamWAV:
-	if _cache.has("firefight_bed"):
-		return _cache["firefight_bed"]
+	var ready := _cached("firefight_bed")
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 501
 	var seconds := 4.0
@@ -180,8 +195,9 @@ static func firefight_bed() -> AudioStreamWAV:
 ## cada vez más espaciados) sobre un rumor grave. Empieza suave: no tapa el golpe de la explosión.
 static func debris(variant: int = 0) -> AudioStreamWAV:
 	var key := "debris_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 601 + 13 * variant
 	var seconds := 1.6
@@ -212,8 +228,9 @@ const WHISTLE_SECONDS: float = 2.5
 
 static func whistle(variant: int = 0) -> AudioStreamWAV:
 	var key := "whistle_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 701 + 3 * variant
 	var count := roundi(WHISTLE_SECONDS * MIX_RATE)
@@ -235,8 +252,9 @@ static func whistle(variant: int = 0) -> AudioStreamWAV:
 ## Cohete que llega (S-3, Grad): 2,5 s de un soplido rasposo que crece, en vez del silbido.
 static func rocket_incoming(variant: int = 0) -> AudioStreamWAV:
 	var key := "rocket_incoming_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 751 + 3 * variant
 	var count := roundi(WHISTLE_SECONDS * MIX_RATE)
@@ -258,8 +276,9 @@ static func rocket_incoming(variant: int = 0) -> AudioStreamWAV:
 ## corto), cañón (un estampido grave y largo) o lanzacohetes (un rugido que sube y baja).
 static func launch(kind: int, variant: int = 0) -> AudioStreamWAV:
 	var key := "launch_%d_%d" % [kind, variant]
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 801 + 17 * kind + 5 * variant
 	var seconds := {ExplosiveDefinition.LaunchKind.MORTAR: 0.8, ExplosiveDefinition.LaunchKind.ROCKET: 1.8}.get(kind, 2.2) as float
@@ -289,8 +308,9 @@ static func launch(kind: int, variant: int = 0) -> AudioStreamWAV:
 ## JUG-251: motor de prueba en bucle (2 s): zumbido grave de un diésel (encendidos a ~32 Hz con armónicos) y
 ## algo de ruido. El sistema le cambia el tono y el volumen con la marcha. Provisional: no es una grabación.
 static func engine_loop() -> AudioStreamWAV:
-	if _cache.has("engine_loop"):
-		return _cache["engine_loop"]
+	var ready := _cached("engine_loop")
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 1201
 	var count := 2 * MIX_RATE
@@ -313,8 +333,9 @@ static func engine_loop() -> AudioStreamWAV:
 
 ## JUG-251: orugas de prueba en bucle (2 s): golpeteo metálico de los eslabones (14 golpes por segundo) y chirrido.
 static func tracks_loop() -> AudioStreamWAV:
-	if _cache.has("tracks_loop"):
-		return _cache["tracks_loop"]
+	var ready := _cached("tracks_loop")
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 1301
 	var count := 2 * MIX_RATE
@@ -334,11 +355,113 @@ static func tracks_loop() -> AudioStreamWAV:
 	return _store_loop("tracks_loop", raw, count, fade)
 
 
+## JUG-291: neumáticos de prueba en bucle (2 s): rodadura grave y zumbido suave de los tacos.
+static func tires_loop() -> AudioStreamWAV:
+	var ready := _cached("tires_loop")
+	if ready != null:
+		return ready
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED + 1601
+	var count := 2 * MIX_RATE
+	var fade := roundi(0.05 * MIX_RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(count + fade)
+	var low := 0.0
+	var mid := 0.0
+	for i in raw.size():
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low += (noise - low) * 0.05
+		mid += (noise - mid) * 0.25
+		raw[i] = low * 2.2 + mid * 0.18 * (0.6 + 0.4 * sin(TAU * 42.0 * t)) + 0.05 * sin(TAU * 84.0 * t)
+	return _store_loop("tires_loop", raw, count, fade)
+
+
+## JUG-293: goma suelta de prueba en bucle (2 s): golpes blandos contra el suelo y el guardabarros.
+static func tire_flap_loop() -> AudioStreamWAV:
+	var ready := _cached("tire_flap_loop")
+	if ready != null:
+		return ready
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED + 1701
+	var count := 2 * MIX_RATE
+	var fade := roundi(0.05 * MIX_RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(count + fade)
+	var period := MIX_RATE / 5
+	var low := 0.0
+	for i in raw.size():
+		var since := float(i % period) / MIX_RATE
+		low += (rng.randf_range(-1.0, 1.0) - low) * 0.09
+		var slap := (sin(TAU * 62.0 * since) * 0.7 + low * 2.4) * exp(-since / 0.045)
+		raw[i] = slap + low * 0.3
+	return _store_loop("tire_flap_loop", raw, count, fade)
+
+
+## JUG-293: llanta de acero de prueba en bucle (2 s): raspado áspero con un zumbido metálico.
+static func rim_loop() -> AudioStreamWAV:
+	var ready := _cached("rim_loop")
+	if ready != null:
+		return ready
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED + 1801
+	var count := 2 * MIX_RATE
+	var fade := roundi(0.05 * MIX_RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(count + fade)
+	var low := 0.0
+	var mid := 0.0
+	for i in raw.size():
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low += (noise - low) * 0.12
+		mid += (noise - mid) * 0.5
+		raw[i] = (mid - low) * 0.55 * (0.7 + 0.3 * sin(TAU * 11.0 * t)) + 0.12 * sin(TAU * 640.0 * t) * (0.6 + 0.4 * sin(TAU * 3.0 * t)) + low * 0.8
+	return _store_loop("rim_loop", raw, count, fade)
+
+
+## JUG-293: goma que revienta (0,8 s): estallido seco y soplido.
+static func tire_burst() -> AudioStreamWAV:
+	var ready := _cached("tire_burst")
+	if ready != null:
+		return ready
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED + 1901
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(0.8 * MIX_RATE))
+	var low := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low += (noise - low) * 0.2
+		samples[i] = noise * 0.8 * exp(-t / 0.012) + (low * 1.6 + sin(TAU * 85.0 * t) * 0.6) * exp(-t / 0.07) + (noise - low) * 0.2 * exp(-t / 0.22)
+	return _store("tire_burst", samples)
+
+
+## JUG-293: aire que se escapa (1,4 s).
+static func tire_hiss() -> AudioStreamWAV:
+	var ready := _cached("tire_hiss")
+	if ready != null:
+		return ready
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED + 2001
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(1.4 * MIX_RATE))
+	var low := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low += (noise - low) * 0.35
+		samples[i] = (noise - low) * 0.45 * minf(t / 0.01, 1.0) * exp(-t / 0.5)
+	return _store("tire_hiss", samples)
+
+
 ## JUG-251: rugido de prueba (3 s): la munición que se quema adentro de un vehículo (soplete grave que late).
 static func roar(variant: int = 0) -> AudioStreamWAV:
 	var key := "roar_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 1401 + 7 * variant
 	var count := 3 * MIX_RATE
@@ -356,8 +479,9 @@ static func roar(variant: int = 0) -> AudioStreamWAV:
 ## JUG-251: «pop» de prueba del lanzagranadas de humo (0,3 s): golpe hueco y corto.
 static func smoke_pop(variant: int = 0) -> AudioStreamWAV:
 	var key := "smoke_pop_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 1501 + 3 * variant
 	var count := roundi(0.3 * MIX_RATE)
@@ -373,8 +497,9 @@ static func smoke_pop(variant: int = 0) -> AudioStreamWAV:
 
 ## Chasquido de 30 ms (ruido blanco que se apaga): el disparo de prueba.
 static func click() -> AudioStreamWAV:
-	if _cache.has("click"):
-		return _cache["click"]
+	var ready := _cached("click")
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 1
 	var count := roundi(0.03 * MIX_RATE)
@@ -388,8 +513,9 @@ static func click() -> AudioStreamWAV:
 ## Ruido blanco parejo de `seconds` segundos (para medir agudos y lados en los experimentos).
 static func noise(seconds: float = 1.0) -> AudioStreamWAV:
 	var key := "noise_%d" % roundi(seconds * 1000.0)
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var rng := RandomNumberGenerator.new()
 	rng.seed = RNG_SEED + 2
 	var count := roundi(seconds * MIX_RATE)
@@ -403,8 +529,9 @@ static func noise(seconds: float = 1.0) -> AudioStreamWAV:
 ## Tono puro de `frequency` Hz.
 static func tone(frequency: float = 440.0, seconds: float = 0.5) -> AudioStreamWAV:
 	var key := "tone_%d_%d" % [roundi(frequency), roundi(seconds * 1000.0)]
-	if _cache.has(key):
-		return _cache[key]
+	var ready := _cached(key)
+	if ready != null:
+		return ready
 	var count := roundi(seconds * MIX_RATE)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
@@ -432,7 +559,9 @@ static func _store(key: String, samples: PackedFloat32Array) -> AudioStreamWAV:
 	stream.mix_rate = MIX_RATE
 	stream.stereo = false
 	stream.data = data
+	_lock.lock()
 	_cache[key] = stream
+	_lock.unlock()
 	return stream
 
 
@@ -462,5 +591,7 @@ static func _store_loop(key: String, raw: PackedFloat32Array, count: int, fade: 
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
 	stream.loop_end = count
+	_lock.lock()
 	_cache[key] = stream
+	_lock.unlock()
 	return stream

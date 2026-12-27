@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="TreeSoundSources" format=3]
+
+[ext_resource type="Script" path="res://game/sound/tree_sound_sources.gd" id="1"]
+
+[resource]
+script = ExtResource("1")

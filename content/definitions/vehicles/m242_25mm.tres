@@ -8,6 +8,7 @@
 script = ExtResource("1")
 weapon_id = "m242_25mm"
 display_name = "M242 Bushmaster 25 mm (HEI-T)"
+short_name = "M242 25 mm"
 muzzle_velocity = 1100.0
 projectile_mass_kg = 0.18
 gas_impulse_factor = 1.35

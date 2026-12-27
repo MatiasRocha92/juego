@@ -253,6 +253,23 @@ func is_aboard() -> bool:
 	return aboard_vehicle != null and is_instance_valid(aboard_vehicle)
 
 
+## JUG-298: tratado dentro de un vehículo: se pone de pie recién al bajar (`leave_vehicle`).
+var _rises_on_exit: bool = false
+
+
+## Lo suben tendido a un vehículo: el cuerpo deja de ser un muñeco suelto y su fusil va con él.
+func board_lying() -> void:
+	if _visual != null and _visual.is_inside_tree():
+		_visual.settle_aboard()
+
+
+## Ya afuera (lo llama VehicleCrew): el que subió tendido y fue tratado adentro se levanta.
+func leave_vehicle() -> void:
+	if _rises_on_exit:
+		_rises_on_exit = false
+		_get_up()
+
+
 ## Tic del reloj de simulación (−1 sin combate preparado). JUG-257: el grupo de desembarco compara contra él lo que
 ## recuerda el soldado del enemigo.
 func sim_tick() -> int:
@@ -633,7 +650,9 @@ func _on_stance_changed(_stance: Posture.Stance) -> void:
 
 
 func _on_health_state_changed(state: HealthComponent.State) -> void:
-	if state == HealthComponent.State.WOUNDED_MOBILE and collision_layer == 0:
+	if state == HealthComponent.State.WOUNDED_MOBILE and is_aboard():
+		_rises_on_exit = _visual != null and _visual.is_lying()
+	elif state == HealthComponent.State.WOUNDED_MOBILE and collision_layer == 0:
 		_get_up()
 	match state:
 		HealthComponent.State.DOWNED:

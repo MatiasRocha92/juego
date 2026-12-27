@@ -21,6 +21,9 @@ extends RefCounted
 ## el paso). Las consultas al espacio físico se hacen en el paso de física (los conductores planifican
 ## ahí, de a uno por paso: `claim_plan`).
 
+## JUG-280: una celda donde solo estorban árboles que el vehículo puede voltear (`pushable`) es BRUSH: se pasa, pero cuesta
+## BRUSH_COST veces más (rodea el monte si el rodeo es corto).
+
 signal changed(area: AABB)
 
 const CELL_SIZE: float = 1.0
@@ -49,7 +52,10 @@ const PIVOT_MARGIN: float = 1.1
 ## Cambios recientes que se recuerdan (para ver si tocan una ruta).
 const CHANGE_HISTORY: int = 32
 
-enum Cell { UNKNOWN, FREE, BLOCKED }
+enum Cell { UNKNOWN, FREE, BLOCKED, BRUSH }
+
+const BRUSH_COST: float = 2.5
+const MAX_HITS: int = 24
 
 const DX: PackedInt32Array = [1, -1, 0, 0, 1, 1, -1, -1]
 const DZ: PackedInt32Array = [0, 0, 1, -1, 1, -1, 1, -1]
@@ -62,6 +68,8 @@ var clearance: float = DEFAULT_CLEARANCE
 var pivot_radius: float = DEFAULT_CLEARANCE + PIVOT_MARGIN
 ## Altura del terreno sin edificios (x, z) -> y. Sin ella se usa un rayo hacia abajo (ve los techos).
 var ground_height: Callable
+## (cuerpo) -> bool: si el vehículo lo voltea o aplasta al pasar.
+var pushable: Callable
 ## Sube con cada cambio de geometría.
 var revision: int = 0
 ## Vehículos que usan esta navegación (se ceden el paso entre ellos).
@@ -219,7 +227,10 @@ func find_path(from: Vector3, to: Vector3, avoid: Array[Vector4] = []) -> Packed
 ## Lugar libre más cercano a `point` a no más de `radius` m (Vector3.INF si no hay).
 func nearest_free(point: Vector3, radius: float = SNAP_GOAL_RADIUS) -> Vector3:
 	_expire_blocks()
-	var cell := _nearest_free_cell(_cell_coords(Vector2(point.x, point.z)), radius)
+	# Primero, un lugar sin árboles.
+	var cell := _nearest_free_cell(_cell_coords(Vector2(point.x, point.z)), radius, false)
+	if cell < 0:
+		cell = _nearest_free_cell(_cell_coords(Vector2(point.x, point.z)), radius)
 	if cell < 0:
 		return Vector3.INF
 	if cell == _cell_index(_cell_coords(Vector2(point.x, point.z))):
@@ -316,7 +327,20 @@ func _sample(ix: int, iz: int) -> int:
 	if world == null:
 		return Cell.FREE
 	_query.transform = Transform3D(Basis.IDENTITY, Vector3(center.x, top + BELLY_CLEARANCE + _shape.height * 0.5, center.y))
-	return Cell.BLOCKED if not world.direct_space_state.intersect_shape(_query, 1).is_empty() else Cell.FREE
+	return _state_of_query()
+
+
+func _state_of_query() -> int:
+	var can_push := pushable.is_valid()
+	var hits := world.direct_space_state.intersect_shape(_query, MAX_HITS if can_push else 1)
+	if hits.is_empty():
+		return Cell.FREE
+	if not can_push or hits.size() >= MAX_HITS:
+		return Cell.BLOCKED
+	for hit in hits:
+		if not pushable.call(hit["collider"]):
+			return Cell.BLOCKED
+	return Cell.BRUSH
 
 
 ## En `point` el vehículo puede girar en el lugar: nada en un círculo de `pivot_radius` (sin contar lo
@@ -329,13 +353,13 @@ func _pivot_clear(point: Vector2) -> bool:
 		top = maxf(top, height_at(point.x + offset.x, point.y + offset.y))
 	_query.shape = _pivot_shape
 	_query.transform = Transform3D(Basis.IDENTITY, Vector3(point.x, top + BELLY_CLEARANCE + _pivot_shape.height * 0.5, point.y))
-	var clear := world.direct_space_state.intersect_shape(_query, 1).is_empty()
+	var clear := _state_of_query() != Cell.BLOCKED
 	_query.shape = _shape
 	return clear
 
 
 ## Celda transitable más cercana a `coords` (por anillos), o −1.
-func _nearest_free_cell(coords: Vector2i, radius: float) -> int:
+func _nearest_free_cell(coords: Vector2i, radius: float, brush: bool = true) -> int:
 	var rings := ceili(radius / CELL_SIZE)
 	for r in rings + 1:
 		var best := -1
@@ -348,12 +372,17 @@ func _nearest_free_cell(coords: Vector2i, radius: float) -> int:
 				if not _in_grid(c) or dx * dx + dz * dz > (rings + 0.5) * (rings + 0.5):
 					continue
 				var d := float(dx * dx + dz * dz)
-				if d < best_d and _passable(c.x, c.y):
+				if d < best_d and _passable(c.x, c.y) and (brush or not _is_brush(c.x, c.y)):
 					best_d = d
 					best = _cell_index(c)
 		if best >= 0:
 			return best
 	return -1
+
+
+## Hay árboles para voltear (después de `_passable`, que la evalúa).
+func _is_brush(ix: int, iz: int) -> bool:
+	return _cells[iz * _width + ix] == Cell.BRUSH
 
 
 func _heuristic(a: int, goal_x: int, goal_z: int) -> float:
@@ -400,7 +429,7 @@ func _astar(start: int, goal: int) -> PackedInt32Array:
 			# En diagonal, sin cortar la esquina de una celda bloqueada.
 			if k >= 4 and (not _passable(cx + DX[k], cz) or not _passable(cx, cz + DZ[k])):
 				continue
-			var g := base_g + STEP_COST[k]
+			var g := base_g + STEP_COST[k] * (BRUSH_COST if _cells[n] == Cell.BRUSH else 1.0)
 			if _seen[n] != _stamp or g < _g[n]:
 				_seen[n] = _stamp
 				_g[n] = g
@@ -463,7 +492,8 @@ static func _heap_pop(keys: PackedFloat32Array, values: PackedInt32Array) -> int
 
 ## Tramo recto libre (cada SEGMENT_STEP m en una celda transitable). Cerca de `skip` (el vehículo, si
 ## arrancó en una celda bloqueada) no se revisa.
-func _segment_free(a: Vector2, b: Vector2, skip: Vector2, skip_radius: float) -> bool:
+## Con `brush`, los árboles que se voltean no cortan el tramo.
+func _segment_free(a: Vector2, b: Vector2, skip: Vector2, skip_radius: float, brush: bool = false) -> bool:
 	var length := a.distance_to(b)
 	var steps := maxi(1, ceili(length / SEGMENT_STEP))
 	for i in steps + 1:
@@ -471,7 +501,7 @@ func _segment_free(a: Vector2, b: Vector2, skip: Vector2, skip_radius: float) ->
 		if skip.is_finite() and p.distance_to(skip) < skip_radius:
 			continue
 		var c := _cell_coords(p)
-		if not _in_grid(c) or not _passable(c.x, c.y):
+		if not _in_grid(c) or not _passable(c.x, c.y) or (not brush and _is_brush(c.x, c.y)):
 			return false
 	return true
 
@@ -486,8 +516,16 @@ func _smooth(from: Vector3, cells: PackedInt32Array, goal: Vector3, start_blocke
 	var skip_radius := SNAP_START_RADIUS + CELL_SIZE if start_blocked else 0.0
 	var kept: Array[Vector2] = [points[0]]
 	var anchor := points[0]
+	# Un tramo recto atraviesa árboles solo si la ruta, celda por celda, ya los atravesaba ahí.
+	var any_brush := false
+	var last_brush := -1
+	var anchor_at := 0
 	for j in range(1, points.size()):
-		if j >= 2 and not _segment_free(anchor, points[j], skip, skip_radius):
+		if _cells[cells[mini(j, cells.size() - 1)]] == Cell.BRUSH:
+			last_brush = j
+			any_brush = true
+		if j >= 2 and not _segment_free(anchor, points[j], skip, skip_radius, last_brush >= anchor_at):
+			anchor_at = j - 1
 			anchor = points[j - 1]
 			kept.append(anchor)
 	kept.append(points[points.size() - 1])
@@ -507,7 +545,7 @@ func _smooth(from: Vector3, cells: PackedInt32Array, goal: Vector3, start_blocke
 		var chosen := Vector2.INF
 		for push in pushes:
 			var pushed := kept[i] - bisector.normalized() * push
-			if not _segment_free(kept[i - 1], pushed, skip, skip_radius) or not _segment_free(pushed, kept[i + 1], skip, skip_radius):
+			if not _segment_free(kept[i - 1], pushed, skip, skip_radius, any_brush) or not _segment_free(pushed, kept[i + 1], skip, skip_radius, any_brush):
 				continue
 			if not chosen.is_finite() or not sharp or _pivot_clear(pushed):
 				chosen = pushed

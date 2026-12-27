@@ -186,6 +186,8 @@ static var sweep_usec: int = 0
 static var uploads: int = 0
 ## Medidas: visitas aplazadas un cuadro por el presupuesto de lo sólido (JUG-187).
 static var deferred: int = 0
+## Medidas: lo más que se dibujó un trocito más allá de lo comprobado (s) (JUG-288).
+static var worst_late: float = 0.0
 ## JUG-191: último cuadro en que una consulta se quedó sin su trozo por el presupuesto.
 var _starved_frame: int = -1
 
@@ -205,8 +207,48 @@ func _step(delta: float) -> void:
 	var due: PackedInt32Array = _agenda[_frame]
 	_agenda.erase(_frame)
 	var step_delta := maxf(delta, 0.0001)
-	for i in due:
-		_visit(i, step_delta)
+	# JUG-288 (D550): entre todos los trocitos de la escena no se gastan más de FRAME_WORK por cuadro; los que no entran van
+	# primeros en el siguiente. Su barrido arranca donde quedó comprobado, así que el choque es el mismo.
+	var now_frame := Engine.get_process_frames()
+	if _work_frame != now_frame or _stepped_at == now_frame:
+		_work_frame = now_frame
+		_work = 0
+	_stepped_at = now_frame
+	# Cada grupo tiene su parte asegurada (si no, el primero se gastaba todo y los demás atravesaban el suelo esperando).
+	# Sin lo sólido no hay barridos: es barato y no se aplaza nunca.
+	var own := 0
+	for k in due.size():
+		# Sin presupuesto de lo sólido (`_starved_frame`) nadie más avanza en este cuadro: esperan sin perder el turno.
+		if solids != null and (_starved_frame == _frame or (_work >= FRAME_WORK and own >= OWN_WORK)):
+			var late := due.slice(k)
+			late.append_array(_agenda.get(_frame + 1, PackedInt32Array()))
+			_agenda[_frame + 1] = late
+			deferred += late.size()
+			break
+		var before := sweeps
+		if _alive[due[k]] == 1 and _hit_time[due[k]] == NO_HIT and _resting[due[k]] == 0:
+			worst_late = maxf(worst_late, _now - step_delta - _checked[due[k]])
+		_visit(due[k], step_delta)
+		if solids != null:
+			var spent := 1 + (sweeps - before) * SWEEP_WORK
+			own += spent
+			_work += spent
+			if _starved_frame == _frame:
+				# El que se quedó sin su trozo va primero en el próximo cuadro (lo deja `_visit` agendado al final).
+				var next: PackedInt32Array = _agenda[_frame + 1]
+				next.remove_at(next.size() - 1)
+				next.insert(0, due[k])
+				_agenda[_frame + 1] = next
+
+
+## Unos 3 ms: una visita vale 1 y un barrido largo, SWEEP_WORK.
+const FRAME_WORK: int = 450
+const SWEEP_WORK: int = 4
+const OWN_WORK: int = 150
+static var _work_frame: int = -1
+static var _work: int = 0
+## Cuadro en que dio su último paso (las pruebas dan muchos seguidos en el mismo cuadro).
+var _stepped_at: int = -1
 
 
 func _visit(i: int, delta: float) -> void:

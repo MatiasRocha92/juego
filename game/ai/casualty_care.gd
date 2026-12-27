@@ -37,8 +37,10 @@ extends Node
 
 signal member_finished(command_id: String, entity_id: String, outcome: OrderOutcome.Kind)
 
-enum Kind { CPR, TREAT }
-enum Phase { APPROACH, GRIP, DRAG, ACTION }
+## JUG-298 (D577): EVACUATE lo arrastra hasta la rampa de un vehículo y lo sube (`set_evacuation`).
+enum Kind { CPR, TREAT, EVACUATE }
+## LOAD: junto a la rampa con el herido, esperando a poder subirlo.
+enum Phase { APPROACH, GRIP, DRAG, ACTION, LOAD }
 
 ## Distancia en el plano a la que el rescatista toca a la víctima.
 const CONTACT_DISTANCE: float = 1.2
@@ -78,7 +80,7 @@ const MIN_DRAG_LENGTH: float = 1.5
 ## Los demás seleccionados de una orden de RCP o tratamiento (%s: quien va).
 const SINGLE_RESCUER: String = "va %s (la atención es para un solo soldado)"
 const NO_SUPPLIES: String = "sin botiquín (ni él ni el herido)"
-const ACTION_TEXT: Dictionary = {Kind.CPR: "RCP", Kind.TREAT: "tratamiento"}
+const ACTION_TEXT: Dictionary = {Kind.CPR: "RCP", Kind.TREAT: "tratamiento", Kind.EVACUATE: "la evacuación de"}
 const ARRIVED_TEXT: String = "en el destino"
 ## Fuego de cobertura del rescate (D104): duración de la supresión, con margen y límites.
 const COVER_FIRE_MARGIN_SECONDS: float = 2.0
@@ -113,6 +115,17 @@ const SUPPRESSED: String = "suprimido"
 const EXPOSED: String = "expuesto sin fuego de cobertura"
 ## Sitios por fila de cada cara de cobertura que se planean para un rescate (D125).
 const RESCUE_SITES_PER_SURFACE: int = 2
+## Lo que contesta `Evacuation.load` mientras la rampa todavía no está abajo.
+const LOAD_WAIT: String = "esperar"
+
+
+## JUG-298: a dónde y cómo se evacua a un herido. La atención no sabe de vehículos: los datos los pone quien evacua.
+class Evacuation:
+	var label: String = ""
+	## (desde: Vector3) -> Array[Vector3]: puntos por los que pasar; el último, el pie de la rampa.
+	var route: Callable
+	## (herido: Soldier) -> String: lo sube. "" si subió, LOAD_WAIT si hay que esperar, o por qué no se puede.
+	var load: Callable
 
 
 class Job:
@@ -144,10 +157,12 @@ class Job:
 
 	## Debe arrastrar antes de tratar.
 	func wants_drag() -> bool:
-		return kind == Kind.TREAT and plan != null and not plan.in_place and not drag_done
+		return kind != Kind.CPR and plan != null and not plan.in_place and not drag_done
 
 
 var enabled: bool = true
+## JUG-298: herido (ID) → Evacuation, mientras alguien organiza su evacuación.
+var _evacuations: Dictionary = {}
 ## Escuadrones y su política de rescate (D121); sin ellos, IMMEDIATE.
 var squads: SquadRoster
 ## Avisos de rescate manual dados (pruebas).
@@ -240,6 +255,20 @@ func rescuer_covered_by(entity_id: String) -> String:
 	return entry.get("rescuer", "")
 
 
+## JUG-298: desde ahora `victim_id` se puede evacuar (Kind.EVACUATE) por ahí; null lo quita.
+func set_evacuation(victim_id: String, evacuation: Evacuation) -> void:
+	if evacuation == null:
+		_evacuations.erase(victim_id)
+		var job: Job = _jobs.get(rescuer_of(victim_id))
+		if job != null and job.kind == Kind.EVACUATE:
+			var rescuer := _registry.get_entity(job.rescuer_id) as Soldier
+			_end(job, OrderOutcome.Kind.CANCELLED, "se cortó la evacuación")
+			if rescuer != null:
+				rescuer.locomotion.stop()
+	else:
+		_evacuations[victim_id] = evacuation
+
+
 ## Quién tiene reservada a `victim_id`, o "".
 func rescuer_of(victim_id: String) -> String:
 	return _reserved.get(victim_id, "")
@@ -280,14 +309,18 @@ func describe(entity_id: String) -> String:
 	if job.phase == Phase.APPROACH:
 		if job.shelter_only:
 			return "yendo a poner a cubierto a %s" % job.victim_id
+		if job.kind == Kind.EVACUATE:
+			return "yendo a cargar a %s" % job.victim_id
 		return ("corriendo a reanimar a %s" if job.kind == Kind.CPR else "corriendo a atender a %s") % job.victim_id
 	if job.phase == Phase.GRIP:
 		var held := _registry.get_entity(job.victim_id) as Soldier
 		return "agarrando a %s %s" % [job.victim_id, DragRelation.anchor_text(grip_anchor(job.plan, held))]
 	var victim := _registry.get_entity(job.victim_id) as Soldier
+	if job.phase == Phase.LOAD:
+		return "subiendo a %s" % job.victim_id
 	if job.phase == Phase.DRAG:
 		var rescuer := _registry.get_entity(job.rescuer_id) as Soldier
-		return "arrastrando a %s a %s (%.0f m)" % [job.victim_id, job.destination_id, rescuer.locomotion.remaining_path_length()]
+		return "arrastrando a %s a %s (%.0f m)" % [job.victim_id, job.destination_id if job.kind != Kind.EVACUATE else job.plan.candidate_id, rescuer.locomotion.remaining_path_length()]
 	if job.kind == Kind.CPR:
 		return "haciendo RCP a %s (%.1f s)" % [job.victim_id, victim.health.cpr_seconds_left()]
 	return "tratando a %s (%.1f s)" % [job.victim_id, victim.health.treatment_seconds_left()]
@@ -320,6 +353,8 @@ func check_start(rescuer: Soldier, victim_id: String, kind: Kind) -> String:
 	var holder := rescuer_of(victim_id)
 	if not holder.is_empty() and holder != rescuer.entity_id:
 		return "ya lo atiende %s" % holder
+	if kind == Kind.EVACUATE:
+		return evacuation_blocker(rescuer, victim)
 	var blocker := victim.health.cpr_blocker() if kind == Kind.CPR else victim.health.treatment_blocker()
 	if not blocker.is_empty():
 		return blocker
@@ -342,6 +377,71 @@ func check_start(rescuer: Soldier, victim_id: String, kind: Kind) -> String:
 		return "no llega a tiempo (%.1f s de carrera + %.0f s de tratamiento, sangra %.1f s)" % [eta,
 			HealthComponent.TREATMENT_SECONDS, left]
 	return ""
+
+
+## JUG-298: por qué `rescuer` no puede cargar a `victim` ahora, o "". El crítico necesita antes la RCP.
+func evacuation_blocker(rescuer: Soldier, victim: Soldier) -> String:
+	if not _evacuations.has(victim.entity_id):
+		return "no hay evacuación en marcha para %s" % victim.entity_id
+	if victim.health.state != HealthComponent.State.DOWNED and not is_stabilized(victim):
+		return "está crítico: necesita RCP" if victim.health.state == HealthComponent.State.CRITICAL else "no está abatido"
+	if victim.health.is_treatment_active():
+		return "lo están tratando"
+	var eta := eta_seconds(rescuer, victim)
+	if eta == INF:
+		return "no hay ruta hasta el herido"
+	var plan := evacuation_plan(victim)
+	if plan.in_place and plan.path_length == INF:
+		return plan.reason
+	var left := victim.health.seconds_left()
+	if left >= 0.0 and eta + grip_seconds(rescuer) + plan.drag_seconds >= left:
+		return "no llega a tiempo (%.0f s de carga, sangra %.0f s)" % [eta + plan.drag_seconds, left]
+	return ""
+
+
+## JUG-298: el arrastre de `victim` hasta el pie de la rampa. `in_place` si ya está al lado (`path_length` 0) o si no
+## hay por dónde (INF).
+func evacuation_plan(victim: Soldier) -> RescuePlanner.Plan:
+	var plan := RescuePlanner.Plan.new()
+	var evacuation: Evacuation = _evacuations.get(victim.entity_id)
+	if evacuation == null:
+		plan.path_length = INF
+		plan.reason = "la evacuación se canceló"
+		return plan
+	plan.candidate_id = evacuation.label
+	var stops: Array[Vector3] = evacuation.route.call(victim.global_position)
+	var foot := stops[stops.size() - 1]
+	plan.destination = foot
+	plan.drag_end = foot
+	plan.rest_point = foot
+	if GroundMath.reach_distance(victim.global_position, foot) <= MIN_DRAG_LENGTH:
+		plan.reason = "ya está junto a la rampa"
+		return plan
+	var drag_map := _pair_map if _pair_map.is_valid() else _map
+	var from := NavigationServer3D.map_get_closest_point(drag_map, victim.global_position)
+	if GroundMath.reach_distance(from, victim.global_position) > RescuePlanner.PAIR_END_TOLERANCE:
+		drag_map = _map
+		from = NavigationServer3D.map_get_closest_point(drag_map, victim.global_position)
+	for stop in stops:
+		var to := NavigationServer3D.map_get_closest_point(drag_map, stop)
+		var leg := NavigationServer3D.map_get_path(drag_map, from, to, true)
+		if leg.is_empty() or GroundMath.reach_distance(leg[leg.size() - 1], stop) > MAX_PATH_END_ERROR * 2.0:
+			plan.path_length = INF
+			plan.reason = "no hay por dónde llevarlo hasta la rampa"
+			return plan
+		if not plan.pair_path.is_empty():
+			leg = leg.slice(1)
+		plan.pair_path.append_array(leg)
+		from = to
+	plan.in_place = false
+	plan.path_length = RescuePlanner.path_length(plan.pair_path)
+	plan.drag_seconds = plan.path_length / RescuePlanner.DRAG_SPEED
+	return plan
+
+
+## El plan que toca según lo que se le va a hacer.
+func _plan(job: Job, rescuer: Soldier, victim: Soldier) -> RescuePlanner.Plan:
+	return evacuation_plan(victim) if job.kind == Kind.EVACUATE else plan_for(rescuer, victim)
 
 
 static func is_stabilized(victim: Soldier) -> bool:
@@ -439,9 +539,9 @@ func begin(command_id: String, rescuer: Soldier, victim_id: String, kind: Kind) 
 	job.rescuer_id = rescuer.entity_id
 	job.victim_id = victim_id
 	job.kind = kind
-	if kind == Kind.TREAT:
-		job.plan = plan_for(rescuer, victim)
-		job.shelter_only = is_stabilized(victim) and _kit_owner(rescuer, victim) == null
+	if kind != Kind.CPR:
+		job.plan = _plan(job, rescuer, victim)
+		job.shelter_only = kind == Kind.TREAT and is_stabilized(victim) and _kit_owner(rescuer, victim) == null
 	_jobs[rescuer.entity_id] = job
 	_reserved[victim_id] = rescuer.entity_id
 	_waiting.erase(victim_id)
@@ -459,7 +559,7 @@ func _approach(job: Job, rescuer: Soldier, victim: Soldier) -> void:
 	# Tratamiento: se arrodilla en el lado que menos ven las amenazas que conoce (D105). RCP:
 	# junto al pecho, en el lado que menos ven o el más cercano (D113).
 	job.treat_spot = Vector3.INF
-	if not job.shelter_only:
+	if not job.shelter_only and job.kind != Kind.EVACUATE:
 		job.treat_spot = treat_spot(rescuer, victim) if job.kind == Kind.TREAT else cpr_spot(rescuer, victim)
 	if job.treat_spot.is_finite():
 		if GroundMath.reach_distance(rescuer.global_position, job.treat_spot) > _spot_arrive_distance(job):
@@ -505,7 +605,7 @@ func _refresh_care_activity() -> void:
 	var legs: Dictionary = {}
 	for job: Job in _jobs.values():
 		match job.phase:
-			Phase.GRIP:
+			Phase.GRIP, Phase.LOAD:
 				activity[job.rescuer_id] = Soldier.CareActivity.GRIP
 			Phase.DRAG:
 				activity[job.rescuer_id] = Soldier.CareActivity.DRAG
@@ -545,6 +645,12 @@ func _advance(job: Job) -> void:
 					return
 				if job.wants_drag():
 					return
+			if job.kind == Kind.EVACUATE:
+				if _in_contact(rescuer, victim):
+					_begin_load(job, rescuer, victim)
+				elif not rescuer.locomotion.is_moving:
+					_end(job, OrderOutcome.Kind.BLOCKED, "no alcanza al herido")
+				return
 			if job.shelter_only and _kit_owner(rescuer, victim) == null:
 				_finish_shelter(job, rescuer, victim)
 				return
@@ -589,8 +695,21 @@ func _advance(job: Job) -> void:
 				return
 			var speed := RescuePlanner.DRAG_SPEED * rescuer.health.speed_factor()
 			var needed := rescuer.locomotion.remaining_path_length() / speed + HealthComponent.TREATMENT_SECONDS + TREAT_MARGIN_SECONDS
-			if victim.health.seconds_left() >= 0.0 and victim.health.seconds_left() <= needed:
+			if victim.health.seconds_left() >= 0.0 and victim.health.seconds_left() <= needed \
+					and not (job.kind == Kind.EVACUATE and _kit_owner(rescuer, victim) == null):
+				# JUG-298: no llega vivo a la rampa: se lo trata acá.
+				if job.kind == Kind.EVACUATE:
+					job.kind = Kind.TREAT
 				_finish_drag(job, rescuer, victim, "el arrastre ya no cabe en el sangrado")
+		Phase.LOAD:
+			if not rescuer.is_capable():
+				return
+			var evacuation: Evacuation = _evacuations.get(job.victim_id)
+			var answer: String = evacuation.load.call(victim) if evacuation != null else "la evacuación se canceló"
+			if answer.is_empty():
+				_end(job, OrderOutcome.Kind.FINISHED, "a bordo")
+			elif answer != LOAD_WAIT:
+				_end(job, OrderOutcome.Kind.FAILED, answer)
 		Phase.ACTION:
 			if not rescuer.is_capable():
 				return
@@ -607,7 +726,7 @@ func _ready_to_grip(job: Job, rescuer: Soldier, victim: Soldier) -> bool:
 	if job.regripped:
 		return true
 	var previous := job.plan.candidate_id
-	job.plan = plan_for(rescuer, victim)
+	job.plan = _plan(job, rescuer, victim)
 	if job.plan.in_place:
 		job.drag_done = true
 		return false
@@ -618,6 +737,14 @@ func _ready_to_grip(job: Job, rescuer: Soldier, victim: Soldier) -> bool:
 		return true
 	_approach(job, rescuer, victim)
 	return false
+
+
+## JUG-298: con el herido al pie de la rampa, espera a poder subirlo (Phase.LOAD).
+func _begin_load(job: Job, rescuer: Soldier, victim: Soldier) -> void:
+	# Antes de parar: el CANCELLED de Locomotion ya no es una interrupción.
+	job.phase = Phase.LOAD
+	rescuer.locomotion.stop()
+	rescuer.face(victim.global_position - rescuer.global_position)
 
 
 func _start_grip(job: Job, rescuer: Soldier, victim: Soldier) -> void:
@@ -637,12 +764,13 @@ static func grip_seconds(rescuer: Soldier) -> float:
 ## Reserva el puesto, crea la relación y echa a andar de espaldas por el navmesh de pareja. Si
 ## el puesto ya no se puede reservar, lo trata donde está.
 func _start_drag(job: Job, rescuer: Soldier, victim: Soldier) -> void:
-	if _cover != null and not _cover.reserve(job.plan.candidate_id, rescuer.entity_id):
+	var evacuating := job.kind == Kind.EVACUATE
+	if not evacuating and _cover != null and not _cover.reserve(job.plan.candidate_id, rescuer.entity_id):
 		job.drag_done = true
 		job.phase = Phase.APPROACH
 		_dispatcher.notify("[MED] %s no arrastra a %s: %s ya no está libre" % [rescuer.entity_id, victim.entity_id, job.plan.candidate_id])
 		return
-	job.destination_id = job.plan.candidate_id
+	job.destination_id = "" if evacuating else job.plan.candidate_id
 	job.drag = DragRelation.new()
 	job.drag.start(rescuer, victim, grip_anchor(job.plan, victim))
 	# JUG-052: el primer paso, ya: agarra hasta GRIP_REACH del punto de agarre y, por las piernas
@@ -655,8 +783,12 @@ func _start_drag(job: Job, rescuer: Soldier, victim: Soldier) -> void:
 		rescuer.agent.set_navigation_map(_pair_map)
 	rescuer.locomotion.face_backward = true
 	_move(job, rescuer, job.plan.drag_end, DRAG_ARRIVE_DISTANCE, RescuePlanner.DRAG_SPEED)
+	if evacuating:
+		var stops: Array[Vector3] = (_evacuations[victim.entity_id] as Evacuation).route.call(victim.global_position)
+		stops.pop_back()
+		rescuer.locomotion.add_waypoints(stops)
 	_dispatcher.notify("[MED] %s agarra a %s %s: a %s, %.0f m (≈ %.0f s)" % [rescuer.entity_id,
-		victim.entity_id, DragRelation.anchor_text(job.drag.grip_anchor_id), job.destination_id, job.plan.path_length, job.plan.drag_seconds])
+		victim.entity_id, DragRelation.anchor_text(job.drag.grip_anchor_id), job.plan.candidate_id, job.plan.path_length, job.plan.drag_seconds])
 
 
 ## Puesto a cubierto un estabilizado sin botiquín (D105): termina la orden y el herido pide
@@ -680,6 +812,9 @@ func _finish_drag(job: Job, rescuer: Soldier, victim: Soldier, reason: String) -
 	job.drag_done = true
 	_dispatcher.notify("[MED] %s suelta a %s (%s; protegido %d %%)" % [rescuer.entity_id, victim.entity_id, reason,
 		roundi(protection * 100.0)])
+	if job.kind == Kind.EVACUATE:
+		_begin_load(job, rescuer, victim)
+		return
 	_redirect(job, rescuer, victim)
 
 
@@ -776,7 +911,7 @@ func _end(job: Job, outcome: OrderOutcome.Kind, reason: String) -> void:
 		_dispatcher.notify("[MED] %s no completa %s a %s: %s" % [job.rescuer_id, action, job.victim_id, reason])
 	if victim != null and outcome in [OrderOutcome.Kind.SUPERSEDED, OrderOutcome.Kind.CANCELLED]:
 		_relieved[job.rescuer_id] = victim.health.episode_id
-	if victim != null and _needs_help(victim):
+	if victim != null and _needs_help(victim) and not victim.is_aboard():
 		var wait := 0
 		if outcome == OrderOutcome.Kind.ACTOR_DOWN:
 			_count_lost(victim)
@@ -821,7 +956,7 @@ func _on_health_state(soldier: Soldier, state: HealthComponent.State) -> void:
 			_refresh_awareness(soldier, true)
 			if job == null:
 				_waiting[soldier.entity_id] = _clock.tick
-			elif job.kind == Kind.TREAT and state == HealthComponent.State.CRITICAL:
+			elif job.kind != Kind.CPR and state == HealthComponent.State.CRITICAL:
 				# Empeora mientras lo tratan, lo arrastran o van a por él: el mismo pasa a la
 				# RCP, en el sitio (lo suelta si lo arrastraba).
 				_release_kit(job)
@@ -831,7 +966,7 @@ func _on_health_state(soldier: Soldier, state: HealthComponent.State) -> void:
 				job.kind = Kind.CPR
 				job.plan = null
 				_dispatcher.notify("[MED] %s empeora a crítico: %s pasa a la RCP" % [soldier.entity_id, job.rescuer_id])
-				if job.phase in [Phase.GRIP, Phase.DRAG] or job.phase == Phase.APPROACH and rescuer.locomotion.is_moving:
+				if job.phase in [Phase.GRIP, Phase.DRAG, Phase.LOAD] or job.phase == Phase.APPROACH and rescuer.locomotion.is_moving:
 					_redirect(job, rescuer, soldier)
 				else:
 					job.phase = Phase.APPROACH
@@ -847,6 +982,15 @@ func _on_health_state(soldier: Soldier, state: HealthComponent.State) -> void:
 				return
 			stabilized_count += 1
 			var rescuer := _registry.get_entity(job.rescuer_id) as Soldier
+			if rescuer != null and rescuer.is_capable() and _evacuations.has(soldier.entity_id):
+				var way := evacuation_plan(soldier)
+				if not way.in_place or way.path_length < INF:
+					_dispatcher.notify("[MED] %s estabilizado por %s (RCP); lo lleva a %s" % [soldier.entity_id, job.rescuer_id, way.candidate_id])
+					job.kind = Kind.EVACUATE
+					job.phase = Phase.APPROACH
+					job.plan = way
+					_approach(job, rescuer, soldier)
+					return
 			if rescuer != null and rescuer.is_capable() and _kit_owner(rescuer, soldier) != null:
 				# RCP + tratamiento (D104): la misma orden sigue hasta levantarlo.
 				_dispatcher.notify("[MED] %s estabilizado por %s (RCP); sigue con el tratamiento" % [soldier.entity_id, job.rescuer_id])
@@ -1132,6 +1276,9 @@ func _respond() -> void:
 		_waiting[victim.entity_id] = _clock.tick + roundi(recheck * SimulationClock.TICKS_PER_SECOND)
 		_refresh_awareness(victim)
 		var kind := kind_for(victim)
+		# JUG-298: lo lleva la evacuación (que lo hace tratar en el sitio si no llega vivo a la rampa).
+		if kind == Kind.TREAT and _evacuations.has(victim.entity_id):
+			continue
 		var policy := rescue_policy_for(victim)
 		if policy == Squad.RescuePolicy.MANUAL:
 			_notify_manual(victim)

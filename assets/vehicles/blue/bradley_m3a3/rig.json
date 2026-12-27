@@ -278,6 +278,18 @@
       1
     ],
     "raised_rotation_z_deg": -90,
+    "tubes": [
+      [
+        -0.239,
+        -0.128,
+        0.36
+      ],
+      [
+        -0.248,
+        -0.337,
+        0.36
+      ]
+    ],
     "note": "Caja doble del TOW. En la animación original del autor se levanta girando -90° en Z."
   },
   "wheels": [

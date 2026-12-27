@@ -86,9 +86,18 @@ const COOKOFF_DAMAGE: float = 400.0
 ## Probabilidad de que la munición explosiva estalle durante la deflagración y cuándo.
 const COOKOFF_EXPLOSION_CHANCE: float = 0.35
 const COOKOFF_EXPLOSION_DELAY: float = 6.0
+## JUG-289 (D551): munición que mata de un tiro (ArmorPenetration.kill_*): del impacto a que estalla el vehículo, del impacto a
+## los chorros y de los chorros a que estalla (s).
+const KILL_EXPLODE_DELAY := Vector2(0.12, 0.35)
+const KILL_COOKOFF_DELAY: float = 0.6
+const KILL_COOKOFF_EXPLOSION := Vector2(2.5, 4.5)
 ## Ruedas rotas: cada una quita esta parte de la tracción de su oruga y suma esto al daño de los impactos en ella.
 const WHEEL_TRACTION_LOSS: float = 0.12
 const WHEEL_TRACK_DAMAGE_GAIN: float = 0.5
+## JUG-293: chispas de la llanta: cada cuánto (s), desde qué velocidad (m/s) y en suelo menos blando que esto.
+const SPARK_STEP: float = 0.05
+const SPARK_SPEED: float = 1.5
+const SPARK_SOFTNESS: float = 0.3
 ## Reparación de oruga: el vehículo tiene que estar más quieto que esto (m/s).
 const STILL_SPEED: float = 0.3
 
@@ -154,8 +163,11 @@ var hit_count: int = 0
 var last_usec: int = 0
 var total_usec: int = 0
 var _explosion_pending: float = -1.0
+## JUG-289: la deflagración que viene termina en explosión a estos segundos (-1: la suerte de siempre).
+var _sure_explosion: float = -1.0
 var _lethal_pending: float = -1.0
 var _slow_timer: float = 0.0
+var _spark_timer: float = 0.0
 ## JUG-253: falla del motor: segundos que faltan de la falla actual (> 0 fallando) y hasta la próxima.
 var sputter_left: float = 0.0
 var _sputter_next: float = -1.0
@@ -181,6 +193,10 @@ func setup(owner_vehicle: TrackedVehicle, damage_layout: VehicleDamageLayout, rn
 			plate_state[p.id] = 0
 	for i in vehicle.road_wheels.size():
 		_set_health("wheel_%d" % i, layout.road_wheel_health)
+	if vehicle.rig.wheeled:
+		# JUG-293: en un vehículo de ruedas manda VehicleTires; la salud de "wheel_<i>" es su reflejo (panel).
+		vehicle.tires = VehicleTires.new(vehicle, layout.road_wheel_health)
+		vehicle.tires.stage_changed.connect(_on_tire_stage)
 	_ray.collision_mask = HIT_MASK
 	_ray.hit_back_faces = false
 
@@ -193,6 +209,12 @@ func reseed(rng_seed: int) -> void:
 
 func part_state(id: String) -> int:
 	return int(state_by_id.get(id, PartState.OK))
+
+
+## JUG-291: nombre de la pieza `id` para mostrar (el del rig o el común).
+func part_name(id: String) -> String:
+	var c := layout.component(id)
+	return c.label if c != null and not c.label.is_empty() else String(PART_TEXT.get(id, id.replace("_", " ")))
 
 
 func is_destroyed() -> bool:
@@ -209,6 +231,8 @@ func turret_jammed() -> bool:
 
 ## Ruedas de rodaje rotas del lado `track` (0 izquierda, 1 derecha).
 func broken_wheels(track: int) -> int:
+	if vehicle.tires != null:
+		return vehicle.tires.count(track)
 	var n := 0
 	for i in vehicle.road_wheels.size():
 		if vehicle.road_track[i] == track and part_state("wheel_%d" % i) == PartState.DESTROYED:
@@ -228,11 +252,11 @@ func status_text() -> String:
 	elif cookoff:
 		parts.append("MUNICIÓN EN DEFLAGRACIÓN")
 	for f in fires:
-		parts.append("fuego en %s %.0f %%" % [PART_TEXT.get(f["component"], f["component"]), float(f["intensity"]) * 100.0])
+		parts.append("fuego en %s %.0f %%" % [part_name(f["component"]), float(f["intensity"]) * 100.0])
 	for c in layout.components:
 		var s := part_state(c.id)
 		if s != PartState.OK:
-			parts.append("%s %s" % [PART_TEXT.get(c.id, c.id), STATE_TEXT[s]])
+			parts.append("%s %s" % [part_name(c.id), STATE_TEXT[s]])
 	var broken := PackedStringArray()
 	for p in layout.external_parts:
 		if p.kind == "plate":
@@ -242,12 +266,16 @@ func status_text() -> String:
 			broken.append(p.id.replace("_", " "))
 	for track in 2:
 		var n := broken_wheels(track)
-		if n > 0:
+		if vehicle.tires != null:
+			var text := vehicle.tires.side_text(track)
+			if not text.is_empty():
+				broken.append("ruedas %s: %s" % ["izq." if track == 0 else "der.", text])
+		elif n > 0:
 			broken.append("%d rueda(s) %s rota(s)" % [n, "izq." if track == 0 else "der."])
 	if not broken.is_empty():
 		parts.append("rotas: " + ", ".join(broken))
 	if not repair.is_empty():
-		parts.append("reparando %s: faltan %.0f s" % ["oruga" if repair["kind"] == "track" else "aro de torreta", float(repair["left"])])
+		parts.append("reparando %s: faltan %.0f s" % [("ruedas" if vehicle.rig.wheeled else "oruga") if repair["kind"] == "track" else "aro de torreta", float(repair["left"])])
 	return "sin daños" if parts.is_empty() else " · ".join(parts)
 
 
@@ -266,6 +294,14 @@ func mobility_lines() -> Array:
 		out.append(["transmisión dañada: sin marcha alta, acelera y dobla peor", 1])
 	for track in 2:
 		var side := "izq." if track == 0 else "der."
+		if vehicle.rig.wheeled:
+			# JUG-293: cada rueda como está.
+			if vehicle.tires != null and not vehicle.tires.side_text(track).is_empty():
+				var flat := broken_wheels(track)
+				out.append(["ruedas %s: %s%s" % [side, vehicle.tires.side_text(track),
+					"; tira hacia la %s" % ("izquierda" if track == 0 else "derecha") if flat > 0 else ""],
+					2 if vehicle.tires.count(track, VehicleTires.Stage.LOST) >= 3 else 1])
+			continue
 		if vehicle.is_track_broken(track):
 			out.append(["oruga %s cortada: solo gira sobre ella, no avanza" % side, 2])
 			continue
@@ -396,6 +432,8 @@ func resolve_hit(point: Vector3, direction: Vector3, normal: Vector3, profile: A
 	var ricochet := profile.ricochet_chance(angle)
 	if profile.caliber_mm > 2.5 * normal_mm and not heat:
 		ricochet *= 0.3
+	if normal_mm <= 0.0:
+		ricochet = 0.0
 	if heat:
 		result["fuze_failed"] = profile.fuze_fails(angle, _rng)
 		ricochet = 1.0 if bool(result["fuze_failed"]) else 0.0
@@ -425,7 +463,29 @@ func resolve_hit(point: Vector3, direction: Vector3, normal: Vector3, profile: A
 		_fx_ammo("penetration", [point, normal, direction, profile.caliber_mm], profile.kind)
 	_penetrate(p + d * 0.02, d, profile, clampf((penetration - effective) / maxf(penetration, 1.0), 0.0, 1.0),
 		maxf(penetration - effective, 1.0), effective, source_id, result)
+	_kill(profile, result)
 	return _finish_hit(result, t0)
+
+
+## JUG-289 (D551): perforó una munición que mata de un tiro: el vehículo estalla, o se le enciende la munición y estalla
+## después. `result["kill"]`: "explosion", "cookoff" o nada.
+func _kill(profile: ArmorPenetration, result: Dictionary) -> void:
+	if invulnerable or exploded or profile.kill_explode_chance + profile.kill_cookoff_chance <= 0.0:
+		return
+	var roll := _rng.randf()
+	if roll < profile.kill_explode_chance:
+		result["kill"] = "explosion"
+		cookoff_left = -1.0
+		_explosion_pending = _rng.randf_range(KILL_EXPLODE_DELAY.x, KILL_EXPLODE_DELAY.y)
+	elif roll < profile.kill_explode_chance + profile.kill_cookoff_chance:
+		result["kill"] = "cookoff"
+		var after := _rng.randf_range(KILL_COOKOFF_EXPLOSION.x, KILL_COOKOFF_EXPLOSION.y)
+		if cookoff:
+			_explosion_pending = after
+			return
+		_ignite_ammo("ammo_ready" if layout.component("ammo_ready") != null else "ammo_stowed")
+		cookoff_left = KILL_COOKOFF_DELAY
+		_sure_explosion = after
 
 
 ## Explosión de `definition` en `origin` (mundo) cerca de este vehículo: onda sobre piezas externas, perforación
@@ -507,6 +567,8 @@ func physics_step(delta: float) -> void:
 	_step_sputter(delta)
 	_apply_vehicle_effects()
 	_step_wheel_wear(delta)
+	if vehicle.tires != null:
+		_step_tires(delta)
 	if cookoff_left > 0.0:
 		cookoff_left -= delta
 		if cookoff_left <= 0.0:
@@ -518,10 +580,10 @@ func physics_step(delta: float) -> void:
 			_lethal_pending -= delta
 			if _lethal_pending <= 0.0:
 				_hurt_occupants(COOKOFF_DAMAGE, "blast", "")
-		if _explosion_pending > 0.0:
-			_explosion_pending -= delta
-			if _explosion_pending <= 0.0:
-				_cookoff_explosion()
+	if _explosion_pending > 0.0:
+		_explosion_pending -= delta
+		if _explosion_pending <= 0.0:
+			_cookoff_explosion()
 	_slow_timer += delta
 	if _slow_timer >= SLOW_STEP:
 		var step := _slow_timer
@@ -540,7 +602,14 @@ func physics_step(delta: float) -> void:
 ## dañada: la parte que falta de `track_patch_seconds`). "" si empezó; si no, el motivo.
 func start_track_repair() -> String:
 	var reason := _repair_blocker()
-	if reason.is_empty():
+	if reason.is_empty() and vehicle.rig.wheeled:
+		var flat := vehicle.tires.damaged_count()
+		if flat == 0:
+			reason = "las ruedas están sanas"
+		else:
+			var seconds := vehicle.definition.track_patch_seconds * flat
+			repair = {"kind": "track", "track": -1, "left": seconds, "total": seconds, "changed": 0}
+	elif reason.is_empty():
 		var worst := -1
 		var worst_value := INF
 		for track in 2:
@@ -592,6 +661,7 @@ func dev_restore() -> void:
 	cookoff = false
 	cookoff_left = -1.0
 	_explosion_pending = -1.0
+	_sure_explosion = -1.0
 	_lethal_pending = -1.0
 	destroyed = false
 	destroy_reason = ""
@@ -600,6 +670,9 @@ func dev_restore() -> void:
 	burnt = 0.0
 	_burnt_shown = 0.0
 	repair = {}
+	vehicle.clear_wheel_wreck()
+	if vehicle.tires != null:
+		vehicle.tires.restore_all(true)
 	afes_bottles = {"crew": 2, "engine": 1}
 	sputter_left = 0.0
 	_sputter_next = -1.0
@@ -645,6 +718,42 @@ func dev_explode() -> bool:
 	return true
 
 
+## JUG-291: daño por onda a la rueda de rodaje `i` (vehículos de ruedas) de una carga de `charge_kg` en `origin` (mundo).
+func damage_wheel(i: int, amount: float, charge_kg: float = 1.0, origin: Vector3 = Vector3.INF) -> void:
+	if invulnerable or vehicle.tires == null:
+		return
+	var center := vehicle.global_transform * vehicle.road_wheel_center(i)
+	var away := (center - origin).normalized() if origin.is_finite() else Vector3.UP
+	vehicle.tires.blast(i, amount, charge_kg, away)
+
+
+## JUG-293: rueda nueva en el lugar de la `i`.
+func change_wheel(i: int) -> void:
+	vehicle.tires.restore(i)
+	_sync_wheel(i)
+
+
+func _on_tire_stage(i: int, stage: int, previous: int, _impulse: Vector3) -> void:
+	_sync_wheel(i)
+	if stage > previous and stage != VehicleTires.Stage.FLAT and vehicle.is_inside_tree():
+		_fx("tire_burst", [vehicle.global_transform * vehicle.road_wheel_center(i), previous <= VehicleTires.Stage.FLAT])
+
+
+## Refleja el neumático `i` en la salud de su pieza.
+func _sync_wheel(i: int) -> void:
+	var id := "wheel_%d" % i
+	var tire := vehicle.tires.tires[i]
+	var after := PartState.OK
+	if tire.stage != VehicleTires.Stage.OK:
+		after = PartState.DESTROYED
+	elif vehicle.tires.is_damaged(i):
+		after = PartState.DAMAGED
+	health[id] = 0.0 if after == PartState.DESTROYED else float(max_health[id]) * tire.pressure
+	if after != part_state(id):
+		state_by_id[id] = after
+		component_changed.emit(id, after)
+
+
 # --- Internos: impactos --------------------------------------------------------------------
 
 func _finish_hit(result: Dictionary, t0: int) -> Dictionary:
@@ -652,6 +761,8 @@ func _finish_hit(result: Dictionary, t0: int) -> Dictionary:
 	last_usec = Time.get_ticks_usec() - t0
 	result["usec"] = last_usec
 	result["outcome_name"] = OUTCOME_TEXT[result["outcome"]]
+	if result.has("kill"):
+		result["outcome_name"] += ": vehículo destruido" if result["kill"] == "explosion" else ": munición encendida"
 	hit_count += 1
 	total_usec += last_usec
 	last_result = result
@@ -662,7 +773,7 @@ func _finish_hit(result: Dictionary, t0: int) -> Dictionary:
 ## Eslabón, rueda o pieza externa en `p` (sistema del vehículo). Devuelve el id dañado o "".
 func _external_hit(p: Vector3, d: Vector3, profile: ArmorPenetration, distance: float, frame: int) -> String:
 	if frame == VehicleDamageLayout.Frame.HULL:
-		for track in 2:
+		for track in vehicle.belts.size():
 			if vehicle.is_track_broken(track):
 				continue
 			var belt := vehicle.belts[track]
@@ -679,8 +790,16 @@ func _external_hit(p: Vector3, d: Vector3, profile: ArmorPenetration, distance: 
 			var wheel := vehicle.road_wheels[i]
 			var center := vehicle.road_wheel_center(i)
 			var lateral := absf(p.x - center.x)
-			if lateral < vehicle.rig.track_width * 0.5 and Vector2(p.y - center.y, p.z - center.z).length() <= wheel.radius + WHEEL_REACH:
+			if lateral < vehicle.rig.track_width * 0.5 + (0.04 if vehicle.rig.wheeled else 0.0) and Vector2(p.y - center.y, p.z - center.z).length() <= (vehicle.tires.hit_radius(i) if vehicle.tires != null else wheel.radius) + WHEEL_REACH:
 				var id := "wheel_%d" % i
+				if vehicle.tires != null:
+					if vehicle.tires.stage(i) == VehicleTires.Stage.LOST:
+						continue
+					if not invulnerable:
+						vehicle.tires.hit(i, Vector2(p.y - center.y, p.z - center.z).length(), profile.caliber_mm, profile.external_damage,
+							vehicle.global_transform * p, vehicle.global_transform.basis * d)
+						_sync_wheel(i)
+					return id
 				if part_state(id) != PartState.DESTROYED:
 					_damage_component_raw(id, profile.external_damage)
 					return id
@@ -696,6 +815,10 @@ func _external_hit(p: Vector3, d: Vector3, profile: ArmorPenetration, distance: 
 
 func _region_mm(region: VehicleDamageLayout.ArmorRegion, kind: int) -> float:
 	var total := 0.0
+	# JUG-291: por la puerta abierta no hay chapa.
+	if not region.door.is_empty() and vehicle.ramp is VehicleSideDoors \
+			and (vehicle.ramp as VehicleSideDoors).is_side_open(-1 if region.door == "left" else 1):
+		return 0.0
 	for layer: Array in region.layers:
 		total += float(layer[1]) * VehicleDamageLayout.material_efficiency(String(layer[0]), kind)
 	if not region.plate.is_empty():
@@ -787,6 +910,7 @@ func _exit(p: Vector3, d: Vector3, exit: Dictionary, residual: float, profile: A
 
 
 ## JUG-230: lo que se ve cuando inicia una carga hueca en `point` (mundo; `local` en el sistema del vehículo).
+const BIG_HEAT_MM: float = 120.0
 func _fx_heat(point: Vector3, normal: Vector3, direction: Vector3, local: Vector3, region: VehicleDamageLayout.ArmorRegion,
 		profile: ArmorPenetration) -> void:
 	var spaced := not region.plate.is_empty()
@@ -795,7 +919,11 @@ func _fx_heat(point: Vector3, normal: Vector3, direction: Vector3, local: Vector
 			spaced = true
 	var standoff := HEAT_STANDOFF_M + (HEAT_SPACED_STANDOFF_M if spaced else 0.0)
 	if effects != null and is_instance_valid(effects) and effects.has_method("heat_jet"):
-		_fx("heat_jet", [point, normal, direction, standoff])
+		var args: Array = [point, normal, direction, standoff]
+		if _fx_arg_count("heat_jet") > args.size():
+			# JUG-287: un misil trae su propia bola de fuego (MissileBurst).
+			args.append(profile.caliber_mm < BIG_HEAT_MM)
+		_fx("heat_jet", args)
 	else:
 		_fx_ammo("penetration", [point, normal, direction, profile.caliber_mm], profile.kind)
 		_fx("vehicle_explosion", [vehicle, local, 0.3])
@@ -1059,7 +1187,10 @@ func _start_deflagration() -> void:
 	_fx("ammo_cookoff", [vehicle, vents, COOKOFF_SECONDS])
 	cookoff_started.emit()
 	_lethal_pending = COOKOFF_LETHAL_DELAY
-	if _rng.randf() < COOKOFF_EXPLOSION_CHANCE:
+	var lucky := _rng.randf() < COOKOFF_EXPLOSION_CHANCE
+	if _sure_explosion > 0.0:
+		_explosion_pending = _sure_explosion
+	elif lucky:
 		_explosion_pending = COOKOFF_EXPLOSION_DELAY
 
 
@@ -1067,6 +1198,8 @@ func _cookoff_explosion() -> void:
 	if invulnerable or exploded:
 		return
 	exploded = true
+	_destroy("explosión de la munición")
+	burnt = maxf(burnt, 0.6)
 	var local := _from_model(layout.component("ammo_ready").middle() if layout.component("ammo_ready") != null else Vector3(0, 1.4, 0.5),
 		VehicleDamageLayout.Frame.TURRET)
 	var definition := vehicle.definition.cookoff_explosive
@@ -1077,6 +1210,7 @@ func _cookoff_explosion() -> void:
 		# y polvo) no se dibuja si VehicleDamageEffects dibuja la del vehículo: antes se veían dos explosiones encimadas.
 		var drawn := effects != null and is_instance_valid(effects) and effects.has_method("vehicle_explosion")
 		explosions.detonate(definition, vehicle.global_transform * local, vehicle.entity_id, drawn)
+	vehicle.wreck_wheels(local, _rng.randi())
 
 
 func _destroy(reason: String) -> void:
@@ -1130,6 +1264,25 @@ func _apply_vehicle_effects() -> void:
 		vehicle.track_drag[track] = WHEEL_DRAG * broken
 
 
+## JUG-293: aire y desgaste de los neumáticos; las chispas de la llanta en lo duro.
+func _step_tires(delta: float) -> void:
+	var tires := vehicle.tires
+	var travelled := vehicle.forward_speed() * delta
+	if invulnerable:
+		return
+	tires.step(delta, travelled)
+	if not tires.any_damaged:
+		return
+	_spark_timer += delta
+	if _spark_timer < SPARK_STEP or vehicle.linear_velocity.length() < SPARK_SPEED:
+		return
+	_spark_timer = 0.0
+	for i in tires.tires.size():
+		var t := tires.tires[i]
+		if t.stage == VehicleTires.Stage.RIM and vehicle.state.wheel_contact[i] and t.softness < SPARK_SOFTNESS:
+			_fx("rim_sparks", [vehicle.state.wheel_ground[i], vehicle.linear_velocity])
+
+
 ## JUG-253: integridad de la oruga `track` (0–1; cortada 1, porque la cortada ya no agarra por otro lado).
 func track_integrity_fraction(track: int) -> float:
 	if vehicle.is_track_broken(track):
@@ -1167,7 +1320,7 @@ func _step_sputter(delta: float) -> void:
 
 ## Ruedas rotas que gastan la cinta al andar (pasadas WHEEL_WEAR_FREE): se corta en la rueda rota más atrás.
 func _step_wheel_wear(delta: float) -> void:
-	if invulnerable or destroyed:
+	if invulnerable or destroyed or vehicle.rig.wheeled:
 		return
 	var travelled := absf(vehicle.forward_speed()) * delta
 	if travelled <= 0.0:
@@ -1221,10 +1374,19 @@ func _step_repair(step: float) -> void:
 		cancel_repair("fuego: reparación cortada")
 		return
 	repair["left"] = float(repair["left"]) - step
+	if repair["kind"] == "track" and vehicle.tires != null:
+		# JUG-293: de a una rueda, la peor primero; si se corta, las ya cambiadas quedan.
+		var per := maxf(vehicle.definition.track_patch_seconds, 0.1)
+		while int(repair["changed"]) < floori((float(repair["total"]) - float(repair["left"])) / per + 0.001) and vehicle.tires.worst() >= 0:
+			repair["changed"] = int(repair["changed"]) + 1
+			change_wheel(vehicle.tires.worst())
 	if float(repair["left"]) > 0.0:
 		return
 	var kind: String = repair["kind"]
-	if kind == "track":
+	if kind == "track" and vehicle.rig.wheeled:
+		while vehicle.tires.worst() >= 0:
+			change_wheel(vehicle.tires.worst())
+	elif kind == "track":
 		vehicle.repair_track(int(repair["track"]))
 	else:
 		health["turret_ring"] = max_health["turret_ring"]
@@ -1232,7 +1394,7 @@ func _step_repair(step: float) -> void:
 		component_changed.emit("turret_ring", PartState.OK)
 	repair = {}
 	repair_finished.emit(kind)
-	if kind == "track":
+	if kind == "track" and not vehicle.rig.wheeled:
 		# La otra, si también está dañada.
 		start_track_repair()
 		if not last_repair_failure.is_empty():

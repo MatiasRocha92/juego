@@ -33,6 +33,7 @@ crater_radius = 1.8
 crater_depth = 0.7
 charge_kg = 2.2
 visual_charge_kg = 6.8
+visual_spread = 1.6
 launch_kind = 1
 flight_time_s = 8.0
 battery_distance_m = 1200.0

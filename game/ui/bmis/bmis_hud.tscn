@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/bmis/bmis_hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://game/ui/bmis/bmis_top_bar.gd" id="2_top"]
+[ext_resource type="Script" path="res://game/ui/bmis/event_feed.gd" id="3_feed"]
+[ext_resource type="Script" path="res://game/ui/bmis/bmis_monitor.gd" id="4_monitor"]
+[ext_resource type="Script" path="res://game/ui/bmis/bmis_unit_panel.gd" id="5_unit"]
+[ext_resource type="Script" path="res://game/ui/bmis/bmis_action_matrix.gd" id="6_matrix"]
+
+[node name="BmisHud" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2_top")
+
+[node name="EventFeed" type="Label" parent="."]
+layout_mode = 0
+mouse_filter = 2
+script = ExtResource("3_feed")
+
+[node name="ToolsButton" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -92.0
+offset_top = 10.0
+offset_right = -12.0
+offset_bottom = 34.0
+grow_horizontal = 0
+focus_mode = 0
+toggle_mode = true
+text = "PRUEBAS"
+tooltip_text = "Muestra u oculta el panel de pruebas"
+
+[node name="Dock" type="Control" parent="."]
+layout_mode = 0
+mouse_filter = 0
+
+[node name="Monitor" type="Control" parent="Dock"]
+script = ExtResource("4_monitor")
+
+[node name="UnitPanel" type="Control" parent="Dock"]
+script = ExtResource("5_unit")
+
+[node name="ActionMatrix" type="Control" parent="Dock"]
+script = ExtResource("6_matrix")

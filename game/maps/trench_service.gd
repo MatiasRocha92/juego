@@ -389,6 +389,32 @@ func ground_height(map: MapData, point: Vector3) -> float:
 	return ground if is_nan(trench) else minf(ground, trench)
 
 
+## JUG-284: suelo de verdad en `point` cerca de una trinchera (la rejilla de `ground_height` no trae el borde amontonado y en la
+## pared promedia): rayo contra la geometría. Lejos de toda trinchera, el terreno. Solo dibujo; en el hilo principal.
+const EXACT_MARGIN_M: float = 1.5
+const EXACT_ABOVE_M: float = 0.7
+func exact_height(map: MapData, point: Vector3) -> float:
+	var ground := map.height_at(point)
+	var near: StaticBody3D = null
+	for body: StaticBody3D in _bodies.values():
+		if not is_instance_valid(body):
+			continue
+		var grid: Dictionary = body.get_meta(SolidField.HEIGHTS_META, {})
+		if grid.is_empty():
+			continue
+		var corner := Vector2(int(grid["ix"]), int(grid["iz"])) * SolidField.CELL
+		var size := Vector2(int(grid["nx"]), int(grid["nz"])) * SolidField.CELL
+		if Rect2(corner, size).grow(EXACT_MARGIN_M).has_point(Vector2(point.x, point.z)):
+			near = body
+			break
+	if near == null or not near.is_inside_tree():
+		return ground
+	var from := Vector3(point.x, ground + EXACT_ABOVE_M, point.z)
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (Trench.DEPTH + 4.0), 1)
+	var hit := near.get_world_3d().direct_space_state.intersect_ray(query)
+	return ground_height(map, point) if hit.is_empty() else float(hit["position"].y)
+
+
 ## Trinchera (cavada o planeada) bajo `point` (en el plano; hasta PICK_MARGIN fuera del borde), o null.
 func trench_at(point: Vector3) -> Trench:
 	for trench in trenches:

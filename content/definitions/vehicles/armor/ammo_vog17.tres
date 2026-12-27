@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ArmorPenetration" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/armor_penetration.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ammo_id = "vog17_frag"
+display_name = "Granada VOG-17 de 30 mm"
+kind = 3
+caliber_mm = 30.0
+penetration_near_mm = 4.0
+near_range_m = 10.0
+penetration_far_mm = 4.0
+far_range_m = 1700.0
+ricochet_start_deg = 75.0
+ricochet_full_deg = 85.0
+core_damage = 15.0
+core_person_damage = 90.0
+spall_fragments = 4
+spall_damage = 8.0
+spall_person_damage = 30.0
+external_damage = 18.0
+track_damage = 4.0

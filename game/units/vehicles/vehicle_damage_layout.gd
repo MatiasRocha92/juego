@@ -30,11 +30,15 @@ class ArmorRegion:
 	var name: String = ""
 	var frame: int = Frame.HULL
 	var box: AABB = AABB()
+	## JUG-295: dónde está la cara de afuera a lo largo de `face` (m; tools/measure_armor_outer.gd). INF: la esquina de la caja.
+	var outer: float = INF
 	var face: Vector3 = Vector3.UP
 	## [[material, mm], …]
 	var layers: Array = []
 	## Placa externa (id de `external_parts`) que suma sobre esta región; "" ninguna.
 	var plate: String = ""
+	## JUG-291: puerta lateral que tapa esta región ("left", "right" o ""): abierta, no protege.
+	var door: String = ""
 
 
 class Component:
@@ -53,6 +57,8 @@ class Component:
 	var absorb_mm: float = 10.0
 	var fire_chance: float = 0.0
 	var ignite_chance: float = 0.0
+	## JUG-291: nombre para mostrar ("" : el común de su id).
+	var label: String = ""
 	## Punto central (sistema del modelo, torreta a 0°): de ahí sale el fuego.
 	func middle() -> Vector3:
 		return center if shape == Shape.RING else box.get_center()
@@ -161,9 +167,11 @@ func region_at(frame: int, point: Vector3, normal: Vector3, direction: Vector3 =
 ## atrás por `direction` hasta el plano exterior de la caja de la región (como mucho `max_back` m).
 static func visible_point(region: ArmorRegion, point: Vector3, direction: Vector3, max_back: float = 1.0) -> Vector3:
 	var face := region.face.normalized()
-	var outer := -INF
-	for i in 8:
-		outer = maxf(outer, region.box.get_endpoint(i).dot(face))
+	var outer := region.outer
+	if not is_finite(outer):
+		outer = -INF
+		for i in 8:
+			outer = maxf(outer, region.box.get_endpoint(i).dot(face))
 	var along := point.dot(face)
 	var rate := -direction.dot(face)
 	if along >= outer or rate < 0.1:
@@ -252,7 +260,9 @@ func _read(data: Dictionary) -> void:
 			for layer: Variant in e.get("layers", []):
 				if layer is Dictionary:
 					region.layers.append([String((layer as Dictionary).get("material", "rha")), float((layer as Dictionary).get("mm", 0.0))])
+			region.outer = float(e.get("outer", INF))
 			region.plate = String(e.get("plate", ""))
+			region.door = String(e.get("door", ""))
 			regions.append(region)
 	var parts: Variant = data.get("components")
 	if parts is Dictionary:
@@ -276,6 +286,7 @@ func _read(data: Dictionary) -> void:
 			c.absorb_mm = float(e.get("absorb_mm", 10.0))
 			c.fire_chance = float(e.get("fire_chance", 0.0))
 			c.ignite_chance = float(e.get("ignite_chance", 0.0))
+			c.label = String(e.get("label", ""))
 			components.append(c)
 	var seats: Variant = data.get("crew_seats")
 	if seats is Dictionary:

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SoundEventDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/sound/sound_event_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+event_id = "tree_trunk"
+display_name = "Tronco de árbol que se parte"
+category = 2
+volume_db = 3.0
+audible_range_m = 900.0
+pitch_random_semitones = 1.5
+volume_variation_db = 2.0
+priority = 58
+source_ids = PackedStringArray("tree:any:trunk")
+reference_distance_m = 15.0
+cooldown_s = 0.08
+max_instances = 4

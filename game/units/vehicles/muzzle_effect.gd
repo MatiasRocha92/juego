@@ -58,6 +58,10 @@ var _puff_materials: Array[ShaderMaterial] = []
 var _puff_base: Array[Vector4] = []
 
 
+## JUG-291: tamaño del fogonazo (1: cañón de 25 mm; ametralladoras, menos).
+var effect_scale: float = 1.0
+
+
 func _ready() -> void:
 	_rng.seed = hash(get_path())
 	_flame_material = ShaderMaterial.new()
@@ -121,7 +125,7 @@ func play(muzzle: Transform3D, direction: Vector3) -> void:
 	played += 1
 	var dir := direction.normalized()
 	var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-	global_transform = Transform3D(Basis.looking_at(dir, up), muzzle.origin)
+	global_transform = Transform3D(Basis.looking_at(dir, up).scaled(Vector3.ONE * effect_scale), muzzle.origin)
 	# Cada tiro distinto: la cruz gira un poco, la llama cambia de largo y de ruido.
 	_length_scale = _rng.randf_range(0.8, 1.2)
 	_flame.rotation = Vector3(0.0, 0.0, _rng.randf_range(-0.3, 0.3))

@@ -1,0 +1,1186 @@
+{
+ "asset": "res://assets/vehicles/red/btr_82a/btr_82a.glb",
+ "task": "JUG-292 / D558",
+ "units": "metros; ejes de Godot: +X derecha, +Y arriba, -Z frente; origen en el suelo en el centro del vehículo",
+ "dimensions": {
+  "hull_bounds_min": [
+   -1.4352,
+   0.5761,
+   -3.8422
+  ],
+  "hull_bounds_max": [
+   1.4352,
+   2.07,
+   3.8083
+  ]
+ },
+ "nodes": {
+  "hull": "Hull",
+  "interior": "Hull/Interior"
+ },
+ "turret": {
+  "node": "Hull/Turret",
+  "pivot": [
+   0.0,
+   1.9837,
+   -0.927
+  ]
+ },
+ "gun": {
+  "node": "Hull/Turret/Gun",
+  "pivot": [
+   0.0,
+   2.5277,
+   -0.4655
+  ],
+  "length_pivot_to_muzzle": 2.5836,
+  "barrel": {
+   "node": "Hull/Turret/Gun/GunBarrel"
+  },
+  "case_ejection_point": [
+   0.12,
+   0.2,
+   -0.35
+  ],
+  "case_ejection_dir": [
+   0.85,
+   0.4,
+   -0.35
+  ],
+  "case_ejection_space": "local",
+  "case_scene": "res://assets/vehicles/red/btr_82a/case_30mm.glb",
+  "coax_muzzle_local": [
+   0.4828,
+   0.1015,
+   -0.7483
+  ]
+ },
+ "wheeled": {
+  "steer_axles": [
+   1,
+   2
+  ],
+  "tire_width": 0.4,
+  "note": "8x8: doblan las cuatro ruedas de adelante; las de atrás son fijas. Sin oruga."
+ },
+ "wheels": [
+  {
+   "node": "Hull/Wheel_L1",
+   "type": "road_wheel",
+   "center": [
+    -1.2378,
+    0.6027,
+    -2.1802
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_L1",
+   "width": 0.4405,
+   "axle": 1
+  },
+  {
+   "node": "Hull/Wheel_L2",
+   "type": "road_wheel",
+   "center": [
+    -1.2378,
+    0.6027,
+    -0.7409
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_L2",
+   "width": 0.4405,
+   "axle": 2
+  },
+  {
+   "node": "Hull/Wheel_L3",
+   "type": "road_wheel",
+   "center": [
+    -1.2378,
+    0.6027,
+    0.9824
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_L3",
+   "width": 0.4405,
+   "axle": 3
+  },
+  {
+   "node": "Hull/Wheel_L4",
+   "type": "road_wheel",
+   "center": [
+    -1.2378,
+    0.6027,
+    2.414
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_L4",
+   "width": 0.4405,
+   "axle": 4
+  },
+  {
+   "node": "Hull/Wheel_R1",
+   "type": "road_wheel",
+   "center": [
+    1.2378,
+    0.6027,
+    -2.1802
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_R1",
+   "width": 0.4405,
+   "axle": 1
+  },
+  {
+   "node": "Hull/Wheel_R2",
+   "type": "road_wheel",
+   "center": [
+    1.2378,
+    0.6027,
+    -0.7409
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_R2",
+   "width": 0.4405,
+   "axle": 2
+  },
+  {
+   "node": "Hull/Wheel_R3",
+   "type": "road_wheel",
+   "center": [
+    1.2378,
+    0.6027,
+    0.9824
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_R3",
+   "width": 0.4405,
+   "axle": 3
+  },
+  {
+   "node": "Hull/Wheel_R4",
+   "type": "road_wheel",
+   "center": [
+    1.2378,
+    0.6027,
+    2.414
+   ],
+   "radius": 0.6027,
+   "rim_radius": 0.3037,
+   "tire": "Tire_R4",
+   "width": 0.4405,
+   "axle": 4
+  }
+ ],
+ "center_of_mass": [
+  0.0,
+  1.02,
+  0.12
+ ],
+ "side_doors": {
+  "note": "Puerta de dos hojas en cada costado, entre el segundo y el tercer eje. start/end: parte del recorrido de cada hoja al abrir (la de arriba primero, hacia adelante; la de abajo cae y queda de escalón).",
+  "doors": [
+   {
+    "side": "left",
+    "region": "hull_door_left",
+    "exit_point": [
+     -2.2,
+     0.0,
+     0.16
+    ],
+    "sill": [
+     -1.45,
+     0.62,
+     0.16
+    ],
+    "leaves": [
+     {
+      "node": "Hull/DoorUpper_L",
+      "axis_local": [
+       0.56773,
+       0.82321,
+       0.0
+      ],
+      "open_angle_deg": -125,
+      "start": 0.0,
+      "end": 0.55
+     },
+     {
+      "node": "Hull/DoorLower_L",
+      "axis_local": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "open_angle_deg": -60,
+      "start": 0.45,
+      "end": 1.0
+     }
+    ]
+   },
+   {
+    "side": "right",
+    "region": "hull_door_right",
+    "exit_point": [
+     2.2,
+     0.0,
+     0.16
+    ],
+    "sill": [
+     1.45,
+     0.62,
+     0.16
+    ],
+    "leaves": [
+     {
+      "node": "Hull/DoorUpper_R",
+      "axis_local": [
+       -0.56773,
+       0.82321,
+       0.0
+      ],
+      "open_angle_deg": 125,
+      "start": 0.0,
+      "end": 0.55
+     },
+     {
+      "node": "Hull/DoorLower_R",
+      "axis_local": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "open_angle_deg": 60,
+      "start": 0.45,
+      "end": 1.0
+     }
+    ]
+   }
+  ]
+ },
+ "troop_compartment": {
+  "capacity": 7,
+  "seats": [
+   {
+    "position": [
+     0.26,
+     0.9,
+     1.17
+    ],
+    "forward": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     -0.26,
+     0.9,
+     1.17
+    ],
+    "forward": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     0.26,
+     0.9,
+     0.76
+    ],
+    "forward": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     -0.26,
+     0.9,
+     0.76
+    ],
+    "forward": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     0.26,
+     0.9,
+     0.35
+    ],
+    "forward": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     -0.26,
+     0.9,
+     0.35
+    ],
+    "forward": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "position": [
+     0.26,
+     0.9,
+     -0.06
+    ],
+    "forward": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "exit_point": [
+   -2.2,
+   0.0,
+   0.16
+  ],
+  "floor_y": 0.73
+ },
+ "exhaust": {
+  "point": [
+   1.2,
+   1.45,
+   3.35
+  ],
+  "direction": [
+   0.35,
+   0.35,
+   0.87
+  ]
+ },
+ "smoke_launchers": {
+  "node": "Hull/Turret",
+  "tubes": [
+   {
+    "origin": [
+     -0.4212,
+     2.6086,
+     -0.9303
+    ],
+    "azimuth_deg": 28,
+    "elevation_deg": 45,
+    "side": "left"
+   },
+   {
+    "origin": [
+     -0.3096,
+     2.6559,
+     -0.879
+    ],
+    "azimuth_deg": 18,
+    "elevation_deg": 45,
+    "side": "left"
+   },
+   {
+    "origin": [
+     -0.3062,
+     2.5616,
+     -0.9773
+    ],
+    "azimuth_deg": 8,
+    "elevation_deg": 45,
+    "side": "left"
+   },
+   {
+    "origin": [
+     0.1867,
+     2.5616,
+     -0.9773
+    ],
+    "azimuth_deg": -8,
+    "elevation_deg": 45,
+    "side": "right"
+   },
+   {
+    "origin": [
+     0.1901,
+     2.6559,
+     -0.879
+    ],
+    "azimuth_deg": -18,
+    "elevation_deg": 45,
+    "side": "right"
+   },
+   {
+    "origin": [
+     0.3016,
+     2.6086,
+     -0.9303
+    ],
+    "azimuth_deg": -28,
+    "elevation_deg": 45,
+    "side": "right"
+   }
+  ]
+ },
+ "armor": {
+  "task": "JUG-292",
+  "margin": 0.12,
+  "note": "Acero de alta dureza de 5 a 10 mm (para 7,62 perforante; el frente, 12,7). Espesores aproximados de fuentes abiertas.",
+  "regions": [
+   {
+    "name": "hull_front_upper",
+    "frame": "hull",
+    "box_min": [
+     -1.45,
+     1.25,
+     -3.9
+    ],
+    "box_max": [
+     1.45,
+     1.75,
+     -2.6
+    ],
+    "face": [
+     0,
+     0.88,
+     -0.47
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 10
+     }
+    ],
+    "outer": 2.823
+   },
+   {
+    "name": "hull_windscreen",
+    "frame": "hull",
+    "box_min": [
+     -1.2,
+     1.55,
+     -2.95
+    ],
+    "box_max": [
+     1.2,
+     1.95,
+     -2.2
+    ],
+    "face": [
+     0,
+     0.6,
+     -0.8
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 10
+     }
+    ]
+   },
+   {
+    "name": "hull_front_lower",
+    "frame": "hull",
+    "box_min": [
+     -1.45,
+     0.5,
+     -3.9
+    ],
+    "box_max": [
+     1.45,
+     1.35,
+     -2.9
+    ],
+    "face": [
+     0,
+     -0.45,
+     -0.89
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 10
+     }
+    ],
+    "outer": 2.62
+   },
+   {
+    "name": "hull_roof",
+    "frame": "hull",
+    "box_min": [
+     -1.1,
+     1.85,
+     -2.4
+    ],
+    "box_max": [
+     1.1,
+     2.15,
+     3.6
+    ],
+    "face": [
+     0,
+     1,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "outer": 2.019
+   },
+   {
+    "name": "hull_rear",
+    "frame": "hull",
+    "box_min": [
+     -1.45,
+     0.6,
+     3.3
+    ],
+    "box_max": [
+     1.45,
+     2.0,
+     3.9
+    ],
+    "face": [
+     0,
+     0.1,
+     1
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "outer": 3.999
+   },
+   {
+    "name": "hull_floor",
+    "frame": "hull",
+    "box_min": [
+     -1.2,
+     0.45,
+     -3.4
+    ],
+    "box_max": [
+     1.2,
+     0.8,
+     3.7
+    ],
+    "face": [
+     0,
+     -1,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 6
+     }
+    ],
+    "outer": -0.576
+   },
+   {
+    "name": "turret_front",
+    "frame": "turret",
+    "box_min": [
+     -0.72,
+     1.9,
+     -1.7
+    ],
+    "box_max": [
+     0.72,
+     2.95,
+     -0.95
+    ],
+    "face": [
+     0,
+     0.55,
+     -0.83
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 9
+     }
+    ],
+    "outer": 2.484
+   },
+   {
+    "name": "turret_rear",
+    "frame": "turret",
+    "box_min": [
+     -0.75,
+     1.9,
+     -0.4
+    ],
+    "box_max": [
+     0.75,
+     2.95,
+     0.1
+    ],
+    "face": [
+     0,
+     0,
+     1
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "outer": -0.297
+   },
+   {
+    "name": "turret_roof",
+    "frame": "turret",
+    "box_min": [
+     -0.75,
+     2.45,
+     -1.1
+    ],
+    "box_max": [
+     0.75,
+     3.0,
+     0.1
+    ],
+    "face": [
+     0,
+     1,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 6
+     }
+    ]
+   },
+   {
+    "name": "hull_side_upper_left",
+    "frame": "hull",
+    "box_min": [
+     -1.46,
+     1.3,
+     -3.3
+    ],
+    "box_max": [
+     -0.95,
+     1.95,
+     3.6
+    ],
+    "face": [
+     -0.83,
+     0.56,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 9
+     }
+    ],
+    "outer": 1.889
+   },
+   {
+    "name": "hull_side_upper_right",
+    "frame": "hull",
+    "box_min": [
+     0.95,
+     1.3,
+     -3.3
+    ],
+    "box_max": [
+     1.46,
+     1.95,
+     3.6
+    ],
+    "face": [
+     0.83,
+     0.56,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 9
+     }
+    ],
+    "outer": 1.889
+   },
+   {
+    "name": "hull_side_lower_left",
+    "frame": "hull",
+    "box_min": [
+     -1.46,
+     0.5,
+     -3.4
+    ],
+    "box_max": [
+     -0.98,
+     1.36,
+     3.7
+    ],
+    "face": [
+     -0.99,
+     -0.1,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 9
+     }
+    ],
+    "outer": 0.913
+   },
+   {
+    "name": "hull_side_lower_right",
+    "frame": "hull",
+    "box_min": [
+     0.98,
+     0.5,
+     -3.4
+    ],
+    "box_max": [
+     1.46,
+     1.36,
+     3.7
+    ],
+    "face": [
+     0.99,
+     -0.1,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 9
+     }
+    ],
+    "outer": 0.913
+   },
+   {
+    "name": "hull_door_left",
+    "frame": "hull",
+    "box_min": [
+     -1.5,
+     0.76,
+     -0.17
+    ],
+    "box_max": [
+     -0.9,
+     1.84,
+     0.55
+    ],
+    "face": [
+     -0.96,
+     0.28,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "door": "left",
+    "outer": 1.65
+   },
+   {
+    "name": "hull_door_right",
+    "frame": "hull",
+    "box_min": [
+     0.9,
+     0.76,
+     -0.17
+    ],
+    "box_max": [
+     1.5,
+     1.84,
+     0.55
+    ],
+    "face": [
+     0.96,
+     0.28,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "door": "right",
+    "outer": 1.65
+   },
+   {
+    "name": "turret_side_left",
+    "frame": "turret",
+    "box_min": [
+     -0.78,
+     1.9,
+     -1.6
+    ],
+    "box_max": [
+     -0.3,
+     2.95,
+     0.1
+    ],
+    "face": [
+     -0.95,
+     0.3,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "outer": 1.23
+   },
+   {
+    "name": "turret_side_right",
+    "frame": "turret",
+    "box_min": [
+     0.3,
+     1.9,
+     -1.6
+    ],
+    "box_max": [
+     0.78,
+     2.95,
+     0.1
+    ],
+    "face": [
+     0.95,
+     0.3,
+     0
+    ],
+    "layers": [
+     {
+      "material": "hhs",
+      "mm": 7
+     }
+    ],
+    "outer": 1.178
+   }
+  ]
+ },
+ "components": {
+  "note": "Motor KamAZ-740 atrás, tanques a sus costados, conductor y comandante adelante, torreta de uno con su munición.",
+  "parts": [
+   {
+    "id": "engine",
+    "kind": "engine",
+    "frame": "hull",
+    "shape": "box",
+    "box_min": [
+     -0.5,
+     0.75,
+     1.95
+    ],
+    "box_max": [
+     0.5,
+     1.6,
+     3.35
+    ],
+    "health": 110,
+    "absorb_mm": 30,
+    "fire_chance": 0.15
+   },
+   {
+    "id": "transmission",
+    "kind": "transmission",
+    "frame": "hull",
+    "shape": "box",
+    "box_min": [
+     -0.35,
+     0.55,
+     1.35
+    ],
+    "box_max": [
+     0.35,
+     0.95,
+     1.95
+    ],
+    "health": 90,
+    "absorb_mm": 25
+   },
+   {
+    "id": "fuel_lower",
+    "kind": "fuel",
+    "frame": "hull",
+    "shape": "box",
+    "box_min": [
+     -1.0,
+     0.8,
+     2.0
+    ],
+    "box_max": [
+     -0.55,
+     1.5,
+     3.2
+    ],
+    "health": 55,
+    "absorb_mm": 6,
+    "fire_chance": 0.12,
+    "label": "tanque izquierdo"
+   },
+   {
+    "id": "fuel_upper",
+    "kind": "fuel",
+    "frame": "hull",
+    "shape": "box",
+    "box_min": [
+     0.55,
+     0.8,
+     2.0
+    ],
+    "box_max": [
+     1.0,
+     1.5,
+     3.2
+    ],
+    "health": 55,
+    "absorb_mm": 6,
+    "fire_chance": 0.12,
+    "label": "tanque derecho"
+   },
+   {
+    "id": "ammo_ready",
+    "kind": "ammo",
+    "frame": "turret",
+    "shape": "box",
+    "box_min": [
+     -0.62,
+     1.95,
+     -0.75
+    ],
+    "box_max": [
+     -0.25,
+     2.35,
+     -0.3
+    ],
+    "health": 40,
+    "absorb_mm": 8,
+    "ignite_chance": 0.35,
+    "label": "cintas de la torreta"
+   },
+   {
+    "id": "ammo_stowed",
+    "kind": "ammo",
+    "frame": "hull",
+    "shape": "box",
+    "box_min": [
+     -0.95,
+     0.75,
+     -1.3
+    ],
+    "box_max": [
+     -0.6,
+     1.15,
+     -0.5
+    ],
+    "health": 40,
+    "absorb_mm": 8,
+    "ignite_chance": 0.3,
+    "label": "cintas estibadas"
+   },
+   {
+    "id": "turret_ring",
+    "kind": "turret_ring",
+    "frame": "hull",
+    "shape": "ring",
+    "center": [
+     0.0,
+     1.9837,
+     -0.927
+    ],
+    "inner_radius": 0.58,
+    "outer_radius": 0.72,
+    "height": 0.14,
+    "health": 60,
+    "absorb_mm": 20
+   }
+  ]
+ },
+ "crew_seats": {
+  "note": "Conductor adelante a la izquierda, comandante a la derecha, artillero colgado bajo la torreta.",
+  "seats": [
+   {
+    "role": "driver",
+    "frame": "hull",
+    "position": [
+     -0.4,
+     0.95,
+     -2.0
+    ],
+    "forward": [
+     0,
+     0,
+     -1
+    ],
+    "hatch": [
+     -0.38,
+     1.95,
+     -1.9
+    ],
+    "exit": [
+     -2.4,
+     0.0,
+     -1.9
+    ]
+   },
+   {
+    "role": "commander",
+    "frame": "hull",
+    "position": [
+     0.4,
+     0.95,
+     -2.0
+    ],
+    "forward": [
+     0,
+     0,
+     -1
+    ],
+    "hatch": [
+     0.36,
+     1.95,
+     -1.92
+    ],
+    "exit": [
+     2.4,
+     0.0,
+     -1.9
+    ]
+   },
+   {
+    "role": "gunner",
+    "frame": "turret",
+    "position": [
+     0.0,
+     1.05,
+     -0.7
+    ],
+    "forward": [
+     0,
+     0,
+     -1
+    ],
+    "hatch": [
+     -0.61,
+     1.97,
+     0.77
+    ],
+    "exit": [
+     -2.4,
+     0.0,
+     1.6
+    ]
+   }
+  ],
+  "occupant_capsule": {
+   "height": 0.85,
+   "radius": 0.22,
+   "head_from": 0.62,
+   "legs_below": 0.18
+  }
+ },
+ "turret_hatches": {
+  "commander": [
+   0.0,
+   0.65,
+   0.5
+  ],
+  "gunner": [
+   0.0,
+   0.45,
+   -0.25
+  ]
+ },
+ "driver_hatch": {
+  "position": [
+   -0.38,
+   1.95,
+   -1.9
+  ]
+ },
+ "external_parts": {
+  "road_wheel_health": 45,
+  "road_wheel_note": "Neumático con apoyo interno: aguanta unas pocas balas; roto, la rueda baja, agarra menos y tira hacia su lado.",
+  "parts": [
+   {
+    "id": "antenna_rear",
+    "kind": "antenna",
+    "node": "Hull",
+    "box_min": [
+     0.5,
+     1.99,
+     1.1
+    ],
+    "box_max": [
+     0.72,
+     2.95,
+     1.33
+    ],
+    "health": 15,
+    "blast_break_scaled": 1.6
+   },
+   {
+    "id": "smoke_launcher_left",
+    "kind": "smoke_launcher",
+    "node": "Hull/Turret",
+    "box_min": [
+     -0.52,
+     2.36,
+     -1.06
+    ],
+    "box_max": [
+     -0.24,
+     2.72,
+     -0.7
+    ],
+    "health": 25,
+    "blast_break_scaled": 0.9,
+    "side": -1
+   },
+   {
+    "id": "smoke_launcher_right",
+    "kind": "smoke_launcher",
+    "node": "Hull/Turret",
+    "box_min": [
+     0.12,
+     2.36,
+     -1.06
+    ],
+    "box_max": [
+     0.4,
+     2.72,
+     -0.7
+    ],
+    "health": 25,
+    "blast_break_scaled": 0.9,
+    "side": 1
+   }
+  ]
+ }
+}

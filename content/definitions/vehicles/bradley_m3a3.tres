@@ -4,15 +4,19 @@
 [ext_resource type="Resource" path="res://content/definitions/vehicles/m242_25mm.tres" id="2"]
 [ext_resource type="Resource" path="res://content/definitions/vehicles/m257_smoke_m76.tres" id="3"]
 [ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_vehicle_cookoff.tres" id="4"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/tow_bgm71e.tres" id="5"]
 
 [resource]
 script = ExtResource("1")
 main_gun = ExtResource("2")
 smoke_launcher = ExtResource("3")
+missile = ExtResource("5")
 cookoff_explosive = ExtResource("4")
 vehicle_id = "bradley_m3a3"
 display_name = "M3A3 Bradley"
 mass_kg = 30000.0
+push_tree_radius = 0.3
+push_tree_height = 10.5
 engine_power_kw = 447.0
 max_speed_road_kmh = 61.0
 max_speed_field_kmh = 45.0
@@ -33,6 +37,8 @@ gun_max_elevation_deg = 65.0
 gun_elevation_speed_deg = 30.0
 stabilized = true
 passenger_capacity = 8
+medical_evacuation = true
+medical_kits = 8
 ramp_lower_seconds = 6.0
 ramp_raise_seconds = 8.0
 ramp_max_speed_kmh = 5.0

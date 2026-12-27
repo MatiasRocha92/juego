@@ -1,0 +1,69 @@
+class_name KeyHelp
+extends RefCounted
+
+## JUG-297: las teclas del juego por tema, para el menú de Esc. Si cambia una tecla, se cambia acá.
+## F1–F5 son del panel de comandante (etapa 5 del HUD); las de prueba van desde F6.
+
+const SECTIONS: Array[Array] = [
+	["Selección", [
+		["Clic / arrastrar", "Elegir soldados o vehículos"],
+		["Doble clic", "El escuadrón entero"],
+		["Mayús + clic", "Añadir o quitar"],
+		["Esc", "Soltar la selección; sin nada elegido, este menú"],
+	]],
+	["Cámara", [
+		["W A S D", "Mover"],
+		["Q / E", "Girar"],
+		["Rueda", "Acercar y alejar"],
+		["Clic en el mapa", "Llevar la cámara ahí"],
+		["R", "Ocultar o mostrar los tejados (mapas del creador)"],
+	]],
+	["Soldados", [
+		["Clic derecho", "Mover; sobre un enemigo, atacar; sobre un caído, atenderlo; sobre un vehículo propio, subir"],
+		["Doble clic derecho", "Ir corriendo"],
+		["Mayús + clic der.", "Trotar apuntando"],
+		["Ctrl + clic der.", "Tomar posiciones en la cobertura más cercana"],
+		["Ctrl + Mayús + clic der.", "Paso sigiloso"],
+		["Alt + clic der.", "Fuego de supresión"],
+		["Clic en una casa", "Entrar, entrada táctica, agresiva o defenderla"],
+		["Espacio", "Detener"],
+		["H", "Alto el fuego / fuego a discreción"],
+		["Z", "Cuerpo a tierra (corriendo, se lanza)"],
+		["T / Supr", "Trazar una trinchera / cancelarla o borrarla"],
+	]],
+	["Vehículos", [
+		["Clic derecho", "Mover (con Mayús, punto de paso)"],
+		["Alt + clic der.", "Disparar ahí"],
+		["M", "Misil; después, clic derecho sobre el blanco"],
+		["G", "Granadas de humo"],
+		["V", "Humo de motor (en la próxima etapa, V abre la vista del artillero)"],
+		["B", "Rampa o puertas"],
+		["U", "Desembarcar o embarcar"],
+		["X", "Evacuación médica: juntar a los heridos cercanos y atenderlos a bordo (Bradley)"],
+		["P", "Abandonar el vehículo"],
+		["Espacio", "Detener"],
+	]],
+	["Pruebas", [
+		["F6", "Explosión en el cursor"],
+		["F7 / Mayús + F7", "Mortero o artillería en el cursor / cuál"],
+		["F8", "Contenido gráfico sí o no"],
+		["F9", "Gran calibre a los elegidos"],
+		["F10", "Por qué deciden los elegidos"],
+		["F11", "Dónde les pueden ver"],
+		["F12", "Volver al creador de mapas"],
+		["Mayús + F10", "Líneas de visión de todos"],
+		["Mayús + F11", "Coberturas"],
+		["Mayús + F12", "Reiniciar"],
+		["1 … 0, Tab", "Añadir soldados y heridos de prueba, cambiar de bando"],
+		["U / J / K", "Cámara lenta (sin vehículo elegido) / humo fino / daño de las piezas"],
+	]],
+]
+
+
+static func plain_text() -> String:
+	var lines := PackedStringArray()
+	for section in SECTIONS:
+		lines.append("— %s —" % section[0])
+		for row: Array in section[1]:
+			lines.append("%s: %s" % [row[0], row[1]])
+	return "\n".join(lines)

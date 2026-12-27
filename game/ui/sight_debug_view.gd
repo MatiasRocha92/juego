@@ -50,7 +50,7 @@ func setup(units: Array[Soldier], selection: SelectionController, registry: Enti
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_F3:
+	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_F10 and event.shift_pressed:
 		show_all = not show_all
 		get_viewport().set_input_as_handled()
 

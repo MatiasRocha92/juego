@@ -39,12 +39,20 @@ extends Resource
 @export var coast_deceleration: float = 1.2
 ## Cuánto puede cambiar la aceleración por segundo (m/s³): la fuerza sube de a poco.
 @export var max_jerk: float = 6.0
+@export_group("Árboles")
+## JUG-280: árboles que voltea y aplasta: radio del tronco al pie y alto máximos (m). Radio 0: ninguno (vehículos sin blindaje).
+@export var push_tree_radius: float = 0.0
+@export var push_tree_height: float = 10.5
 @export_group("Giro en marcha")
 ## JUG-215: andando, el giro (steer) pide una velocidad de giro del casco, no una diferencia fija de
 ## orugas: a baja velocidad hasta `max_turn_rate_deg`; más rápido, la que da `max_lateral_accel_g`
 ## (ω = a / v: el radio crece con la velocidad). Parado sigue girando en el lugar (pivot_track_speed_kmh).
 @export var max_turn_rate_deg: float = 30.0
 @export var max_lateral_accel_g: float = 0.4
+## JUG-291: vehículo de ruedas (rig con `wheeled`): radio de giro mínimo (m; 0: oruga, gira en el lugar) y lo que tarda el
+## volante (grados por segundo de la primera rueda).
+@export var min_turn_radius: float = 0.0
+@export var wheel_steer_rate_deg: float = 30.0
 ## Velocidad que se pierde con el giro a fondo (fracción): la potencia que consume el giro.
 @export_range(0.0, 0.6) var turn_speed_loss: float = 0.15
 ## Fracción de la potencia que frena la oruga interna que la transmisión pasa a la externa
@@ -67,13 +75,22 @@ extends Resource
 
 ## Arma principal (JUG-214); null: sin arma.
 @export var main_gun: VehicleWeaponDefinition
+## JUG-291: ametralladora coaxial (el rig trae `coax_muzzle_local`); null: no tiene.
+@export var coax_gun: VehicleWeaponDefinition
+## JUG-295: lanzagranadas automático de la torreta (el rig trae `grenade_launcher`); null: no tiene.
+@export var grenade_launcher: VehicleWeaponDefinition
 ## JUG-216: lanzagranadas de humo y humo de motor; null: no tiene.
 @export var smoke_launcher: VehicleSmokeLauncherDefinition
+## JUG-286: misiles (TOW); null: no tiene.
+@export var missile: MissileDefinition
 
 @export_group("Rampa y tropas")
 ## JUG-225: pasajeros que lleva (asientos del compartimento en el rig). Solo dato: los soldados todavía no
 ## suben.
 @export var passenger_capacity: int = 0
+## JUG-298: sirve para la evacuación médica (VehicleMedevac) y cuántas curas lleva su botiquín.
+@export var medical_evacuation: bool = false
+@export var medical_kits: int = 0
 ## Segundos de la rampa trasera hidráulica para bajar (cerrada → apoyada) y para subir (sin dato
 ## publicado: estimación, ver JUG-225).
 @export var ramp_lower_seconds: float = 6.0
@@ -171,6 +188,10 @@ func max_speed_mps(on_road: bool) -> float:
 func max_yaw_rate(speed: float) -> float:
 	var rate := deg_to_rad(max_turn_rate_deg)
 	var speed_abs := absf(speed)
+	# JUG-291: con ruedas el giro sale de la marcha (quieto no gira): la tasa que da el radio mínimo.
+	if min_turn_radius > 0.0:
+		speed_abs = maxf(speed_abs, 1.0)
+		return minf(speed_abs / min_turn_radius, max_lateral_accel_g * 9.81 / speed_abs)
 	if speed_abs < 0.01:
 		return rate
 	return minf(rate, max_lateral_accel_g * 9.81 / speed_abs)

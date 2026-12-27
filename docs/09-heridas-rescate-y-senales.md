@@ -170,4 +170,6 @@ Estas pruebas se ejecutarán al implementar el módulo; escribirlas aquí no las
 
 Son propuestas, no requisitos añadidos automáticamente a la primera entrega. Humo no bloquea balas por defecto; máscara visual y oclusión lógica deben concordar. No tratar al médico como invisible a la IA enemiga.
 
+## Evacuación en vehículo (D577, D578, JUG-298)
 
+El jugador la pide con el botón del vehículo que la admite (hoy, el Bradley). Junta a los heridos propios a menos de 40 m del pie de la rampa. El crítico recibe antes la RCP; el abatido y el estabilizado van arrastrados, con los mismos plazos de este documento; al que no llegaría vivo se lo trata en el lugar. A bordo sigue corriendo el sangrado y atiende una persona de a un herido. No crea curación nueva: usa las mismas acciones, con el botiquín del vehículo.

@@ -10,9 +10,10 @@ extends RefCounted
 ## `parameters[SECONDS_PARAMETER]`, opcional, la duración en segundos. En ADVANCE_BY_BOUNDS,
 ## `target_position` es el destino del avance. En CPR, `target_entity_id` es el compañero crítico
 ## al que reanimar (D101); en TREAT, el compañero abatido al que tratar (D102).
+## EVACUATE (JUG-298) lleva al abatido `target_entity_id` hasta la rampa del vehículo que lo evacua.
 ## DIVE no lleva destino: solicita lanzarse al suelo desde la velocidad real de carrera.
 
-enum Kind { MOVE, STOP, ATTACK, TAKE_COVER, SET_FIRE_STANCE, OCCUPY_COVER_LINE, SUPPRESS, ADVANCE_BY_BOUNDS, CPR, TREAT, DIVE }
+enum Kind { MOVE, STOP, ATTACK, TAKE_COVER, SET_FIRE_STANCE, OCCUPY_COVER_LINE, SUPPRESS, ADVANCE_BY_BOUNDS, CPR, TREAT, DIVE, EVACUATE }
 
 const STANCE_PARAMETER: String = "stance"
 const SECONDS_PARAMETER: String = "seconds"

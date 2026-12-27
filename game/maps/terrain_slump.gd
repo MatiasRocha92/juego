@@ -29,37 +29,49 @@ static func relax(map: MapData, area: Rect2i, blocked: Callable = Callable()) ->
 		return Rect2i()
 	var heights := map.heights
 	var side := map.side()
-	var skip := {}
-	if blocked.is_valid():
-		for iz in range(box.position.y, box.end.y):
-			for ix in range(box.position.x, box.end.x):
-				var index := iz * side + ix
-				if bool(blocked.call(index)):
-					skip[index] = true
+	# JUG-288: `blocked` se pregunta solo donde algo va a caer, y desde la segunda vuelta se miran solo los vértices que
+	# cambiaron o tienen un vecino que cambió (los demás darían lo mismo que la vez anterior): igual resultado.
+	var asked := {}
+	var width := box.size.x
+	var awake := PackedByteArray()
+	awake.resize(width * box.size.y)
+	awake.fill(1)
 	var changed := Rect2i()
 	for round in MAX_ROUNDS:
 		var moved := false
 		for iz in range(box.position.y, box.end.y):
 			for ix in range(box.position.x, box.end.x):
-				var index := iz * side + ix
-				if skip.has(index):
+				var spot := (iz - box.position.y) * width + ix - box.position.x
+				if awake[spot] == 0:
 					continue
+				awake[spot] = 0
+				var index := iz * side + ix
 				for offset in NEIGHBOURS:
 					var nx := ix + offset.x
 					var nz := iz + offset.y
 					if nx < box.position.x or nz < box.position.y or nx >= box.end.x or nz >= box.end.y:
 						continue
 					var other := nz * side + nx
-					if skip.has(other):
-						continue
 					var limit := TALUS_M if offset.x == 0 or offset.y == 0 else TALUS_DIAGONAL_M
 					var excess := heights[index] - heights[other] - limit
 					if excess <= 0.002:
 						continue
+					if blocked.is_valid():
+						if not asked.has(index):
+							asked[index] = bool(blocked.call(index))
+						if asked[index]:
+							break
+						if not asked.has(other):
+							asked[other] = bool(blocked.call(other))
+						if asked[other]:
+							continue
 					var amount := excess * SHARE * 0.5
 					heights[index] -= amount
 					heights[other] += amount
 					moved = true
+					for wz in range(maxi(box.position.y, mini(iz, nz) - 1), mini(box.end.y, maxi(iz, nz) + 2)):
+						for wx in range(maxi(box.position.x, mini(ix, nx) - 1), mini(box.end.x, maxi(ix, nx) + 2)):
+							awake[(wz - box.position.y) * width + wx - box.position.x] = 1
 					var cells := Rect2i(mini(ix, nx), mini(iz, nz), absi(nx - ix) + 1, absi(nz - iz) + 1)
 					changed = cells if changed.size == Vector2i.ZERO else changed.merge(cells)
 		if not moved:

@@ -1538,13 +1538,16 @@ func _test_main_game_selection() -> void:
 	var h := LabHarness.new(tree, PLAY_SCENE)
 	var lab := await h.open() as MapLab
 	var force := lab.vehicle_force
-	check(force != null and force.vehicles.size() == 1, "la partida tiene un Bradley del Bando A")
+	check(force != null and force.vehicles.size() == 3 and force.vehicles[1].definition.vehicle_id == "btr_82a"
+		and force.vehicles[2].definition.vehicle_id == "bmp_2m", "la partida tiene un Bradley del Bando A, y un BTR y un BMP-2M del Bando B")
 	if force == null or force.vehicles.is_empty():
 		h.lab.queue_free()
 		await h.dispose()
 		return
 	var v := force.vehicles[0]
 	await h.wait_physics(60)
+	for each in force.vehicles:
+		check(absf(each.global_position.y) < 0.4 and absf(each.global_position.z) < 62.0, "%s está entero sobre el mapa (%s)" % [each.entity_id, each.global_position.snappedf(0.1)])
 	lab.tactical_camera.center_on(v.global_position + Vector3(0.0, 0.0, -6.0))
 	lab.tactical_camera.use_orthographic(70.0)
 	await tree.process_frame

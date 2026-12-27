@@ -113,8 +113,9 @@ func mouse_button(position: Vector2, pressed: bool, shift: bool = false,
 	viewport.push_input(event)
 
 
-func key(keycode: Key) -> void:
+func key(keycode: Key, shift: bool = false) -> void:
 	var event := InputEventKey.new()
+	event.shift_pressed = shift
 	event.keycode = keycode
 	event.pressed = true
 	viewport.push_input(event)

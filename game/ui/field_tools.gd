@@ -73,6 +73,8 @@ var _control_button := Button.new()
 var _casualty_buttons: Dictionary = {}
 var _test_buttons: Dictionary = {}
 var _hint := Label.new()
+var _panel: PanelContainer
+var _column: VBoxContainer
 
 
 func setup(lab: Lab) -> void:
@@ -83,6 +85,7 @@ func setup(lab: Lab) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel := PanelContainer.new()
 	add_child(panel)
+	panel.name = "Panel"
 	var column := VBoxContainer.new()
 	panel.add_child(column)
 	var row := HBoxContainer.new()
@@ -127,6 +130,8 @@ func setup(lab: Lab) -> void:
 	column.add_child(_hint)
 	_refresh()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, PANEL_MARGIN)
+	_panel = panel
+	_column = column
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 
@@ -290,3 +295,14 @@ func _refresh() -> void:
 			_hint.text = "Vida infinita: %s de prueba\nClic en suelo; clic derecho o Esc: terminar" % FACTION_NAMES[placing_faction]
 	else:
 		_hint.text = "Elige un bando o un herido para añadir soldados"
+
+
+## JUG-297: controles de prueba de quien lo usa (guardar el campo, tejados…), al pie de este panel.
+func add_extra(control: Control) -> void:
+	_column.add_child(control)
+
+
+## Baja el panel `pixels` (el HUD BMIS tiene su botón «PRUEBAS» en esa esquina).
+func set_top_margin(pixels: float) -> void:
+	_panel.offset_top = pixels
+	_panel.offset_bottom = pixels

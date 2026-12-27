@@ -58,6 +58,8 @@ class Flight:
 	var to: Transform3D
 	## Salto corto: pose de partida y de llegada, y cuánto dura el vuelo.
 	var start: Transform3D
+	## JUG-294: dónde estaba el casco: la que quedó apoyada encima baja con él cuando pierde las ruedas.
+	var hull: Transform3D
 	var pop_seconds: float = 0.8
 	var pop_up: float = 4.0
 	var fire_id: int = -1
@@ -101,6 +103,7 @@ func launch(vehicle: Node3D, tossed: bool, rng: RandomNumberGenerator, overlay: 
 			f.points.append(f.box.get_endpoint(k))
 	turret.visible = false
 	f.start = f.copy.global_transform
+	f.hull = vehicle.global_transform
 	var up := vehicle.global_transform.basis.y.normalized()
 	if tossed:
 		# JUG-234: hacia un costado del casco (±35°), a TOSS_LAND_M del centro del casco: la rapidez de lado sale del
@@ -146,6 +149,8 @@ func step(delta: float, space: PhysicsDirectSpaceState3D, rng: RandomNumberGener
 			flights.remove_at(i)
 			continue
 		f.age += delta
+		if not f.tossed and is_instance_valid(f.vehicle):
+			_carry(f)
 		if f.resting:
 			i += 1
 			continue
@@ -216,6 +221,19 @@ func step(delta: float, space: PhysicsDirectSpaceState3D, rng: RandomNumberGener
 		f.velocity = Vector3.ZERO
 		i += 1
 	return landed
+
+
+## JUG-294: lleva con el casco lo que ya cayó encima de él.
+func _carry(f: Flight) -> void:
+	var now := f.vehicle.global_transform
+	if now.is_equal_approx(f.hull):
+		return
+	var moved := now * f.hull.affine_inverse()
+	f.hull = now
+	f.start = moved * f.start
+	f.to = moved * f.to
+	if f.resting:
+		f.copy.global_transform = f.to
 
 
 ## JUG-234: dónde va el origen de la copia para que, con la orientación `target` (sin escala) alineada a la normal

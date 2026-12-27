@@ -53,6 +53,20 @@ const VEHICLE_PARTS: Array[Dictionary] = [
 	{"part": "cookoff", "name": "deflagración de la munición", "category": SoundEventDefinition.Category.EXPLOSIONS, "provisional": &"roar",
 		"trigger": "cuando la munición de adentro empieza a quemarse (antes de la explosión, si explota)"},
 ]
+## JUG-291: en un vehículo de ruedas, estas partes se llaman y suenan distinto.
+const WHEELED_PARTS: Dictionary = {
+	"tracks": {"name": "neumáticos", "provisional": &"tires"},
+	"track_break": {"name": "neumático reventado", "provisional": &"tire_burst", "trigger": "cuando revienta un neumático o se sale la goma"},
+}
+## JUG-293: partes que solo tienen los vehículos de ruedas.
+const WHEELED_ONLY: Array[Dictionary] = [
+	{"part": "puncture", "name": "neumático pinchado", "category": SoundEventDefinition.Category.IMPACTS, "provisional": &"tire_hiss",
+		"trigger": "cuando una bala agujerea un neumático (el aire que se escapa)"},
+	{"part": "flat_tire", "name": "goma desinflada o rota", "category": SoundEventDefinition.Category.AMBIENCE, "provisional": &"tire_flap", "loop": true,
+		"trigger": "en bucle mientras anda sobre una goma desinflada o reventada"},
+	{"part": "rim", "name": "llanta sin goma", "category": SoundEventDefinition.Category.AMBIENCE, "provisional": &"rim", "loop": true,
+		"trigger": "en bucle mientras anda apoyado en una llanta"},
+]
 ## Por nombre de rango: el nombre que viene de la definición gana a uno armado desde otra.
 const NAME_OWN: int = 3
 const NAME_PARENT: int = 2
@@ -200,7 +214,11 @@ func _vehicle(definition: VehicleDefinition, path: String) -> void:
 	if definition.vehicle_id.is_empty():
 		return
 	var name := definition.display_name if not definition.display_name.is_empty() else _humanize(definition.vehicle_id)
-	for spec: Dictionary in VEHICLE_PARTS:
+	var parts := VEHICLE_PARTS.duplicate()
+	if definition.min_turn_radius > 0.0:
+		parts.append_array(WHEELED_ONLY)
+	for part: Dictionary in parts:
+		var spec: Dictionary = part.merged(WHEELED_PARTS.get(part["part"], {}), true) if definition.min_turn_radius > 0.0 else part
 		var source := _make(SoundSource.vehicle_key(definition.vehicle_id, str(spec["part"])), SoundSource.KIND_VEHICLE,
 			definition.vehicle_id, name, spec["category"], "vehicles", spec["provisional"], str(spec["trigger"]))
 		source.part = str(spec["part"])
@@ -211,8 +229,16 @@ func _vehicle(definition: VehicleDefinition, path: String) -> void:
 		_add(source, NAME_OWN if not definition.display_name.is_empty() else NAME_ID)
 	if definition.main_gun != null:
 		describe(definition.main_gun, path)
+		if definition.main_gun.second_feed != null:
+			describe(definition.main_gun.second_feed, path)
+	if definition.coax_gun != null:
+		describe(definition.coax_gun, path)
+	if definition.grenade_launcher != null:
+		describe(definition.grenade_launcher, path)
 	if definition.smoke_launcher != null:
 		describe(definition.smoke_launcher, path, name)
+	if definition.missile != null:
+		describe(definition.missile, path)
 	if definition.cookoff_explosive != null:
 		describe(definition.cookoff_explosive, path, "Explosión de %s (munición)" % name)
 

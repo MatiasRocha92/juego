@@ -8,15 +8,12 @@ const MAX_LOG_LINES: int = 8
 ## Soldados con ficha detallada; del resto solo se cuenta cuántos hay.
 const MAX_DETAILED_UNITS: int = 4
 const REFRESH_SECONDS: float = 0.2
-const HELP_TEXT: String = "Clic / arrastrar: seleccionar · doble clic: su escuadrón\nShift: añadir o quitar · Esc: ninguno\nClic en una casa: entrar, entrada táctica o agresiva (granadas)\nClic derecho: mover (sobre enemigo: atacar; sobre compañero caído: RCP o tratarlo)\nDoble clic derecho en el suelo: ir corriendo\nMayús + clic derecho: trotar apuntando (algo más despacio)\nClic derecho junto a una cobertura o dentro de una casa: agruparse a cubierto sin tomar posiciones (azul: dónde)\nCtrl + clic derecho: tomar posiciones en la cobertura más cercana (verde: dónde)\nAlt + clic derecho: fuego de supresión\nBotón «Avance» del escuadrón: directo o táctico (por saltos, cubriéndose); «Saltos»: sucesivos o alternos\nZ: al suelo (corriendo se lanza)\nEspacio: detener · H: alto el fuego / fuego a discreción\nWASD · Q/E · rueda: cámara · clic en el minimapa: centrarla\nF3: líneas de visión de todos · F4: coberturas · F5: reiniciar · F6: explosión de prueba en el cursor\nF7: mortero/artillería en el cursor (Mayús+F7: cuál) · F8: contenido gráfico · F9: gran calibre a los seleccionados · F10: por qué deciden los seleccionados · F11: dónde le pueden ver (lo que sabe) · T: trazar una trinchera (la cava uno de los seleccionados y los demás montan guardia; T sobre una sin terminar: que la sigan) · Supr: cancelar la obra / borrar la trinchera bajo el cursor (mapas del creador) · R: ocultar o mostrar los tejados (mapas del creador) · Campo de pruebas: «Disparo de prueba» (clic: bala o explosión)"
+## JUG-297: las teclas están en el menú de Esc (`KeyHelp`); F1–F5 quedan para el panel de comandante.
+const HELP_FOLDED_TEXT: String = "Esc: menú, teclas y ayudas"
 
-## JUG-181 (D415): con la interfaz escalada a la pantalla la lista entera de teclas no entra; empieza
-## plegada en una línea y F1 la muestra u oculta.
-const HELP_FOLDED_TEXT: String = "F1: ver todas las teclas"
-const HELP_SHOWN_TEXT: String = "F1: ocultar las teclas"
+## Cada aviso que entra al registro (lo muestra el HUD BMIS).
+signal logged(text: String)
 
-## Si se ve la lista entera de teclas (F1).
-var help_shown: bool = false
 var _registry: EntityRegistry
 var _cover: CoverService
 var _autonomous_cover: AutonomousCover
@@ -51,15 +48,9 @@ func _exit_tree() -> void:
 	_echo.stop()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_F1:
-		toggle_help()
-		get_viewport().set_input_as_handled()
-
-
-func toggle_help() -> void:
-	help_shown = not help_shown
+## JUG-297: el HUD BMIS esconde este panel; el registro y el recuadro de selección siguen.
+func set_panel_visible(on: bool) -> void:
+	($Panel as Control).visible = on
 	_refresh()
 
 
@@ -89,6 +80,7 @@ func set_selection_rect(rect: Rect2) -> void:
 
 func add_log(text: String) -> void:
 	_echo.write(text)
+	logged.emit(text)
 	for line in text.split("\n"):
 		_log_lines.append(line)
 	while _log_lines.size() > MAX_LOG_LINES:
@@ -219,7 +211,7 @@ static func activity(unit: Soldier, cover: CoverService = null) -> String:
 
 
 func _process(delta: float) -> void:
-	if _selected_ids.is_empty():
+	if _selected_ids.is_empty() or not info_label.is_visible_in_tree():
 		return
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
@@ -230,8 +222,7 @@ func _refresh() -> void:
 	_refresh_left = REFRESH_SECONDS
 	if info_label == null:
 		return
-	var help := HELP_SHOWN_TEXT + "\n" + HELP_TEXT if help_shown else HELP_FOLDED_TEXT
-	var sections := PackedStringArray([help, _selection_text(), "\n".join(_log_lines)])
+	var sections := PackedStringArray([HELP_FOLDED_TEXT, _selection_text(), "\n".join(_log_lines)])
 	info_label.text = "\n\n".join(sections)
 
 

@@ -32,7 +32,8 @@ func _run() -> void:
 	lab.tactical_camera.use_orthographic(22.0)
 	lab.tactical_camera.rotate_yaw(160.0)
 	var key := InputEventKey.new()
-	key.keycode = KEY_F3
+	key.keycode = KEY_F10
+	key.shift_pressed = true
 	key.pressed = true
 	root.push_input(key)
 	for i in SETTLE_FRAMES:

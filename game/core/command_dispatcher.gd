@@ -8,7 +8,8 @@ signal command_resolved(result: CommandResult)
 signal message(text: String)
 
 const MAX_TARGET_OFFSET: float = 0.75
-const MAX_TARGET_HEIGHT_OFFSET: float = 0.5
+## JUG-295: en un mapa plano el navmesh queda justo 0,5 m sobre el suelo: con 0,5 un punto a −0,0001 se rechazaba.
+const MAX_TARGET_HEIGHT_OFFSET: float = 0.55
 const HISTORY_LIMIT: int = 200
 const MAX_IDS_IN_SUMMARY: int = 4
 ## Finales que se resumen sin listar IDs: son el resultado esperado.
@@ -161,6 +162,8 @@ func submit(command: Command) -> CommandResult:
 				_apply_aid(command, actors, result, CasualtyCare.Kind.CPR)
 			Command.Kind.TREAT:
 				_apply_aid(command, actors, result, CasualtyCare.Kind.TREAT)
+			Command.Kind.EVACUATE:
+				_apply_aid(command, actors, result, CasualtyCare.Kind.EVACUATE)
 	return _record(result, command.is_quiet())
 
 

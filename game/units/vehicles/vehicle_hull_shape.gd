@@ -71,6 +71,11 @@ func _build(rig: VehicleRig, model: Node3D) -> bool:
 		var extra := TrackedVehicle._model_node(model, path)
 		if extra != null:
 			hull_skip.append(extra)
+	for door in rig.side_doors:
+		for leaf in door.leaves:
+			var extra := TrackedVehicle._model_node(model, leaf.node_name)
+			if extra != null:
+				hull_skip.append(extra)
 	hull_faces = _faces(model, model, hull_skip, to_vehicle)
 	if hull_faces.is_empty():
 		return false
@@ -80,7 +85,8 @@ func _build(rig: VehicleRig, model: Node3D) -> bool:
 	var floor_y := bounds.position.y
 	var half := maxf(absf(bounds.position.x), absf(bounds.end.x))
 	var strips: Array[Vector3] = []
-	if inner > 0.1 and inner < half - 0.05:
+	# JUG-291: con ruedas no hay cinta que dejar libre: la panza de los costados sale de la malla (guardabarros).
+	if not rig.wheeled and inner > 0.1 and inner < half - 0.05:
 		strips = [Vector3(-half, -inner, track_top), Vector3(-inner, inner, floor_y), Vector3(inner, half, track_top)]
 	else:
 		strips = [Vector3(-half, half, floor_y)]

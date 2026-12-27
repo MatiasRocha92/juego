@@ -51,6 +51,35 @@ class WheelSpec:
 	## Centro en el sistema del vehículo. En las de rodaje, con la suspensión en caída máxima.
 	var center: Vector3 = Vector3.ZERO
 	var radius: float = 0.3
+	## JUG-291: vehículo de ruedas: eje (1 el de adelante) y si dobla.
+	var axle: int = 0
+	var steered: bool = false
+	## JUG-293: radio de la llanta y nodo de la goma (vacío: sin goma aparte).
+	var rim_radius: float = 0.15
+	var tire_node: String = ""
+
+
+## JUG-291: hoja de una puerta lateral: nodo, eje (sistema del nodo), ángulo abierta (rad) y parte del recorrido
+## total (0–1) en que se mueve.
+class DoorLeaf:
+	extends RefCounted
+	var node_name: String = ""
+	var axis: Vector3 = Vector3.UP
+	var open_angle: float = 0.0
+	var start: float = 0.0
+	var end: float = 1.0
+
+
+## JUG-291: puerta lateral: lado (−1 izquierda, +1 derecha), punto de salida al pie, umbral y hojas.
+class SideDoor:
+	extends RefCounted
+	var side: int = -1
+	var region: String = ""
+	var exit_point: Vector3 = Vector3.ZERO
+	var sill: Vector3 = Vector3.ZERO
+	## JUG-295: hacia dónde da (sistema del vehículo).
+	var out: Vector3 = Vector3.LEFT
+	var leaves: Array[DoorLeaf] = []
 
 
 ## JUG-216: tubo de un lanzagranadas de humo: boca respecto del aro de la torreta (torreta a 0°), dirección
@@ -113,6 +142,8 @@ var smoke_tubes: Array[SmokeTube] = []
 var has_exhaust: bool = false
 var exhaust_point: Vector3 = Vector3.ZERO
 var exhaust_direction: Vector3 = Vector3.UP
+## JUG-286: caja de misiles del rig («tow_launcher»: node, pivot, raised_rotation_z_deg y tubes); vacío: no tiene.
+var missile_launcher: Dictionary = {}
 ## JUG-225: rampa trasera (has_ramp false: el vehículo no tiene). Ángulos en rad (rotation.x del nodo de la
 ## rampa respecto del casco); puntas y caja de choque en el sistema local del nodo de la rampa.
 var has_ramp: bool = false
@@ -123,6 +154,17 @@ var ramp_open_angle: float = 0.0
 var ramp_max_open_angle: float = 0.0
 var ramp_tips: PackedVector3Array = PackedVector3Array()
 var ramp_box: AABB = AABB()
+## JUG-291: vehículo de ruedas (sin oruga) y ancho del neumático (m); puertas laterales (vacío: no tiene) y boca de la
+## coaxial en el sistema del cañón (INF: no tiene).
+var wheeled: bool = false
+var tire_width: float = 0.3
+var side_doors: Array[SideDoor] = []
+var coax_muzzle: Vector3 = Vector3.INF
+## JUG-295: lanzagranadas de la torreta («grenade_launcher»: node, pivot y muzzle_local): nodo, muñón respecto del aro (INF:
+## no tiene) y boca en su sistema.
+var grenade_node: String = ""
+var grenade_pivot: Vector3 = Vector3.INF
+var grenade_muzzle: Vector3 = Vector3.ZERO
 ## JUG-225: compartimento de tropas: asientos (sistema del casco), punto de salida al pie de la rampa,
 ## caja que la colisión del casco deja libre (tamaño cero: ninguna) y nodos del interior.
 var seats: Array[SeatSpec] = []
@@ -212,8 +254,19 @@ func apply_json(text: String, definition: VehicleDefinition) -> bool:
 		spec.center = center
 		spec.side = -1 if spec.center.x < 0.0 else 1
 		spec.radius = float(wheel_data.get("radius", definition.road_wheel_radius))
+		# JUG-293: llanta y nodo de la goma (dentro del de la rueda).
+		spec.rim_radius = float(wheel_data.get("rim_radius", spec.radius * 0.55))
+		spec.tire_node = String(wheel_data.get("tire", ""))
 		parsed_wheels.append(spec)
-	if not _has_full_running_gear(parsed_wheels):
+	var wheeled_data: Variant = data.get("wheeled")
+	wheeled = wheeled_data is Dictionary
+	if wheeled:
+		var steer_axles: Array = (wheeled_data as Dictionary).get("steer_axles", [1])
+		tire_width = float((wheeled_data as Dictionary).get("tire_width", tire_width))
+		for k in parsed_wheels.size():
+			parsed_wheels[k].axle = int((raw_wheels as Array)[k].get("axle", 0))
+			parsed_wheels[k].steered = steer_axles.any(func(a: Variant) -> bool: return int(a) == parsed_wheels[k].axle)
+	elif not _has_full_running_gear(parsed_wheels):
 		warnings.append("rig.json: a algún lado le falta piñón, tensora o ruedas de rodaje")
 		return false
 	model_faces_plus_z = flip
@@ -223,6 +276,10 @@ func apply_json(text: String, definition: VehicleDefinition) -> bool:
 	track_thickness = float(track.get("link_thickness", track.get("thickness", track_thickness)))
 	track_clearance = float(track.get("clearance_wheel_to_inner_face", 0.0))
 	link_scene = String(track.get("link_scene", ""))
+	if wheeled:
+		track_width = tire_width
+		track_thickness = 0.0
+		track_clearance = 0.0
 	var center_x: Variant = track.get("center_x")
 	if center_x is Dictionary:
 		var sign_flip := -1.0 if flip else 1.0
@@ -267,6 +324,9 @@ func apply_json(text: String, definition: VehicleDefinition) -> bool:
 		var barrel_data: Variant = gun_data.get("barrel")
 		if barrel_data is Dictionary:
 			barrel_node = String((barrel_data as Dictionary).get("node", barrel_node))
+		var coax: Variant = _vector(gun_data.get("coax_muzzle_local"), flip)
+		if coax != null:
+			coax_muzzle = coax
 		case_scene = String(gun_data.get("case_scene", data.get("case_scene", "")))
 		var eject: Variant = _vector(gun_data.get("case_ejection_point"), flip)
 		var eject_dir: Variant = _vector(gun_data.get("case_ejection_dir"), flip)
@@ -304,8 +364,19 @@ func apply_json(text: String, definition: VehicleDefinition) -> bool:
 					var size := (s as Vector3).abs()
 					hull_boxes.append(AABB((c as Vector3) - size * 0.5, size))
 	_read_smoke(data, flip)
+	if data.get("tow_launcher") is Dictionary and not flip:
+		missile_launcher = data["tow_launcher"]
 	if not flip:
 		_read_ramp(data)
+		_read_side_doors(data)
+	var grenades: Variant = data.get("grenade_launcher")
+	if grenades is Dictionary:
+		var at: Variant = _vector((grenades as Dictionary).get("pivot"), flip)
+		var mouth: Variant = _vector((grenades as Dictionary).get("muzzle_local"), flip)
+		if at != null and mouth != null:
+			grenade_node = String((grenades as Dictionary).get("node", ""))
+			grenade_pivot = (at as Vector3) - turret_pivot
+			grenade_muzzle = mouth
 	var com: Variant = _vector(data.get("center_of_mass"), flip)
 	center_of_mass = com if com != null else Vector3(0.0, (hull_min.y + deck) * 0.5, road_wheel_mid_z())
 	return true
@@ -493,6 +564,40 @@ func _read_ramp(data: Dictionary) -> void:
 		var high: Variant = _vector(t.get("free_box_max"), false)
 		if low != null and high != null:
 			compartment_free_box = AABB((low as Vector3).min(high as Vector3), ((high as Vector3) - (low as Vector3)).abs())
+
+
+## JUG-291: "side_doors": {"doors": [{"side", "region", "exit_point", "sill", "out" (hacia dónde da; por defecto, su costado), "leaves": [{"node", "axis_local",
+## "open_angle_deg", "start", "end"}]}]}.
+func _read_side_doors(data: Dictionary) -> void:
+	var block: Variant = data.get("side_doors")
+	if not block is Dictionary or not (block as Dictionary).get("doors") is Array:
+		return
+	for entry: Variant in (block as Dictionary)["doors"]:
+		if not entry is Dictionary:
+			continue
+		var d: Dictionary = entry
+		var exit: Variant = _vector(d.get("exit_point"), false)
+		if exit == null or not d.get("leaves") is Array:
+			warnings.append("rig.json: puerta lateral sin «exit_point» o sin «leaves»")
+			continue
+		var door := SideDoor.new()
+		door.side = -1 if String(d.get("side", "left")) == "left" else 1
+		door.region = String(d.get("region", ""))
+		door.exit_point = exit
+		var sill: Variant = _vector(d.get("sill"), false)
+		door.sill = sill if sill != null else exit
+		var out: Variant = _vector(d.get("out"), false)
+		door.out = (out as Vector3).normalized() if out != null else Vector3(door.side, 0.0, 0.0)
+		for raw: Variant in d["leaves"]:
+			var axis: Variant = _vector((raw as Dictionary).get("axis_local"), false)
+			var leaf := DoorLeaf.new()
+			leaf.node_name = String((raw as Dictionary).get("node", ""))
+			leaf.axis = (axis as Vector3).normalized() if axis != null else Vector3.UP
+			leaf.open_angle = deg_to_rad(float((raw as Dictionary).get("open_angle_deg", 90.0)))
+			leaf.start = float((raw as Dictionary).get("start", 0.0))
+			leaf.end = float((raw as Dictionary).get("end", 1.0))
+			door.leaves.append(leaf)
+		side_doors.append(door)
 
 
 func _read_depression(value: Variant, flip: bool) -> void:

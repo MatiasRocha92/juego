@@ -36,6 +36,8 @@ extends Node
 ## Pendiente (F8-3, F8-4): daño de los escombros al caer, coberturas y portales nuevos.
 
 signal navigation_dirty
+## JUG-280: en `box` un escombro dejó de tapar el paso.
+signal passable_changed(box: AABB)
 signal structure_changed(structure: DestructibleStructure)
 ## F8-4 (JUG-116, D308): una brecha por la que cabe una persona pasó a ser un portal del edificio.
 signal breach_opened(structure: DestructibleStructure, portal_id: String)
@@ -1162,6 +1164,25 @@ func _standing_trees(point: Vector3) -> Array[StaticBody3D]:
 		if body != null and body.has_meta(STANDING_TREE) and body.global_position.distance_squared_to(point) < TREE_NEAR * TREE_NEAR:
 			out.append(body)
 	return out
+
+
+## JUG-280: el escombro `rubble` deja de tapar el paso y de dar cobertura (un blindado lo aplastó).
+func make_passable(rubble: StaticBody3D) -> void:
+	var bounds: AABB = rubble.get_meta(&"rubble_aabb", AABB(rubble.global_position - Vector3.ONE, Vector3.ONE * 2.0))
+	rubble.set_meta(&"rubble_small", true)
+	rubble.set_meta(&"rubble_aabb", _body_bounds(rubble))
+	disturb(bounds)
+	if rubble.collision_layer != WORLD_LAYER:
+		return
+	rubble.collision_layer = SMALL_RUBBLE_LAYER
+	for child in rubble.get_children():
+		if child is CoverVolume:
+			rubble.remove_child(child)
+			child.queue_free()
+	if cover != null:
+		cover.prune_dead()
+	passable_changed.emit(bounds)
+	navigation_dirty.emit()
 
 
 ## Si el tramo más grueso de la pieza quedó casi vertical.

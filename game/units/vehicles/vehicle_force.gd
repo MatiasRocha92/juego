@@ -5,10 +5,10 @@ extends Node3D
 ## conductor (VehicleDriver, con la navegación de vehículos compartida) y su artillero (VehicleGunner),
 ## comparte proyectiles, vainas y daño por explosión, y recibe las órdenes de la selección del jugador
 ## (SelectionController / CommandInput): ir en formación, punto de paso, disparar a un punto, detener.
-## No es IA: los vehículos solo hacen lo que se les ordena (los soldados todavía no montan). Dibuja
-## anillos y rutas de los seleccionados (VehicleOrderView) y un panel chico con su estado.
+## No es IA: los vehículos solo hacen lo que se les ordena. Dibuja anillos y rutas de los seleccionados
+## (VehicleOrderView); los botones y el estado los muestra el HUD BMIS (JUG-298).
 ## Quien cambia la geometría llama a `invalidate_area` (cráteres, casas, trincheras, objetos sueltos).
-## JUG-225: B (CommandInput) o el botón del panel bajan o suben la rampa trasera de los seleccionados.
+## JUG-225: B (CommandInput) o la tecla de la matriz bajan o suben la rampa trasera de los seleccionados.
 
 signal message(text: String)
 
@@ -30,6 +30,13 @@ var view := VehicleOrderView.new()
 var projectiles := VehicleProjectiles.new()
 var cases := CaseEjector.new()
 var blast_damage := VehicleBlastDamage.new()
+## JUG-286: misiles en vuelo, y si el próximo clic derecho marca un blanco para el misil.
+var missiles := MissileProjectiles.new()
+## JUG-296: por qué se negó el último misil ("" si salió la orden).
+var last_missile_refusal: String = ""
+var missile_aiming: bool = false
+## JUG-280: voltea y aplasta los árboles chicos (sin `breaker` no hace nada).
+var tree_pusher := VehicleTreePusher.new()
 var sound: SoundService
 ## JUG-216: humo de la escaramuza (vista) y su dibujo volumétrico; se pasan a cada vehículo nuevo.
 var smoke: SmokeService
@@ -41,17 +48,14 @@ var damage_effects: VehicleDamageEffects
 
 var _height: Callable
 var _cases_ready: bool = false
-var _status_label: Label
-var _status_panel: PanelContainer
-## JUG-253: panel de daño del primer vehículo elegido y botón de reparar orugas.
-var damage_panel: VehicleDamagePanel
-var _repair_button: Button
-var _ramp_button: Button
-var _evacuate_button: Button
-## JUG-258: subir y bajar a la infantería, escolta, y la cobertura de la partida para los que bajan.
-var _dismount_button: Button
-var _escort_button: Button
+var _cases_by_weapon: Dictionary = {}
+## JUG-258: la cobertura de la partida, para los que bajan.
 var cover: CoverService
+## JUG-298: atención a heridos y despachador (con los dos, los vehículos que lo admiten evacúan heridos) y los soldados
+## de la partida (() -> Array[Soldier]).
+var care: CasualtyCare
+var dispatcher: CommandDispatcher
+var soldiers: Callable
 
 
 ## `bounds`: rectángulo del mapa (x, z); `height`: (x, z) -> y del terreno sin edificios.
@@ -65,10 +69,23 @@ func setup(explosions: ExplosionService, bounds: Rect2, height: Callable, sound_
 	projectiles.name = "VehicleProjectiles"
 	projectiles.explosions = explosions
 	add_child(projectiles)
+	projectiles.faction_of = func(id: String) -> String:
+		for v in vehicles:
+			if is_instance_valid(v) and v.entity_id == id:
+				return faction_by_vehicle.get(v, "")
+		return ""
+	missiles.name = "Missiles"
+	missiles.explosions = explosions
+	if smoke_volumes != null and not smoke_volumes.volumes.is_empty():
+		missiles.smoke_volumes = smoke_volumes
+	add_child(missiles)
 	cases.name = "Cases"
 	add_child(cases)
 	blast_damage.name = "VehicleBlastDamage"
 	add_child(blast_damage)
+	tree_pusher.name = "TreePusher"
+	tree_pusher.vehicles = vehicles
+	add_child(tree_pusher)
 	if explosions != null:
 		blast_damage.setup(explosions)
 	damage_effects = VehicleDamageEffects.new()
@@ -78,7 +95,6 @@ func setup(explosions: ExplosionService, bounds: Rect2, height: Callable, sound_
 	damage_effects.solids = solids
 	add_child(damage_effects)
 	blast_damage.set_effects(damage_effects)
-	_build_status_panel()
 
 
 ## Agrega un vehículo de `definition` apoyado en `ground_point` mirando a `yaw` (rad).
@@ -90,12 +106,19 @@ func spawn(definition: VehicleDefinition, ground_point: Vector3, yaw: float, id:
 	v.place_on_ground(ground_point, yaw)
 	blast_damage.register(v)
 	if v.gun != null:
-		if not _cases_ready and definition.main_gun != null:
-			cases.setup(definition.main_gun, v.rig.case_scene)
-			_cases_ready = true
 		v.gun.projectiles = projectiles
-		v.gun.cases = cases
+		v.gun.cases = _cases_for(definition.main_gun, v.rig.case_scene)
 		v.gun.fired.connect(_on_fired.bind(v))
+	for extra in v.extra_guns():
+		extra.projectiles = projectiles
+	if v.missile_launcher != null:
+		v.missile_launcher.projectiles = missiles
+		v.missile_launcher.registry = missiles.registry
+		v.missile_launcher.faction_id = faction_id
+		missiles.warm_up(v.missile_launcher.definition)
+		v.missile_launcher.refused.connect(func(reason: String) -> void: message.emit("[VEH] %s, %s: %s" % [id, definition.missile.short_name, reason]))
+		v.missile_launcher.impacted.connect(func(result: Dictionary) -> void:
+			message.emit("[VEH] %s, %s: %s" % [id, definition.missile.short_name, result.get("outcome_name", "impacto")]))
 	if smoke != null:
 		v.set_smoke_services(smoke, smoke_volumes if smoke_volumes != null and not smoke_volumes.volumes.is_empty() else null)
 	vehicles.append(v)
@@ -105,13 +128,56 @@ func spawn(definition: VehicleDefinition, ground_point: Vector3, yaw: float, id:
 		sound.register_vehicle(v)
 	faction_by_vehicle[v] = faction_id
 	navigation.vehicles.append(v)
+	# La navegación es de todos: cuenta con voltear un árbol solo si todos pueden.
+	navigation.pushable = func(body: Node) -> bool: return tree_pusher.breaker != null and vehicles.all(func(each: TrackedVehicle) -> bool: return not is_instance_valid(each) or TreeBreaker.is_pushable(body, each.definition))
 	var driver := VehicleDriver.attach(v, navigation)
 	drivers[v] = driver
 	driver.stuck.connect(func(_point: Vector3, reason: String) -> void: message.emit("[VEH] %s atascado: %s" % [id, reason]))
 	gunners[v] = VehicleGunner.attach(v)
 	if v.crew != null:
 		v.crew.dismount_group.cover = cover
+		if definition.medical_evacuation and care != null and dispatcher != null:
+			var medevac := VehicleMedevac.new()
+			medevac.name = "Medevac"
+			v.crew.add_child(medevac)
+			medevac.setup(v, faction_id, care, dispatcher, soldiers)
+			medevac.message.connect(func(text: String) -> void: message.emit(text))
+			v.crew.medevac = medevac
 	return v
+
+
+## Vainas de cada arma (cada calibre tiene su malla): la primera usa `cases`.
+func _cases_for(weapon: VehicleWeaponDefinition, model_path: String) -> CaseEjector:
+	if not _cases_by_weapon.has(weapon):
+		var ejector := cases
+		if _cases_ready:
+			ejector = CaseEjector.new()
+			ejector.name = "Cases_%s" % weapon.weapon_id
+			add_child(ejector)
+		ejector.setup(weapon, model_path)
+		_cases_ready = true
+		_cases_by_weapon[weapon] = ejector
+	return _cases_by_weapon[weapon]
+
+
+## JUG-291, JUG-292: pasa los de `list` a su siguiente arma o munición (explosiva, perforante, coaxial, lanzagranadas, en ronda).
+func cycle_weapon(list: Array[TrackedVehicle]) -> void:
+	for v in list:
+		if is_instance_valid(v) and v.weapon_choices() > 1:
+			gunners[v].cancel()
+			v.cycle_weapon()
+
+
+## JUG-291: qué puerta lateral usan: automático, izquierda, derecha, las dos (en ronda).
+func cycle_doors(list: Array[TrackedVehicle]) -> void:
+	var mode := -1
+	for v in list:
+		if not is_instance_valid(v) or not v.ramp is VehicleSideDoors:
+			continue
+		var doors := v.ramp as VehicleSideDoors
+		if mode < 0:
+			mode = (doors.door_mode + 1) % VehicleSideDoors.MODE_NAMES.size()
+		doors.set_door_mode(mode)
 
 
 ## Los que el jugador puede seleccionar (los de su bando).
@@ -125,10 +191,12 @@ func selectable() -> Array[TrackedVehicle]:
 
 func set_selected(list: Array[TrackedVehicle]) -> void:
 	selected.assign(list)
+	missile_aiming = missile_aiming and not list.is_empty()
 
 
 ## Ir a `point` (con `queue`, como punto de paso); varios, en formación. Devuelve el lugar de cada uno.
 func order_move(list: Array[TrackedVehicle], point: Vector3, queue: bool = false) -> PackedVector3Array:
+	_stop_loading(list, "el vehículo se va")
 	return VehicleFormation.order_move(list, drivers, point, queue, _height)
 
 
@@ -137,6 +205,43 @@ func order_fire(list: Array[TrackedVehicle], point: Vector3) -> bool:
 	for v in list:
 		gunners[v].fire_at(point)
 	return not list.is_empty()
+
+
+## JUG-286: M o el botón: levanta las cajas TOW y espera el clic derecho sobre el blanco; otra vez, cancela y las baja.
+func toggle_missile_aim(list: Array[TrackedVehicle]) -> bool:
+	var able := list.filter(func(v: TrackedVehicle) -> bool: return is_instance_valid(v) and v.missile_launcher != null)
+	missile_aiming = not missile_aiming and not able.is_empty()
+	for v: TrackedVehicle in able:
+		if missile_aiming:
+			drivers[v].stop()
+			v.missile_launcher.raise()
+		elif v.missile_launcher.missile == null:
+			gunners[v].cancel()
+			v.missile_launcher.stow()
+	return missile_aiming
+
+
+## JUG-286: un misil (uno por orden) contra el vehículo `target` o el punto: tira el primero de `list` que puede.
+func order_missile(list: Array[TrackedVehicle], point: Vector3, target: TrackedVehicle = null) -> bool:
+	missile_aiming = false
+	last_missile_refusal = ""
+	var reason := "ningún vehículo con misiles"
+	var follower: TrackedVehicle = null
+	for v in list:
+		if not is_instance_valid(v) or v.missile_launcher == null:
+			continue
+		reason = v.missile_launcher.refusal_for(point, target)
+		if reason.is_empty():
+			drivers[v].stop()
+			return gunners[v].fire_missile(point, target)
+		if follower == null:
+			follower = v
+	# JUG-290: aunque no se pueda tirar ahora, la torreta queda siguiendo al vehículo marcado.
+	if follower != null and target != null:
+		gunners[follower].follow(target)
+	last_missile_refusal = reason
+	message.emit("[VEH] Misil: %s" % reason)
+	return false
 
 
 func order_stop(list: Array[TrackedVehicle]) -> void:
@@ -170,6 +275,7 @@ func order_engine_smoke(list: Array[TrackedVehicle]) -> bool:
 ## JUG-225: baja la rampa trasera si alguno de `list` la tiene cerrada o subiendo; si no, la sube en todos.
 ## Devuelve true si ahora bajan.
 func order_ramp(list: Array[TrackedVehicle]) -> bool:
+	_stop_loading(list, "se pidió la rampa")
 	var lower := false
 	for v in list:
 		if is_instance_valid(v) and v.ramp != null and (v.ramp.is_closed() or v.ramp.state == VehicleRamp.State.RAISING):
@@ -204,9 +310,10 @@ func order_evacuate(list: Array[TrackedVehicle]) -> bool:
 ## JUG-258: con pasajeros adentro, bajan (abanico detrás de la rampa); si no, suben los que bajaron de cada vehículo.
 ## Devuelve cuántos bajan o suben.
 func order_dismount(list: Array[TrackedVehicle]) -> int:
+	_stop_loading(list, "se pidió bajar o subir gente")
 	var inside := false
 	for v in list:
-		if is_instance_valid(v) and v.crew != null and _passengers_inside(v) > 0:
+		if is_instance_valid(v) and v.crew != null and passengers_inside(v) > 0:
 			inside = true
 	var total := 0
 	for v in list:
@@ -216,17 +323,49 @@ func order_dismount(list: Array[TrackedVehicle]) -> int:
 	return total
 
 
-## JUG-258: `soldiers` suben a `v` (del mismo bando): caminan a la rampa y entran de a uno hasta llenar los asientos.
-func order_embark(v: TrackedVehicle, soldiers: Array[Soldier]) -> int:
+## JUG-258: `riders` suben a `v` (del mismo bando): caminan a la rampa y entran de a uno hasta llenar los asientos.
+func order_embark(v: TrackedVehicle, riders: Array[Soldier]) -> int:
 	if not is_instance_valid(v) or v.crew == null:
 		return 0
+	_stop_loading([v] as Array[TrackedVehicle], "suben otros")
 	var own: Array[Soldier] = []
-	for s in soldiers:
+	for s in riders:
 		if s != null and s.faction_id == faction_by_vehicle.get(v, ""):
 			own.append(s)
 	var n := v.crew.embark_soldiers(own)
 	message.emit("[VEH] %d suben a %s%s" % [n, v.entity_id, "" if n == own.size() else " (no hay asiento para todos)"])
 	return n
+
+
+## JUG-298: evacuación médica de los vehículos de `list` que la admiten; si alguno ya está en eso, la corta en todos.
+## Devuelve cuántos empezaron.
+func order_medevac(list: Array[TrackedVehicle]) -> int:
+	var able: Array[VehicleMedevac] = []
+	for v in list:
+		if is_instance_valid(v) and v.crew != null and v.crew.medevac != null:
+			able.append(v.crew.medevac)
+	if able.any(func(m: VehicleMedevac) -> bool: return m.is_active()):
+		for medevac in able:
+			medevac.cancel()
+		return 0
+	var started := 0
+	for medevac in able:
+		var reason := medevac.start()
+		if reason.is_empty():
+			started += 1
+			if medevac.is_loading():
+				drivers[medevac.vehicle].stop()
+		else:
+			message.emit("[MED] %s: %s" % [medevac.vehicle.entity_id, reason])
+	return started
+
+
+## Otra orden del jugador manda sobre la carga de heridos en curso (lo que ya está a bordo se sigue atendiendo cuando
+## se vuelva a pedir).
+func _stop_loading(list: Array[TrackedVehicle], reason: String) -> void:
+	for v in list:
+		if is_instance_valid(v) and v.crew != null and v.crew.medevac != null and v.crew.medevac.is_loading():
+			v.crew.medevac.cancel(reason)
 
 
 ## JUG-258: los de afuera siguen al vehículo en dos filas cuando anda (o se quedan en sus puestos).
@@ -242,7 +381,7 @@ func toggle_escort(list: Array[TrackedVehicle]) -> bool:
 	return on
 
 
-func _passengers_inside(v: TrackedVehicle) -> int:
+func passengers_inside(v: TrackedVehicle) -> int:
 	var n := 0
 	for role: String in v.crew.occupants:
 		if role.begins_with("passenger_") and v.crew.is_capable(role):
@@ -300,7 +439,6 @@ static func in_rect(camera: Camera3D, candidates: Array[TrackedVehicle], rect: R
 
 func _process(_delta: float) -> void:
 	view.update_view(vehicles, selected, drivers)
-	_update_status()
 
 
 ## JUG-251: el sonido del disparo (y del motor, orugas, lanzahumos y daño) lo pone SoundService.register_vehicle.
@@ -308,150 +446,16 @@ func _on_fired(_muzzle: Transform3D, _direction: Vector3, _shooter: TrackedVehic
 	pass
 
 
-## Panel chico (abajo a la izquierda, junto al panel de escuadrones) con el estado de los vehículos
-## seleccionados; oculto sin selección.
-func _build_status_panel() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "VehicleHud"
-	add_child(layer)
-	_status_panel = PanelContainer.new()
-	_status_panel.name = "VehiclePanel"
-	_status_panel.theme = DevTheme.shared()
-	var style := DevTheme.box(Color(DevTheme.PANEL, 0.78), DevTheme.LINE, 0, 4)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 3
-	style.content_margin_bottom = 3
-	_status_panel.add_theme_stylebox_override("panel", style)
-	_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_panel.anchor_top = 1.0
-	_status_panel.anchor_bottom = 1.0
-	_status_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_status_panel.offset_left = 12
-	_status_panel.offset_bottom = -12
-	_status_panel.visible = false
-	layer.add_child(_status_panel)
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_panel.add_child(box)
-	_status_label = Label.new()
-	_status_label.name = "VehicleStatus"
-	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(_status_label)
-	# JUG-225: botón de la rampa trasera (como la tecla B).
-	_ramp_button = Button.new()
-	_ramp_button.name = "RampButton"
-	_ramp_button.text = "Bajar rampa (B)"
-	_ramp_button.focus_mode = Control.FOCUS_NONE
-	_ramp_button.tooltip_text = "Baja o sube la rampa trasera (tecla B)"
-	_ramp_button.visible = false
-	_ramp_button.pressed.connect(func() -> void: order_ramp(selected))
-	box.add_child(_ramp_button)
-	# JUG-226: botón de evacuar (como la tecla P).
-	_evacuate_button = Button.new()
-	_evacuate_button.name = "EvacuateButton"
-	_evacuate_button.text = "Evacuar (P)"
-	_evacuate_button.focus_mode = Control.FOCUS_NONE
-	_evacuate_button.tooltip_text = "Los ocupantes bajan por la rampa y las escotillas (tecla P; otra vez cancela)"
-	_evacuate_button.visible = false
-	_evacuate_button.pressed.connect(func() -> void: order_evacuate(selected))
-	box.add_child(_evacuate_button)
-	# JUG-258: subir y bajar a la infantería (tecla U) y escolta.
-	_dismount_button = Button.new()
-	_dismount_button.name = "DismountButton"
-	_dismount_button.text = "Desembarcar (U)"
-	_dismount_button.focus_mode = Control.FOCUS_NONE
-	_dismount_button.tooltip_text = "Los pasajeros bajan por la rampa en abanico; otra vez, suben (tecla U). Para subir a otros: selecciónalos y clic derecho sobre el vehículo"
-	_dismount_button.visible = false
-	_dismount_button.pressed.connect(func() -> void: order_dismount(selected))
-	box.add_child(_dismount_button)
-	_escort_button = Button.new()
-	_escort_button.name = "EscortButton"
-	_escort_button.toggle_mode = true
-	_escort_button.button_pressed = true
-	_escort_button.text = "Escoltar detrás"
-	_escort_button.focus_mode = Control.FOCUS_NONE
-	_escort_button.tooltip_text = "Los que bajaron siguen al vehículo detrás en dos filas cuando anda (el vehículo va despacio)"
-	_escort_button.visible = false
-	_escort_button.toggled.connect(func(_on: bool) -> void: toggle_escort(selected))
-	box.add_child(_escort_button)
-	_repair_button = Button.new()
-	_repair_button.name = "RepairButton"
-	_repair_button.text = "Reparar orugas"
-	_repair_button.focus_mode = Control.FOCUS_NONE
-	_repair_button.tooltip_text = "Reparación en el campo: el vehículo quieto, lleva el tiempo de la ficha"
-	_repair_button.visible = false
-	_repair_button.pressed.connect(func() -> void: order_repair(selected))
-	box.add_child(_repair_button)
-	damage_panel = VehicleDamagePanel.new()
-	damage_panel.anchor_top = 1.0
-	damage_panel.anchor_bottom = 1.0
-	damage_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	damage_panel.offset_bottom = -12
-	_status_panel.get_parent().add_child(damage_panel)
-
-
-func _update_status() -> void:
-	if _status_panel == null:
-		return
-	_status_panel.visible = not selected.is_empty()
-	var first: TrackedVehicle = null
-	for v in selected:
-		if is_instance_valid(v):
-			first = v
-			break
-	damage_panel.set_vehicle(first)
-	if damage_panel.visible:
-		damage_panel.offset_left = _status_panel.position.x + _status_panel.size.x + 8.0
-	if selected.is_empty():
-		_repair_button.visible = false
-		return
-	var lines: PackedStringArray = []
-	for v in selected.slice(0, 4):
-		lines.append("%s · %.0f km/h · %s" % [v.entity_id, v.forward_speed() * 3.6, status_text(v)])
-		if gunners[v].status != VehicleGunner.Status.IDLE:
-			lines.append("   torreta: %s" % gunners[v].status_name())
-		if v.ramp != null and not v.ramp.is_closed():
-			lines.append("   rampa: %s" % v.ramp.state_name())
-		if v.damage_model != null and v != first and v.damage_model.overall_text() != "OPERATIVO":
-			lines.append("   daño: %s" % v.damage_model.status_text())
-	if selected.size() > 4:
-		lines.append("… y %d más" % (selected.size() - 4))
-	_status_label.text = "\n".join(lines)
-	var ramps := 0
-	var lowering := false
-	for v in selected:
-		if is_instance_valid(v) and v.ramp != null:
-			ramps += 1
-			lowering = lowering or v.ramp.is_closed() or v.ramp.state == VehicleRamp.State.RAISING
-	_ramp_button.visible = ramps > 0
-	_ramp_button.text = "Bajar rampa (B)" if lowering else "Subir rampa (B)"
-	var occupied := 0
-	var evacuating := false
-	for v in selected:
-		if is_instance_valid(v) and v.crew != null and v.crew.count() > 0:
-			occupied += 1
-			evacuating = evacuating or v.crew.is_evacuating()
-	_evacuate_button.visible = occupied > 0
-	var inside := 0
-	var outside := 0
-	var escort := true
-	for v in selected:
-		if is_instance_valid(v) and v.crew != null:
-			inside += _passengers_inside(v)
-			outside += v.crew.dismount_group.count()
-			escort = v.crew.dismount_group.escort_enabled
-	_dismount_button.visible = inside > 0 or outside > 0
-	_dismount_button.text = "Desembarcar (U)" if inside > 0 else "Embarcar (U)"
-	_escort_button.visible = outside > 0
-	_escort_button.set_pressed_no_signal(escort)
-	var worn := false
-	for v in selected:
-		if is_instance_valid(v) and v.damage_model != null:
-			for track in 2:
-				worn = worn or v.is_track_broken(track) or v.state.track_integrity[track] < v.definition.track_integrity
-	_repair_button.visible = worn
-	_evacuate_button.text = "Cancelar evacuación (P)" if evacuating else "Evacuar (P)"
+## JUG-297: lo que hace `v` ahora, en renglones (HUD BMIS): la marcha, la torreta y la rampa o las puertas.
+func activity_lines(v: TrackedVehicle) -> PackedStringArray:
+	var lines := PackedStringArray([status_text(v)])
+	if gunners[v].status != VehicleGunner.Status.IDLE:
+		lines.append("torreta: %s" % gunners[v].status_name())
+	if v.ramp != null and not v.ramp.is_closed():
+		lines.append("%s: %s" % ["puertas" if v.ramp is VehicleSideDoors else "rampa", v.ramp.state_name()])
+	if v.crew != null and v.crew.medevac != null and v.crew.medevac.is_active():
+		lines.append(v.crew.medevac.status_text())
+	return lines
 
 
 ## Estado de la orden de `v` en pocas palabras (panel y pruebas).

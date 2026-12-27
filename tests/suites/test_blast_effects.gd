@@ -508,6 +508,9 @@ func _check_partial_cut(lab: MapLab) -> void:
 		if lab.craters.make_crater("BE09-%d" % made, lab.map.on_ground(at), 2.2, 0.8):
 			made += 1
 	var partial := terrain.partial_cut_rebuilds - partial_before
+	# JUG-291: los surcos de un vehículo suben a la colisión con demora; se cierran antes de comparar.
+	if lab.terrain_ruts != null:
+		lab.terrain_ruts.flush()
 	var collision := terrain._collision.duplicate()
 	var faces: Array[PackedVector3Array] = []
 	for entry: Dictionary in terrain._cut_cache:
@@ -673,13 +676,16 @@ func _check_open_ground() -> void:
 	await tree.process_frame
 
 
-## JUG-259 (video de artillería en cámara lenta): las explosiones grandes eligen una de cinco formas con su semilla
-## visual; las chicas, siempre la de siempre. La mariposa tira los chorros hacia los dos costados de un eje y la
+## JUG-259 (video de artillería en cámara lenta): las explosiones grandes eligen una de diez formas (JUG-282) con su
+## semilla visual, sin repetir las últimas; las chicas, siempre la de siempre. La mariposa tira los chorros hacia los dos costados de un eje y la
 ## columna los tira casi derechos. El fluido (sin GPU no corre, pero arma sus chorros igual) agrega lóbulos de hollín
 ## y una columna que sube derecho hasta cerca del alto pedido.
 func _check_styles() -> void:
 	var probe := ExplosionEffect.new()
-	var counts := PackedInt32Array([0, 0, 0, 0, 0])
+	var counts := PackedInt32Array()
+	counts.resize(ExplosionEffect.STYLE_NAMES.size())
+	var recent: Array[int] = []
+	var repeats := 0
 	var columns := 0
 	var root155 := pow(ARTILLERY_155.visual_kg(), 1.0 / 3.0)
 	for i in 400:
@@ -687,21 +693,34 @@ func _check_styles() -> void:
 		rng.seed = 1000 + i * 7919
 		probe._choose_style(ARTILLERY_155.visual_kg(), root155, rng)
 		counts[probe.style] += 1
+		repeats += 1 if recent.has(probe.style) else 0
+		recent.append(probe.style)
+		if recent.size() > ExplosionEffect.NO_REPEAT:
+			recent.pop_front()
 		if probe.column_m > 0.0:
 			columns += 1
 	var all_styles := true
 	for c in counts:
 		all_styles = all_styles and c >= 400 * 0.06
-	check(all_styles and columns > 200 and columns < 380,
-		"JUG-259: el 155 elige entre las cinco formas (abanico, mariposa, columna, hollín, tierra: %s) y %d de 400 llevan columna blanca" % [str(counts), columns])
+	check(all_styles and repeats == 0 and columns > 50 and columns < 200,
+		"JUG-282: el 155 elige entre las diez formas (%s), sin repetir las tres últimas, y %d de 400 llevan columna blanca" % [str(counts), columns])
 	var mortar82: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_mortar_82.tres")
-	var small_fan := true
-	for i in 50:
+	var small := {}
+	var small_ok := true
+	for i in 200:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5 + i
 		probe._choose_style(mortar82.visual_kg(), pow(mortar82.visual_kg(), 1.0 / 3.0), rng)
-		small_fan = small_fan and probe.style == ExplosionEffect.Style.FAN and probe.column_m == 0.0
-	check(small_fan, "JUG-259: el mortero de 82 (%.1f kg visuales) siempre con la forma de siempre y sin columna" % mortar82.visual_kg())
+		small[probe.style] = true
+		small_ok = small_ok and probe.column_m == 0.0 and ExplosionEffect.SMALL_STYLE_WEIGHTS[probe.style] > 0.0
+	check(small_ok and small.size() == 7, "JUG-282: el mortero de 82 (%.1f kg visuales) usa siete formas, sin las de proyectil grande ni columna" % mortar82.visual_kg())
+	var grenade: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_m67.tres")
+	probe._choose_style(grenade.visual_kg(), 0.5, RandomNumberGenerator.new())
+	check(probe.style == ExplosionEffect.Style.FAN and probe.column_m == 0.0, "JUG-282: la granada, siempre la de siempre")
+	var m120: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_mortar_120.tres")
+	var a152: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_artillery_152.tres")
+	check(is_equal_approx(m120.visual_kg(), 6.8) and is_equal_approx(m120.visual_spread, 1.6) and a152.visual_kg() > 10.0 and is_equal_approx(a152.charge_kg, 6.8) and is_equal_approx(m120.charge_kg, 2.2),
+		"JUG-282: el de 120 se ve como el 152 de antes, el 152 más grande, y el daño de los dos no cambia")
 	probe.free()
 	# Chorros de la mariposa y de la columna.
 	var parent := Node3D.new()
@@ -719,8 +738,18 @@ func _check_styles() -> void:
 	var column := ExplosionEffect.spawn(parent, Vector3(20, 0, 0), ARTILLERY_155, null, 78)
 	var steep := not column.jet_velocities.is_empty()
 	for v in column.jet_velocities:
-		steep = steep and v.normalized().y > cos(deg_to_rad(20.0))
-	check(steep and column.column_m > 7.0, "JUG-259: la columna tira los chorros casi derechos y lleva columna alta (%.1f m)" % column.column_m)
+		steep = steep and v.normalized().y > cos(deg_to_rad(45.0))
+	check(steep and column.column_m > 4.0 and column.column_m < 10.0, "JUG-259: la columna tira los chorros hacia arriba y lleva columna (%.1f m)" % column.column_m)
+	# JUG-283: ninguna forma tira chorros altísimos.
+	var highest := 0.0
+	for st in ExplosionEffect.STYLE_NAMES.size():
+		ExplosionEffect.forced_style = st
+		for i in 6:
+			var one := ExplosionEffect.spawn(parent, Vector3(-40 - i, 0, st * 5), ARTILLERY_155, null, 900 + i)
+			for v in one.jet_velocities:
+				highest = maxf(highest, v.y / sqrt(pow(one.visual_kg, 1.0 / 3.0)))
+			one.free()
+	check(highest <= ExplosionEffect.MAX_CLIMB + 0.01, "JUG-283: ningún chorro sube a más de %.0f m/s (%.1f)" % [ExplosionEffect.MAX_CLIMB, highest])
 	# JUG-260: con la dirección de llegada, la mariposa revienta a los costados de la trayectoria.
 	ExplosionEffect.forced_style = ExplosionEffect.Style.BUTTERFLY
 	var worst := 0.0
@@ -746,14 +775,18 @@ func _check_styles() -> void:
 	var fluid := SmokeFluid.new()
 	var extras := butterfly.style_extras()
 	extras["column_m"] = 15.0
+	extras["style"] = SmokeFluid.STYLE_FAN
 	fluid.add_blast(Vector3(10, 0.3, 10), ARTILLERY_155.visual_kg(), butterfly.jet_velocities, 1.0, SmokeFluid.DEFAULT_DUST, extras)
 	var plumes := 0
 	var column_index := -1
+	var straight := 0
 	for i in fluid._emitters.size():
 		var e: PackedFloat32Array = fluid._emitters[i]
 		if e.size() > 13:
 			plumes += 1
-			if is_zero_approx(e[3]) and is_zero_approx(e[5]):
+			var climb := Vector3(e[3], e[4], e[5]).normalized().y
+			straight += 1 if climb > cos(0.09) else 0
+			if column_index < 0 or e[4] > fluid._emitters[column_index][4]:
 				column_index = i
 	var top := 0.0
 	var tracked: PackedFloat32Array = fluid._emitters[column_index] if column_index >= 0 else PackedFloat32Array()
@@ -764,8 +797,8 @@ func _check_styles() -> void:
 			break
 		tracked = fluid._emitters[before]
 		top = maxf(top, tracked[1] - 0.3)
-	check(plumes >= 5 and column_index >= 0 and top > 15.0 * 0.6 and top < 15.0 * 1.5,
-		"JUG-259: el fluido arma %d chorros con forma (lóbulos de hollín y columna); la columna de 15 m sube derecho hasta %.1f m" % [plumes, top])
+	check(plumes == SmokeFluid.COLUMN_PUFFS and straight == 0 and top > 15.0 * 0.5 and top < 15.0 * 1.2,
+		"JUG-283: la columna son %d bocanadas, ninguna derecha; la más alta de las de 15 m llega a %.1f m" % [plumes, top])
 	# JUG-261: el hollín de las explosiones se aclara; el de un volumen con humo de vehículo no (pedido del usuario).
 	var greying := fluid.soot_grey_rate()
 	fluid.keep_soot_black()
@@ -816,6 +849,10 @@ func _check_styles() -> void:
 			var at := back.corner + Vector3(back._pending[k], back._pending[k + 1], back._pending[k + 2]) * SmokeFluid.CELL_M
 			var flat := Vector3(at.x - 10.0, 0.0, at.z - 10.0)
 			var v := Vector3(back._pending[k + 8], back._pending[k + 9], back._pending[k + 10])
+			# JUG-288: los anillos que tiran hacia adentro van en un solo registro (velocidad hacia el centro en x).
+			if back._pending[k + 6] == SmokeFluid.INJECT_RINGS:
+				pulled = minf(pulled, -v.x)
+				continue
 			if flat.length() > 1.0:
 				pulled = minf(pulled, v.dot(flat.normalized()))
 			else:

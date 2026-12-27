@@ -330,6 +330,8 @@ const AFTERMATH_SECONDS: float = 12.0
 const AFTERMATH_POP_FAST_S: float = 0.06
 const AFTERMATH_POP_SLOW_S: float = 0.6
 ## Formas de los pedazos.
+## JUG-293: hasta qué distancia de la cámara se dibujan las chispas de una llanta (m).
+const RIM_SPARKS_REACH_M: float = 120.0
 enum DebrisShape { PLATE, WHEEL, TRACK }
 
 enum MarkKind { SCRATCH, HOLE, SCORCH }
@@ -1204,6 +1206,28 @@ func exit_spall(point: Vector3, dir: Vector3, caliber_mm: float, ammo_kind: int 
 ## marca las resuelve la simulación (penetration/exit_spall/add_mark). JUG-231: el fogonazo es una bola con forma
 ## (no el destello con rayos), las chispas caen y rebotan en el suelo, y sale un chorro corto de chispas por el
 ## agujero hacia adentro.
+## JUG-293: chispas de una llanta que raspa el suelo duro en `ground` con el vehículo a `velocity`.
+func rim_sparks(ground: Vector3, velocity: Vector3) -> void:
+	var speed := velocity.length()
+	if speed < 0.5 or not _near_camera(ground, RIM_SPARKS_REACH_M):
+		return
+	var fx := _impact_nodes()
+	var back := -velocity / speed
+	for k in clampi(roundi(speed), 2, 8):
+		var d := (back * 0.6 + _random_unit() * 0.45 + Vector3.UP * 0.35).normalized()
+		var life := _rng.randf_range(0.15, 0.5)
+		fx.fine.add(ground + Vector3.UP * 0.03, velocity * 0.4 + d * _rng.randf_range(2.0, 5.0 + speed), life, _rng.randf_range(0.006, 0.013),
+			IMPACT_SPARK_COLOR, life * 0.9, ground.y)
+
+
+## JUG-293: una goma revienta en `at`: soplido corto de polvo y goma (el aire a presión). `with_air`: tenía aire o goma entera.
+func tire_burst(at: Vector3, with_air: bool) -> void:
+	var fluid := _fluid_at(at, _near_camera(at, VENT_NEW_VOLUME_M))
+	if fluid == null:
+		return
+	fluid.add_hot_smoke(at, 0.55, 0.3 if with_air else 0.12, 0.05, 0.1, Vector3.UP * 0.6, 3.5 if with_air else 1.0)
+
+
 ## JUG-253: el motor dañado falla (tose): bocanada de humo oscuro por el escape `exhaust` (mundo), hacia arriba y
 ## atrás. Solo en un volumen de humo ya abierto cerca de la cámara (no vale abrir uno por esto).
 func engine_sputter(exhaust: Vector3, back: Vector3) -> void:
@@ -1213,7 +1237,7 @@ func engine_sputter(exhaust: Vector3, back: Vector3) -> void:
 	fluid.add_hot_smoke(exhaust + Vector3.UP * 0.2, 0.35, 0.12, 0.5, 0.6, Vector3.UP * 2.2 + back * 1.2)
 
 
-func heat_jet(point: Vector3, normal: Vector3, dir: Vector3, standoff_m: float) -> void:
+func heat_jet(point: Vector3, normal: Vector3, dir: Vector3, standoff_m: float, with_ball: bool = true) -> void:
 	if not enabled or not is_inside_tree():
 		return
 	var mark := _claim(point)
@@ -1240,7 +1264,8 @@ func heat_jet(point: Vector3, normal: Vector3, dir: Vector3, standoff_m: float) 
 	b.radius = 1.3
 	b.life = 0.55
 	b.phase = _rng.randf_range(0.0, 50.0)
-	_blasts.append(b)
+	if with_ball:
+		_blasts.append(b)
 	# El chorro: trazos rapidísimos hacia adentro (se ven un cuadro entrando por la chapa). Sin choques (_shower): a
 	# 400–900 m/s el barrido cruzaba muchos trozos de lo sólido.
 	for k in 10:
@@ -1606,6 +1631,8 @@ func prepare_vehicle(vehicle: Node3D) -> void:
 	var surface := VehicleVisibleSurface.of(vehicle)
 	if surface != null:
 		surface.queue_warm()
+	# JUG-288: las texturas de las marcas se pintan ahora, no en el primer impacto (50 ms).
+	_mark_textures_get()
 
 
 func _has_visible_surface(vehicle: Node3D) -> bool:
@@ -2035,7 +2062,9 @@ func debris(vehicle: Node3D, local_point: Vector3, count: int, speed_m_s: float,
 	var center := vehicle.global_transform * local_point
 	var big_count := ceili(count / 4.0)
 	# JUG-232: con 8 pedazos o más, dos son ruedas de rodaje y dos, tramos de oruga.
-	var shaped := 2 if count >= 8 else 0
+	# JUG-294: un vehículo de ruedas no tiene orugas, y sus ruedas salen de verdad (VehicleWheelWreck).
+	var tracked := vehicle as TrackedVehicle
+	var shaped := 2 if count >= 8 and (tracked == null or tracked.rig == null or not tracked.rig.wheeled) else 0
 	var made := 0
 	for k in mini(count, MAX_DEBRIS):
 		var piece := Piece.new()
@@ -2326,6 +2355,12 @@ func _opening(vehicle: Node3D, kind: int) -> Vector4:
 			if tracked.ramp != null and not tracked.ramp.is_closed():
 				p = Vector3(0.0, pivot.y * 0.75, tracked.definition.hull_length * 0.5)
 				w = OPENING_REAR_M
+				# JUG-291: puertas laterales: el fuego sale por la primera abierta.
+				if tracked.ramp is VehicleSideDoors:
+					for door in tracked.rig.side_doors:
+						if (tracked.ramp as VehicleSideDoors).is_side_open(door.side):
+							p = Vector3(door.sill.x, pivot.y * 0.75, door.sill.z)
+							break
 	return Vector4(p.x, p.y, p.z, w)
 
 

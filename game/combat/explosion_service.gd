@@ -74,6 +74,8 @@ class ExplosionReport:
 	var events: Array[DamageEvent] = []
 	## JUG-262: reventó en el aire (espoleta de proximidad): `origin` está `airburst_height_m` sobre `ground_point`.
 	var airburst: bool = false
+	## JUG-287: velocidad (m/s) del misil que explotó y siguió de largo (contra un árbol); cero: nada sigue.
+	var carry: Vector3 = Vector3.ZERO
 	## Punto del suelo bajo la explosión (el que se pidió).
 	var ground_point: Vector3 = Vector3.ZERO
 	## JUG-262: dónde pegó en el suelo (o en lo que no es un soldado) la metralla de un estallido en el aire (marca y
@@ -126,6 +128,10 @@ func damage_service() -> DamageService:
 	return _damage
 
 
+func suppression_service() -> SuppressionService:
+	return _suppression
+
+
 func simulation_clock() -> SimulationClock:
 	return _clock
 
@@ -147,8 +153,10 @@ func reseed(rng_seed: int) -> void:
 ## JUG-260: `incoming`: hacia dónde venía el proyectil (fuego indirecto); solo cambia el dibujo (la mariposa revienta a
 ## los costados de la trayectoria y la tierra sale algo más hacia adelante). Cero: sin dirección.
 func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id: String = "", on_metal: bool = false,
-		incoming: Vector3 = Vector3.ZERO) -> ExplosionReport:
+		incoming: Vector3 = Vector3.ZERO, passes_through: bool = false) -> ExplosionReport:
 	var report := _resolve(definition, ground_point, _rng)
+	if passes_through:
+		report.carry = incoming
 	report.source_id = source_id
 	if not enabled:
 		return report
@@ -196,12 +204,15 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 		_shell_splash(report.origin - Vector3.UP * ORIGIN_LIFT)
 	elif _effects_parent != null and not on_metal:
 		var mud := mud_amount(report.origin)
-		last_effect = ExplosionEffect.spawn(_effects_parent, report.origin, definition, solids, hash(report.explosion_id), incoming, mud)
+		last_effect = ExplosionEffect.spawn(_effects_parent, report.origin, definition, solids, hash(report.explosion_id), incoming, mud, passes_through)
 		if mud > 0.0 and mud_splats != null:
 			_splash_mud(last_effect, report.origin)
-		if smoke != null:
-			smoke.add_blast(last_effect.start_point, definition.visual_kg(), last_effect.jet_velocities,
+		if smoke != null and definition.missile_blast:
+			smoke.add_missile_blast(last_effect.start_point, last_effect.visual_kg, incoming, passes_through)
+		elif smoke != null:
+			smoke.add_blast(last_effect.start_point, last_effect.visual_kg, last_effect.jet_velocities,
 				last_effect.spread, smoke.dust_color_at(report.origin), last_effect.style_extras())
+		if smoke != null:
 			if not last_effect.impacts.impact_sink.is_valid():
 				last_effect.clods.impact_sink = smoke.add_earth_puff
 				last_effect.impacts.impact_sink = smoke.add_impact_dust
@@ -326,12 +337,33 @@ func warm_up_effects(definition: ExplosiveDefinition) -> void:
 		return
 	var effect := ExplosionEffect.spawn(_effects_parent, Vector3(0.0, -1000.0, 0.0), definition, null, 1)
 	effect.visible = false
-	effect.queue_free()
+	# JUG-288: queda guardado fuera de la escena: si se borra, sus materiales se llevan el sombreador y el primer uso lo
+	# vuelve a compilar (8 ms).
+	keep_warm(effect)
+
+
+var _warm: Array[Node] = []
+
+
+func keep_warm(node: Node) -> void:
+	node.get_parent().remove_child(node)
+	_warm.append(node)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for node in _warm:
+			if is_instance_valid(node):
+				node.free()
 
 
 ## Lo que haría la explosión, sin aplicar nada ni gastar la semilla de la batalla.
 func simulate(definition: ExplosiveDefinition, ground_point: Vector3, rng: RandomNumberGenerator) -> ExplosionReport:
 	return _resolve(definition, ground_point, rng)
+
+
+## Todo soldado (parado, agachado o tirado) cabe en esta esfera alrededor de su centro.
+const SOLDIER_BUBBLE_M: float = 2.2
 
 
 func _resolve(definition: ExplosiveDefinition, ground_point: Vector3, rng: RandomNumberGenerator) -> ExplosionReport:
@@ -346,10 +378,25 @@ func _resolve(definition: ExplosiveDefinition, ground_point: Vector3, rng: Rando
 		report.origin = ground_point + Vector3.UP * definition.airburst_height_m
 	var space := _world.get_world_3d().direct_space_state
 	var none: Array[RID] = []
+	# JUG-288: una esquirla que no pasa cerca de ningún soldado vivo no le puede pegar a nadie: se sortea igual, sin
+	# trazar su rayo (1800 rayos por proyectil de 155 mm). En el aire, todas: marcan el suelo.
+	var targets := PackedVector3Array()
+	for soldier in _soldiers:
+		if not soldier.health.is_dead() and soldier.global_position.distance_to(report.origin) < definition.fragment_range + SOLDIER_BUBBLE_M:
+			targets.append(soldier.global_position + Vector3.UP * 0.9 - report.origin)
 	for i in definition.fragment_count:
 		var dir := _random_direction(rng)
 		if report.airburst and dir.y > 0.0 and rng.randf() < AIRBURST_DOWN_SHARE:
 			dir.y = -dir.y
+		if not report.airburst:
+			var passes := false
+			for target in targets:
+				var along := maxf(target.dot(dir), 0.0)
+				if target.distance_squared_to(dir * along) < SOLDIER_BUBBLE_M * SOLDIER_BUBBLE_M:
+					passes = true
+					break
+			if not passes:
+				continue
 		var end := report.origin + dir * definition.fragment_range
 		var hit := LineOfFire.cast(space, report.origin, end, none)
 		var victim := hit.get("collider") as Soldier if not hit.is_empty() else null

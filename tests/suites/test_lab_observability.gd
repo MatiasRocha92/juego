@@ -89,13 +89,13 @@ func _check_attack_display() -> void:
 
 func _check_show_all_toggle() -> void:
 	var view := _lab.sight_debug
-	_h.key(KEY_F3)
+	_h.key(KEY_F10, true)
 	await _frames(2)
-	check(view.show_all and view.line_count >= 16, "F3 dibuja las líneas de los 8 soldados (%d líneas)" % view.line_count)
-	_h.key(KEY_F3)
+	check(view.show_all and view.line_count >= 16, "Mayús + F10 dibuja las líneas de los 8 soldados (%d líneas)" % view.line_count)
+	_h.key(KEY_F10, true)
 	_lab.selection.clear_selection()
 	await _frames(2)
-	check(not view.show_all and view.line_count == 0, "F3 otra vez y sin selección: nada dibujado")
+	check(not view.show_all and view.line_count == 0, "Mayús + F10 otra vez y sin selección: nada dibujado")
 
 
 func _check_large_selection() -> void:

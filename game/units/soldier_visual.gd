@@ -1790,6 +1790,18 @@ func is_lying() -> bool:
 	return _lying
 
 
+## JUG-298: subido tendido a un vehículo: sin ragdoll (quedaría donde cayó) y con su fusil en el montaje.
+func settle_aboard() -> void:
+	if _ragdoll != null:
+		_ragdoll.stop()
+		_ragdoll = null
+	_cpr_posed = false
+	_arrange_rate = 0.0
+	_arrange = Arrange.NONE
+	if _prop != null and _weapon_mount != null and not _prop.is_held():
+		_prop.hold(_weapon_mount)
+
+
 ## Pecho del cuerpo tal como se ve (entre el pecho y el cuello), para la cinta del arrastre.
 ## JUG-048: con ragdoll, el pecho físico (la pose del esqueleto leída fuera de su actualización
 ## es la de la animación, sin el ragdoll).

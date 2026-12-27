@@ -17,6 +17,23 @@
 - Hecha JUG-274 (D535): barro del vehículo sin patrón y barro mojado en suelo, huellas y manchas. El punto 8 pasa a JUG-275.
 - Hecha JUG-275 (D537): árboles y pasto de Poly Haven. El punto 8 (pasto, arbustos y ahora copas ante la onda) pasa a JUG-276. Sin usar: ramas secas (assets/vegetation/objetos-vegetacion); faltan modelos de arbustos.
 - Hecha JUG-276 (D538): vegetación realista que reacciona a la onda (cierra el punto 8). Sigue el creador C-13. Sin commits desde b014321: preguntar antes de subir, y si los originales de Poly Haven (~460 MB) van a GitHub.
+- Hecha JUG-294 (D563): ruedas que se doblan, se parten y revientan al explotar el vehículo.
+- Hecha JUG-298 (D576–D578): órdenes del vehículo en la matriz, iconos en color y evacuación médica del Bradley (X). Sigue la etapa 2 del HUD, vista del artillero. JUG-280 a 298 sin commit: preguntar.
+- Hecha JUG-297 (D571–D575): HUD BMIS etapa 1 (doc 21). Sigue la etapa 2, vista del artillero. JUG-280 a 297 sin commit: preguntar. Después del HUD, vehículos rojos o IA de vehículos.
+- Hecha JUG-295 (D564–D570): BMP-2M, con la corrección de tamaño y Kornet (JUG-296). JUG-280 a 296 sin commit: preguntar. Sigue otro vehículo rojo (T-72B3) o la IA de vehículos.
+- Hecha JUG-293 (D561–D562): vainas del BTR lejos y neumáticos por etapas. JUG-280 a 293 sin commit: preguntar. Sigue BMP-2.
+- Hecha JUG-292 (D558–D560): BTR-82A con modelo vendible y cañón de 30 mm; reemplaza el modelo de JUG-291. JUG-280 a 292 sin commit: preguntar. Siguen BMP-2, BMP-1AM, T-72B3, Grad, dron FPV; después C-13.
+- Hecha JUG-291 (D553–D557): BTR-82 del bando rojo. JUG-280 a 291 sin commit: preguntar. Siguen los otros vehículos rojos (BMP-2, BMP-1AM, T-72B3, Grad, dron FPV); después C-13.
+- Hecha JUG-290 (D552): la torreta sigue al blanco del TOW. JUG-280 a 290 sin commit: preguntar. Sigue C-13.
+- Hecha JUG-289 (D551): un TOW destruye el vehículo. JUG-280 a 289 sin commit: preguntar. Sigue C-13.
+- Hecha JUG-288 (D550): sin tirones con el TOW ni la artillería entre árboles. JUG-280 a 288 sin commit: preguntar. Sigue C-13.
+- Hecha JUG-287 (D549): explosión propia del misil, onda de polvo, inercia contra árboles, cable gris. JUG-280 a 287 sin commit: preguntar.
+- Hecha JUG-286 (D548): misil TOW del Bradley (versión de juego, tecla M). JUG-280 a 286 sin commit: preguntar.
+- Hecha JUG-285 (D547): pasto de briznas 3D y césped corto.
+- Hecha JUG-284 (D546): hojas dentro de las trincheras.
+- Hecha JUG-282 (D544): diez formas de explosión sin repetir; JUG-283 (D545): sin tubos de humo rectos. JUG-280 a 285 sin commit: preguntar.
+- Hecha JUG-281 (D543): la onda en los árboles depende de la carga. JUG-280 y 281 sin commit: preguntar.
+- Hecha JUG-280 (D542): sonido provisorio de árboles (el usuario pondrá su grabación) y blindados que voltean árboles chicos. Sigue C-13.
 - Hecha JUG-279 (D541): troncos que chocan entre sí; cráteres al pie probados en la partida.
 - Hecha JUG-278 (D540): nada flota en los árboles quebrados.
 - Hecha JUG-277 (D539): árboles procedurales que se quiebran. Ideas sin pedir: vehículos que voltean árboles, sonido de madera, abedul y arbustos (faltan modelos). Sigue C-13.

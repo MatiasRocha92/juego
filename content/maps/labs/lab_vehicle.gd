@@ -40,6 +40,14 @@ extends Node3D
 ## vehículo (antes solo al suelo de atrás).
 
 const BRADLEY: VehicleDefinition = preload("res://content/definitions/vehicles/bradley_m3a3.tres")
+## JUG-291: BTR-82A del bando rojo.
+const BTR: VehicleDefinition = preload("res://content/definitions/vehicles/btr_82a.tres")
+const BTR_FACTION: String = "B"
+## JUG-295: BMP-2M del bando rojo.
+const BMP: VehicleDefinition = preload("res://content/definitions/vehicles/bmp_2m.tres")
+const BMP_SPOT := Vector3(-20.0, 0.0, 12.0)
+const BTR_SPOT := Vector3(-10.0, 0.0, 0.0)
+var btr_cases: CaseEjector
 const EXPLOSIVES: Array[ExplosiveDefinition] = [
 	preload("res://content/definitions/weapons/explosive_mortar_82.tres"),
 	preload("res://content/definitions/weapons/explosive_mortar_120.tres"),
@@ -208,6 +216,10 @@ var soldiers: Array[Soldier] = []
 var last_test_shot: Dictionary = {}
 ## JUG-230: cohetes (RPG) del tirador de prueba y estado del panel de pruebas de impacto.
 var rockets := RocketProjectiles.new()
+## JUG-286: misiles TOW en vuelo, y si el próximo clic derecho marca su blanco.
+var missiles := MissileProjectiles.new()
+var missile_aiming: bool = false
+var _missile_button: Button
 var test_mode: bool = false
 var test_from_camera: bool = false
 var test_distance_index: int = 1
@@ -258,6 +270,8 @@ var _help_panel: PanelContainer
 var _help_button: Button
 var _selection_panel: PanelContainer
 var _repair_button: Button
+var _coax_button: Button
+var _door_button: Button
 var _ramp_button: Button
 var _evacuate_button: Button
 var _aim_marker: MeshInstance3D
@@ -327,8 +341,19 @@ func _ready() -> void:
 	rockets.wind_varies = false
 	_world.add_child(rockets)
 	rockets.detonated.connect(_on_rocket_detonated)
+	missiles.name = "Missiles"
+	missiles.explosions = explosions
+	missiles.registry = registry
+	missiles.damage = damage
+	missiles.clock = clock
+	if not smoke_volumes.volumes.is_empty():
+		missiles.smoke_volumes = smoke_volumes
+	_world.add_child(missiles)
 	rockets.grazed.connect(_on_rocket_grazed)
 	vehicle = spawn_vehicle(Vector3(0.0, 0.0, 0.0), 0.0, "BRADLEY-1")
+	if manual_control:
+		spawn_vehicle(BTR_SPOT, 0.0, "BTR-1", BTR)
+		spawn_vehicle(BMP_SPOT, 0.0, "BMP-1", BMP)
 	camera.name = "Camera"
 	camera.far = 2000.0
 	camera.fov = 60.0
@@ -353,16 +378,25 @@ func _ready() -> void:
 
 
 ## Agrega un vehículo apoyado en el terreno en `point` (la altura se toma del terreno).
-func spawn_vehicle(point: Vector3, yaw: float, id: String) -> TrackedVehicle:
-	var spawned := TrackedVehicle.create(BRADLEY, id)
+func spawn_vehicle(point: Vector3, yaw: float, id: String, definition: VehicleDefinition = BRADLEY) -> TrackedVehicle:
+	var spawned := TrackedVehicle.create(definition, id)
 	_world.add_child(spawned)
 	spawned.debris_parent = _world
 	spawned.place_on_ground(Vector3(point.x, ground_height(point.x, point.z), point.z), yaw)
 	blast_damage.register(spawned)
 	if spawned.gun != null:
 		spawned.gun.projectiles = projectiles
-		spawned.gun.cases = cases
+		spawned.gun.cases = cases if definition == BRADLEY else _btr_case_ejector(spawned)
 		spawned.gun.fired.connect(_on_fired.bind(spawned))
+	for extra in spawned.extra_guns():
+		extra.projectiles = projectiles
+	if spawned.missile_launcher != null:
+		spawned.missile_launcher.projectiles = missiles
+		spawned.missile_launcher.registry = registry
+		spawned.missile_launcher.faction_id = CREW_FACTION if definition == BRADLEY else BTR_FACTION
+		missiles.warm_up(spawned.missile_launcher.definition)
+		spawned.missile_launcher.refused.connect(func(reason: String) -> void: _last_order = "%s: %s" % [definition.missile.short_name, reason])
+		spawned.missile_launcher.impacted.connect(func(result: Dictionary) -> void: _last_order = "%s: %s" % [definition.missile.short_name, result.get("outcome_name", "impacto")])
 	spawned.set_smoke_services(smoke, smoke_volumes if not smoke_volumes.volumes.is_empty() else null)
 	vehicles.append(spawned)
 	if sound != null:
@@ -379,10 +413,86 @@ func spawn_vehicle(point: Vector3, yaw: float, id: String) -> TrackedVehicle:
 		spawned.damage_model.reseed(hash("%s:%d" % [id, BATTLE_SEED]))
 		spawned.damage_model.invulnerable = test_invulnerable
 		spawned.crew.evacuation_finished.connect(func(outcome: String) -> void: _last_order = "%s evacuación %s" % [id, outcome])
-		var occupants := crew_size if crew_size >= 0 else (3 + BRADLEY.passenger_capacity if manual_control else 0)
+		var occupants := crew_size if crew_size >= 0 else (3 + definition.passenger_capacity if manual_control else 0)
 		if occupants > 0:
 			man_vehicle(spawned, occupants)
 	return spawned
+
+
+func _btr_case_ejector(v: TrackedVehicle) -> CaseEjector:
+	if btr_cases == null:
+		btr_cases = CaseEjector.new()
+		btr_cases.name = "BtrCases"
+		_world.add_child(btr_cases)
+		btr_cases.setup(v.definition.main_gun, v.rig.case_scene)
+	return btr_cases
+
+
+## JUG-293 DEV: rompe la rueda menos dañada del vehículo de ruedas elegido (o el último). `stage` −1: la pincha. Devuelve cuál.
+func dev_wheel(stage: int) -> int:
+	var chosen: TrackedVehicle = null
+	for v in _command_targets():
+		if v.tires != null:
+			chosen = v
+	for v in vehicles:
+		if chosen == null and is_instance_valid(v) and v.tires != null:
+			chosen = v
+	if chosen == null:
+		_last_order = "no hay vehículo de ruedas: «Nuevo BTR-82A»"
+		return -1
+	var best := -1
+	for i in chosen.tires.tires.size():
+		if chosen.tires.stage(i) < maxi(stage, 1) and (stage >= 0 or chosen.tires.tires[i].holes == 0) \
+				and (best < 0 or chosen.tires.stage(i) > chosen.tires.stage(best)):
+			best = i
+	if best < 0:
+		_last_order = "%s: no quedan ruedas para eso" % chosen.entity_id
+		return -1
+	if stage < 0:
+		for k in 4:
+			chosen.tires.puncture(best)
+	else:
+		var out := chosen.global_transform.basis.x * signf(chosen.road_wheels[best].center.x)
+		chosen.tires.set_stage(best, stage, out * 1.5 + Vector3.UP if stage == VehicleTires.Stage.LOST else Vector3.ZERO)
+	_last_order = "%s: rueda %d %s" % [chosen.entity_id, best + 1, chosen.tires.describe(best)]
+	return best
+
+
+## JUG-291: agrega un BTR-82A al costado izquierdo (los siguientes, en fila hacia adelante).
+func spawn_btr() -> TrackedVehicle:
+	var n := 0
+	for v in vehicles:
+		n += 1 if v.definition == BTR else 0
+	var spawned := spawn_vehicle(BTR_SPOT + Vector3(0.0, 0.0, -14.0 * n), 0.0, "BTR-%d" % (n + 1), BTR)
+	last_test_vehicle = spawned
+	_last_order = "nuevo BTR: %s" % spawned.entity_id
+	return spawned
+
+
+## JUG-295: agrega un BMP-2M al costado izquierdo, con el frente libre para sus misiles.
+func spawn_bmp() -> TrackedVehicle:
+	var n := 0
+	for v in vehicles:
+		n += 1 if v.definition == BMP else 0
+	var spawned := spawn_vehicle(BMP_SPOT + Vector3(-10.0 * n, 0.0, 0.0), 0.0, "BMP-%d" % (n + 1), BMP)
+	last_test_vehicle = spawned
+	_last_order = "nuevo BMP: %s" % spawned.entity_id
+	return spawned
+
+
+## JUG-291: cambia de arma (pesada o coaxial) y de puerta los seleccionados que las tienen.
+func cycle_weapon() -> void:
+	for v in _command_targets():
+		if v.weapon_choices() > 1:
+			gunners[v].cancel()
+			v.cycle_weapon()
+
+
+func cycle_doors() -> void:
+	for v in _command_targets():
+		if v.ramp is VehicleSideDoors:
+			var doors := v.ramp as VehicleSideDoors
+			doors.set_door_mode((doors.door_mode + 1) % VehicleSideDoors.MODE_NAMES.size())
 
 
 ## JUG-226: sube `count` soldados del bando azul: tripulación primero (conductor, artillero, comandante) y
@@ -394,8 +504,8 @@ func man_vehicle(v: TrackedVehicle, count: int) -> Array[Soldier]:
 	var roles := v.crew.roles()
 	for i in mini(count, roles.size()):
 		var soldier: Soldier = SOLDIER_SCENE.instantiate()
-		soldier.faction_id = CREW_FACTION
-		soldier.entity_id = registry.register(soldier, CREW_FACTION)
+		soldier.faction_id = CREW_FACTION if v.definition == BRADLEY else BTR_FACTION
+		soldier.entity_id = registry.register(soldier, soldier.faction_id)
 		soldier.name = soldier.entity_id
 		soldier.position = v.global_position + Vector3(0.0, 0.5, 0.0)
 		_world.add_child(soldier)
@@ -607,6 +717,43 @@ func order_fire(point: Vector3) -> bool:
 	return true
 
 
+## JUG-286: levanta el TOW de los seleccionados y espera el clic derecho sobre el blanco; otra vez, cancela.
+func toggle_missile_aim() -> bool:
+	missile_aiming = not missile_aiming and not selected.is_empty()
+	for v in selected:
+		if v.missile_launcher == null:
+			continue
+		if missile_aiming:
+			drivers[v].stop()
+			v.missile_launcher.raise()
+		elif v.missile_launcher.missile == null:
+			gunners[v].cancel()
+			v.missile_launcher.stow()
+	_last_order = "Misil: clic derecho sobre el blanco (M cancela)" if missile_aiming else "misil cancelado"
+	return missile_aiming
+
+
+## JUG-286: un misil del primer seleccionado que puede, contra `target` o el punto.
+func order_missile(point: Vector3, target: TrackedVehicle = null) -> bool:
+	missile_aiming = false
+	var reason := "ningún vehículo con misiles"
+	var follower: TrackedVehicle = null
+	for v in selected:
+		if v.missile_launcher == null:
+			continue
+		reason = v.missile_launcher.refusal_for(point, target)
+		if reason.is_empty():
+			drivers[v].stop()
+			_last_order = "misil sobre %s" % (target.entity_id if target != null else _format_point(point))
+			return gunners[v].fire_missile(point, target)
+		if follower == null:
+			follower = v
+	if follower != null and target != null:
+		gunners[follower].follow(target)
+	_last_order = "Misil: %s" % reason
+	return false
+
+
 ## JUG-216: salva de granadas de humo de los seleccionados (o del principal). Devuelve cuántos dispararon.
 func order_smoke() -> int:
 	var fired := 0
@@ -767,7 +914,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F:
 			for v in _command_targets():
 				if v.gun != null:
-					v.gun.cycle_fire_mode()
+					v.active_gun().cycle_fire_mode()
 		KEY_X:
 			_pending.append({"kind": "blast", "screen": get_viewport().get_mouse_position()})
 		KEY_T:
@@ -781,6 +928,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			order_smoke()
 		KEY_B:
 			order_ramp()
+		KEY_M:
+			toggle_missile_aim()
 		KEY_V:
 			order_engine_smoke()
 		KEY_ESCAPE:
@@ -821,6 +970,9 @@ func _on_mouse_button(button: InputEventMouseButton) -> void:
 					_pending.append({"kind": "select", "screen": button.position, "additive": button.shift_pressed})
 				_rect_dragging = false
 		MOUSE_BUTTON_RIGHT:
+			if button.pressed and missile_aiming:
+				_pending.append({"kind": "missile", "screen": button.position})
+				return
 			if button.pressed:
 				var fire := button.alt_pressed or button.ctrl_pressed
 				_pending.append({"kind": "fire" if fire else "move", "screen": button.position,
@@ -843,6 +995,16 @@ func _resolve(action: Dictionary) -> void:
 				return
 			var accepted := order_fire(point) if action["kind"] == "fire" else order_move(point, bool(action["queue"]))
 			OrderMarker.spawn(_effects, point, accepted)
+		"missile":
+			var others: Array[TrackedVehicle] = []
+			for v in vehicles:
+				if is_instance_valid(v) and not selected.has(v):
+					others.append(v)
+			var victim := VehicleForce.pick(active_camera(), others, screen)
+			var spot: Variant = victim.global_position + Vector3.UP * MissileProjectiles.TARGET_HEIGHT if victim != null else _pick(screen)
+			if spot != null:
+				var accepted := order_missile(spot, victim)
+				OrderMarker.spawn(_effects, spot, accepted, "" if accepted else _last_order)
 		"blast":
 			var point: Variant = _pick(screen)
 			if point != null:
@@ -953,9 +1115,12 @@ func _on_fired(_muzzle: Transform3D, _direction: Vector3, shooter: TrackedVehicl
 func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	var parts: PackedStringArray = []
 	for hit in blast_damage.last_hits:
+		if hit.has("wheel"):
+			parts.append("rueda %d: %.0f de daño a %.1f m" % [int(hit["wheel"]) + 1, hit["damage"], hit["distance"]])
+			continue
 		parts.append("%s %.0f de daño a %.1f m%s%s" % ["izq." if hit["track"] == 0 else "der.", hit["damage"],
 			hit["distance"], " (tapada por el casco)" if hit["shadowed"] else "", ": ¡CORTADA!" if hit["broke"] else ""])
-	_last_blast = "%s: %s" % [report.definition.explosive_id, "sin daño a las orugas" if parts.is_empty() else ", ".join(parts)]
+	_last_blast = "%s: %s" % [report.definition.explosive_id, "sin daño a orugas ni ruedas" if parts.is_empty() else ", ".join(parts)]
 
 
 # --- Escenario -----------------------------------------------------------------------------
@@ -1393,7 +1558,7 @@ func _build_hud() -> void:
 		"Clic izq. seleccionar (arrastrar: rectángulo; en el vacío: soltar) · clic der. ir (varios: en formación)",
 		"Mayús + clic der. punto de paso · Espacio detener · Alt o Ctrl + clic der. disparar al punto · F cadencia",
 		"WASD o flechas mover cámara · Q/E girar · rueda zoom · clic central arrastrar: girar · C cámara (libre / siguiendo / artillero)",
-		"B bajar/subir la rampa trasera · G salva de humo · V humo de motor · T ruta/campo · X explosión en el mouse · 1/2/3 proyectil · L límites · F1 esta ayuda · Esc menú",
+		"B bajar/subir la rampa trasera · M misil (después, clic derecho sobre el blanco, a 65 m o más) · G salva de humo · V humo de motor · T ruta/campo · X explosión en el mouse · 1/2/3 proyectil · L límites · F1 esta ayuda · Esc menú",
 			"Pruebas de impacto: I abre el panel; con el panel abierto, clic izq. sobre el vehículo dispara ahí (mantener: ráfaga)",
 		"Armas: 4 fusil · 5 12,7 · 6 25 HEI-T · 7 25 APDS-T · 8 30 mm · 9 RPG-7 PG-7VL · 0 RPG-7 PG-7V · Z o Alt + clic izq. disparar sin el panel",
 		"El tirador se para a la distancia del panel (poste azul) del lado de la cámara · botones: fuego, munición, explotar, reparar todo, nuevo Bradley · P evacuar",
@@ -1432,7 +1597,16 @@ func _build_hud() -> void:
 	_ramp_button.focus_mode = Control.FOCUS_NONE
 	_ramp_button.tooltip_text = "Baja o sube la rampa trasera (tecla B)"
 	_ramp_button.pressed.connect(func() -> void: order_ramp())
-	box.add_child(_ramp_button)
+	var hatch_row := HBoxContainer.new()
+	box.add_child(hatch_row)
+	hatch_row.add_child(_ramp_button)
+	_missile_button = Button.new()
+	_missile_button.name = "MissileButton"
+	_missile_button.text = "Misil (M)"
+	_missile_button.focus_mode = Control.FOCUS_NONE
+	_missile_button.tooltip_text = "Levanta el lanzador; después, clic derecho sobre el blanco (tecla M; otra vez cancela)"
+	_missile_button.pressed.connect(func() -> void: toggle_missile_aim())
+	hatch_row.add_child(_missile_button)
 	_evacuate_button = Button.new()
 	_evacuate_button.name = "EvacuateButton"
 	_evacuate_button.text = "Evacuar (P)"
@@ -1449,6 +1623,10 @@ func _build_hud() -> void:
 	_dismount_button.visible = false
 	_dismount_button.pressed.connect(func() -> void: order_dismount_or_embark())
 	box.add_child(_dismount_button)
+	_coax_button = _test_action(hatch_row, "", "Cambia de arma o munición: explosiva, perforante o coaxial", cycle_weapon)
+	_door_button = _test_action(hatch_row, "", "Por qué puerta sube y baja la infantería", cycle_doors)
+	_coax_button.visible = false
+	_door_button.visible = false
 	_escort_button = Button.new()
 	_escort_button.name = "EscortButton"
 	_escort_button.toggle_mode = true
@@ -1509,15 +1687,26 @@ func _update_hud() -> void:
 	var s := v.state
 	var gun_text := ""
 	if v.gun != null:
-		gun_text = " · %s (F): %s" % [v.gun.definition.display_name, v.gun.fire_mode_name()]
+		var active := v.active_gun()
+		gun_text = " · %s (F): %s" % [active.definition.display_name, active.fire_mode_name()]
+		if not active.ammo_text().is_empty():
+			gun_text += " · %s" % active.ammo_text()
 	lines.append("Torreta %.0f° (%s) · cañón %+.1f°%s · %s" % [rad_to_deg(s.turret_yaw), gunners[v].status_name(),
 		rad_to_deg(s.gun_pitch), gun_text, "ruta" if s.on_road else "campo"])
-	lines.append("Orugas: izq. %s · der. %s" % [_track_text(v, 0), _track_text(v, 1)])
+	if v.rig.wheeled:
+		var left := v.tires.side_text(0) if v.tires != null else ""
+		var right := v.tires.side_text(1) if v.tires != null else ""
+		lines.append("Ruedas: izq. %s · der. %s · volante %.0f°" % ["sanas" if left.is_empty() else left, "sanas" if right.is_empty() else right,
+			rad_to_deg(v.wheeled_gear.wheel_angles[0])])
+	else:
+		lines.append("Orugas: izq. %s · der. %s" % [_track_text(v, 0), _track_text(v, 1)])
 	if v.smoke_launcher != null:
 		var sl := v.smoke_launcher
 		lines.append("Humo (G): %d listas, %d de reserva%s · motor (V): %s" % [sl.ready_count(), sl.reserve,
 			" (recargando %.0f s)" % sl.reload_left if sl.is_reloading() else "",
 			"prendido, quedan %.0f s" % sl.engine_smoke_left() if sl.engine_smoke_on else "apagado"])
+	if v.missile_launcher != null:
+		lines[lines.size() - 1] += " · %s (M): %s" % [v.missile_launcher.definition.short_name, v.missile_launcher.status_text()]
 	# Cerrada no ocupa renglón (el botón ya dice «Bajar rampa»).
 	if v.ramp != null and not v.ramp.is_closed():
 		var r := v.ramp
@@ -1526,7 +1715,10 @@ func _update_hud() -> void:
 			detail = " %.0f %%" % (clampf(r.progress(), 0.0, 1.0) * 100.0)
 		elif r.is_open():
 			detail = " (apoyada)" if r.ground_contact else " (sin apoyo)"
-		lines.append("Rampa (B): %s%s · %.0f° bajada" % [r.state_name(), detail, r.angle_deg() - r.closed_angle_deg()])
+		if r is VehicleSideDoors:
+			lines.append("Puertas (B): %s · %s" % [r.state_name(), (r as VehicleSideDoors).mode_name()])
+		else:
+			lines.append("Rampa (B): %s%s · %.0f° bajada" % [r.state_name(), detail, r.angle_deg() - r.closed_angle_deg()])
 	if v.damage_model != null:
 		# Solo con algo roto o reparando (el panel sano queda compacto).
 		# JUG-253: el detalle va en el panel de daño (a la derecha); acá queda el renglón corto.
@@ -1538,6 +1730,13 @@ func _update_hud() -> void:
 	_ramp_button.visible = v.ramp != null
 	if v.ramp != null:
 		_ramp_button.text = "Bajar rampa (B)" if v.ramp.is_closed() or v.ramp.state == VehicleRamp.State.RAISING else "Subir rampa (B)"
+		if v.ramp is VehicleSideDoors:
+			_ramp_button.text = _ramp_button.text.replace("Bajar rampa", "Abrir puertas").replace("Subir rampa", "Cerrar puertas")
+			_door_button.text = "Puerta: %s" % (v.ramp as VehicleSideDoors).mode_name()
+	_door_button.visible = v.ramp is VehicleSideDoors
+	_coax_button.visible = v.weapon_choices() > 1
+	if _coax_button.visible:
+		_coax_button.text = "Arma: %s" % v.active_gun().definition.display_name
 	if v.crew != null:
 		var inside := false
 		for role: String in v.crew.occupants:
@@ -1551,7 +1750,9 @@ func _update_hud() -> void:
 	if _evacuate_button.visible:
 		_evacuate_button.text = "Cancelar evacuación (P)" if v.crew.is_evacuating() else "Evacuar (P)"
 	_repair_button.visible = v.is_track_broken(0) or v.is_track_broken(1) \
-		or s.track_integrity[0] < BRADLEY.track_integrity or s.track_integrity[1] < BRADLEY.track_integrity
+		or s.track_integrity[0] < v.definition.track_integrity or s.track_integrity[1] < v.definition.track_integrity \
+		or v.tires != null and v.tires.damaged_count() > 0
+	_repair_button.text = "Cambiar ruedas (R)" if v.rig.wheeled else "Reparar orugas (R)"
 
 
 func _order_text(v: TrackedVehicle) -> String:
@@ -1574,7 +1775,7 @@ func _order_text(v: TrackedVehicle) -> String:
 func _track_text(v: TrackedVehicle, track: int) -> String:
 	if v.is_track_broken(track):
 		return "CORTADA (sin tracción)"
-	return "%.0f %%" % (v.state.track_integrity[track] / BRADLEY.track_integrity * 100.0)
+	return "%.0f %%" % (v.state.track_integrity[track] / v.definition.track_integrity * 100.0)
 
 
 static func _format_point(point: Vector3) -> String:
@@ -1764,9 +1965,10 @@ func _step_burst(delta: float) -> void:
 
 
 ## Agrega otro Bradley de blanco al costado (con la misma dotación que el principal). Devuelve el nuevo.
+## JUG-296: con los tres del comienzo, a 70 m o más, en fila y a la vista: les llegan el TOW y el Kornet.
 func spawn_target_bradley() -> TrackedVehicle:
 	var k := vehicles.size()
-	var spot := Vector3(14.0 * k, 0.0, 6.0) if k <= 3 else Vector3(-14.0 * (k - 3), 0.0, 6.0)
+	var spot := Vector3(14.0 * k, 0.0, 6.0) if k < 3 else Vector3(70.0 + 12.0 * ((k - 3) / 5), 0.0, 6.0 - 14.0 * ((k - 3) % 5))
 	var spawned := spawn_vehicle(spot, 0.0, "BRADLEY-%d" % (k + 1))
 	last_test_vehicle = spawned
 	_last_order = "nuevo blanco: %s" % spawned.entity_id
@@ -1881,7 +2083,7 @@ func test_result_text() -> String:
 		text += " · pieza externa: %s" % t["external"]
 	var parts := PackedStringArray()
 	for id: String in t.get("parts", PackedStringArray()):
-		parts.append(String(VehicleDamageModel.PART_TEXT.get(id, id)))
+		parts.append(last_test_vehicle.damage_model.part_name(id) if is_instance_valid(last_test_vehicle) else id)
 	if not parts.is_empty():
 		text += "\nDañó: %s" % ", ".join(parts)
 	var hurt: PackedStringArray = t.get("crew", PackedStringArray())
@@ -1967,7 +2169,20 @@ func _build_test_panel(layer: CanvasLayer, style: StyleBox) -> void:
 	_test_action(dev, "Detonar munición", "DEV: la munición se enciende y deflagra por las escotillas", func() -> void: dev_ammo())
 	_test_action(dev, "Explotar vehículo", "DEV: explosión catastrófica", func() -> void: dev_explode_vehicle())
 	_test_action(dev, "Reparar todo (DEV)", "DEV: deja sanos todos los vehículos", dev_repair_all)
-	_test_action(dev, "Nuevo Bradley", "Agrega otro Bradley de blanco al costado", func() -> void: spawn_target_bradley())
+	_test_action(dev, "+ Bradley", "Agrega otro Bradley de blanco, a unos 70 m a la derecha", func() -> void: spawn_target_bradley())
+	_test_action(dev, "+ BTR-82A", "Agrega un BTR-82A del bando rojo al costado izquierdo", func() -> void: spawn_btr())
+	_test_action(dev, "+ BMP-2M", "Agrega un BMP-2M del bando rojo al costado izquierdo", func() -> void: spawn_bmp())
+	# JUG-293: ruedas del vehículo elegido (o del último de prueba), de a una.
+	var wheels := HBoxContainer.new()
+	dev.get_parent().add_child(wheels)
+	var wheel_title := Label.new()
+	wheel_title.text = "Ruedas:"
+	wheels.add_child(wheel_title)
+	_test_action(wheels, "Pinchar", "DEV: cuatro balazos de fusil en la rueda siguiente (se desinfla de a poco)", func() -> void: dev_wheel(-1))
+	_test_action(wheels, "Desinflar", "DEV: rueda siguiente sin aire", func() -> void: dev_wheel(VehicleTires.Stage.FLAT))
+	_test_action(wheels, "Reventar", "DEV: goma rota", func() -> void: dev_wheel(VehicleTires.Stage.BURST))
+	_test_action(wheels, "Sin goma", "DEV: queda en llanta", func() -> void: dev_wheel(VehicleTires.Stage.RIM))
+	_test_action(wheels, "Arrancar", "DEV: sale la rueda entera", func() -> void: dev_wheel(VehicleTires.Stage.LOST))
 	_invulnerable_button = _test_action(dev, "", "Invencible: los impactos se ven (marcas, chispas, perforar, atravesar) pero no hacen daño, fuego ni explosión. Vale también para los Bradley nuevos. «Reparar todo» borra las marcas",
 		toggle_test_invulnerable)
 	_invulnerable_button.toggle_mode = true

@@ -41,7 +41,7 @@ func setup(units: Array[Soldier], map: ThreatMap) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_F11:
+	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_F11 and not event.shift_pressed:
 		visible = not visible
 		_since = INF
 		get_viewport().set_input_as_handled()

@@ -4,6 +4,26 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## Órdenes del vehículo y evacuación médica (JUG-298, 27/12/2026)
+
+1. Juega un mapa y elige el Bradley. Los botones de la derecha tienen que ser los del vehículo, sin nada suelto arriba.
+2. Prueba RAMPA, MISIL, GRANADAS DE HUMO y HUMO DE MOTOR. Pasa el ratón por una apagada: dice por qué.
+3. Abre PRUEBAS y pon un par de abatidos (3) cerca del Bradley, con soldados a pie.
+4. Elige el Bradley y aprieta EVACUACIÓN MÉDICA (X). Los arrastran, los suben y la rampa se cierra.
+5. Llévalo a otro lado y aprieta DESEMBARCAR (U). Los heridos bajan caminando y con su fusil.
+6. Repite y aprieta X a mitad de camino: sueltan la camilla y el vehículo queda libre.
+
+## HUD nuevo, etapa 1 (JUG-297, 27/12/2026)
+
+Teclas cambiadas en la partida; las secciones de abajo usan las viejas: F3 es Mayús + F10, F4 es Mayús + F11, F5 es Mayús + F12 y la ayuda F1 está en Esc.
+
+1. Abrir un mapa y jugar. Abajo se ve la consola; el centro de la vista queda por encima.
+2. Clic en un soldado: el módulo del medio lista su escuadrón. NO DISPARAR se enciende y H la cambia igual.
+3. Clic en el Bradley: dibujo de daño, averías, munición y velocidad. Sus botones aparecen sobre la consola.
+4. En el monitor: ZOOM, clic en el mapa para llevar la cámara, RETORNO.
+5. Esc suelta lo elegido; Esc otra vez abre el menú en pausa. Probar Teclas, Ayudas e Interfaz (tipo de letra).
+6. PRUEBAS, arriba a la derecha, muestra los botones de laboratorio.
+
 ## PM-F8-01 — Cráteres de las explosiones (JUG-105)
 
 1. En el menú de arranque, «Laboratorio de cráteres (F8)».

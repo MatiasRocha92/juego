@@ -22,6 +22,8 @@ const BY_WEAPON: Dictionary = {
 	"mg_12_7_provisional": "res://content/definitions/vehicles/armor/ammo_12_7_ap.tres",
 	"m242_25mm": "res://content/definitions/vehicles/armor/ammo_25_hei.tres",
 	"autocannon_30_provisional": "res://content/definitions/vehicles/armor/ammo_30_ap.tres",
+	"kpvt_14_5": "res://content/definitions/vehicles/armor/ammo_14_5_ap.tres",
+	"pkt_7_62": "res://content/definitions/vehicles/armor/ammo_7_62_pkt.tres",
 	"rpg7_pg7vl": "res://content/definitions/vehicles/armor/ammo_pg7vl_heat.tres",
 	"rpg7_pg7v": "res://content/definitions/vehicles/armor/ammo_pg7v_heat.tres",
 }
@@ -64,6 +66,10 @@ static var _cache: Dictionary = {}
 @export var overpressure_damage: float = 0.0
 ## JUG-230: largo máximo (m) que sigue el núcleo o el chorro adentro (hasta la otra cara, si le sobra penetración).
 @export var core_length_m: float = 4.5
+## JUG-289 (D551): si perfora, probabilidad de que el vehículo estalle enseguida y de que se le encienda la munición y
+## estalle unos segundos después (el resto: solo el daño normal). 0 y 0 en las armas que no matan de un tiro.
+@export_range(0.0, 1.0) var kill_explode_chance: float = 0.0
+@export_range(0.0, 1.0) var kill_cookoff_chance: float = 0.0
 
 
 ## Penetración a `distance` m (mm RHA). HEAT: siempre la misma (no depende de la velocidad).

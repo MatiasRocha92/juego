@@ -86,6 +86,11 @@ func _process(delta: float) -> void:
 
 ## Renglones del panel: [[texto, color]] (también para las pruebas).
 func rows() -> Array:
+	return rows_of(vehicle)
+
+
+## Los mismos renglones para cualquier vehículo (los usa también el HUD BMIS, JUG-297).
+static func rows_of(vehicle: TrackedVehicle) -> Array:
 	var out: Array = []
 	if vehicle == null or vehicle.damage_model == null:
 		return out
@@ -98,12 +103,12 @@ func rows() -> Array:
 		out.append(["  " + String(line[0]), VehicleDamageSchematic.DEAD_COLOR if int(line[1]) >= 2 else VehicleDamageSchematic.HURT_COLOR])
 	var parts: Array = []
 	for f in model.fires:
-		parts.append(["  fuego en %s %.0f %%" % [VehicleDamageModel.PART_TEXT.get(f["component"], f["component"]),
+		parts.append(["  fuego en %s %.0f %%" % [model.part_name(f["component"]),
 			float(f["intensity"]) * 100.0], VehicleDamageSchematic.FIRE_COLOR])
 	for c in model.layout.components:
 		var s := model.part_state(c.id)
 		if s != VehicleDamageModel.PartState.OK and c.id != "engine" and c.id != "transmission":
-			parts.append(["  %s %s" % [VehicleDamageModel.PART_TEXT.get(c.id, c.id.replace("_", " ")), VehicleDamageModel.STATE_TEXT[s]],
+			parts.append(["  %s %s" % [model.part_name(c.id), VehicleDamageModel.STATE_TEXT[s]],
 				VehicleDamageSchematic.state_color(s)])
 	if model.turret_jammed():
 		parts.append(["  torreta trabada: solo se repara en un taller", VehicleDamageSchematic.DEAD_COLOR])

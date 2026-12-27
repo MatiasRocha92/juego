@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleWeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_weapon_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/autocannon_30_provisional.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/armor/ammo_30_ap.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = "2a72_30mm_ap"
+display_name = "2A72 30 mm perforante"
+short_name = "Perforante"
+fire_modes_rpm = PackedFloat32Array(330, 330)
+fire_mode_names = PackedStringArray("ráfaga larga (10)", "ráfaga corta (4)")
+burst_shots = PackedInt32Array(10, 4)
+dispersion_mrad = 0.8
+belt_rounds = 100
+person_damage = 400.0
+limb_loss_chance = 0.8
+armor_profile = ExtResource("4")
+muzzle_velocity = 970.0
+projectile_mass_kg = 0.40
+gas_impulse_factor = 1.35
+sound_weapon = ExtResource("3")
+flash_scale = 1.1
+recoil_travel = 0.1
+recoil_return_seconds = 0.15
+case_mass_kg = 0.35
+case_length = 0.165
+case_diameter = 0.04
+case_eject_speed = 8.0

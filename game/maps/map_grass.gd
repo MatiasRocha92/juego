@@ -8,13 +8,21 @@ extends Node3D
 ##   cuatro vértices; su posición, giro y tamaño salen de un hash de la celda (siempre igual).
 ## - Se dibuja hasta VISIBLE_DISTANCE de la cámara, sin sombras.
 ## - No da cobertura ni ocultación todavía (la percepción no lo lee).
-## JUG-276: manchón de césped de 1,2 m con matas reales de Poly Haven (tools/vegetation_bake.py), acostado en la cuesta.
+## JUG-285 (D547): matas de briznas de geometría (tools/make_grass_mesh.gd), sin foto, acostadas en la cuesta. Y césped corto:
+## donde el suelo pintado es pasto (o no hay capas) crecen matas bajas sin que nadie las ponga. No se guarda ni cuenta como
+## pasto alto: se arma por trozos cerca de la cámara, en un hilo, y se suelta al alejarse. Respeta caminos, recortes y cráteres.
 
 const CHUNK_CELLS: int = 32
 const MAX_CLUMPS_PER_CELL: int = 5
 const VISIBLE_DISTANCE: float = 140.0
-const CLUMP: ArrayMesh = preload("res://assets/vegetation/game/grass_tall.res")
-const CARDS: Texture2D = preload("res://assets/vegetation/game/grass_tall_atlas.png")
+const CLUMP: ArrayMesh = preload("res://assets/vegetation/game/grass_blades.res")
+## Las matas llegan más allá de su centro: así no asoman sobre un pozo ni por una pared.
+const CUT_MARGIN: float = 0.25
+const LAWN_DISTANCE: float = 75.0
+const LAWN_CLUMPS: int = 4
+const LAWN_ROAD_MARGIN: float = 0.45
+const LAWN_CATEGORIES: Dictionary = {"grass": 1.0, "dry_grass": 0.6}
+const LAWN_TASKS: int = 2
 const SHADER: Shader = preload("res://game/maps/grass.gdshader")
 ## JUG-267: puntos de pasto doblado que lee el shader (MAX_TRAIL de grass.gdshader).
 const TRAIL_MAX: int = 48
@@ -28,6 +36,17 @@ var _positions: Dictionary = {}
 var _material: ShaderMaterial
 ## JUG-267: máscara de GroundMarks (pasto aplastado), como en el terreno.
 var _marks: Array = [null, null, Vector4.ZERO]
+var _scorch: Array = [null, Vector4.ZERO]
+## Césped corto: sin pantalla no se arma (las pruebas lo prenden).
+var lawn_enabled: bool = DisplayServer.get_name() != "headless"
+var _lawn: Dictionary = {}
+## Trozo -> hay que rehacerlo aunque ya esté.
+var _lawn_dirty: Dictionary = {}
+## Trozo -> {"task": id, "out": resultado}
+var _lawn_jobs: Dictionary = {}
+var _roads: Array[Dictionary] = []
+var _roads_key: int = 0
+var _roads_wait: float = 0.0
 
 
 ## JUG-276: el material de este pasto (VegetationBlast le pasa la onda).
@@ -39,7 +58,6 @@ func material() -> ShaderMaterial:
 static func make_material() -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	material.set_shader_parameter("cards", CARDS)
 	return material
 
 
@@ -52,6 +70,8 @@ func build(map: MapData) -> void:
 	if _material == null:
 		_material = make_material()
 		_apply_marks()
+		_apply_scorch()
+	_drop_lawn()
 	# JUG-184: las matas de todos los trozos se calculan en los hilos de trabajo (solo leen el mapa).
 	var chunks := ceili(float(data.size_m) / CHUNK_CELLS)
 	var results: Array = []
@@ -104,6 +124,7 @@ func refresh(area: Rect2i) -> void:
 	for cz in range(from.y, to.y + 1):
 		for cx in range(from.x, to.x + 1):
 			_build_chunk(cx, cz)
+	refresh_lawn(area)
 
 
 ## Matas en total (para las pruebas).
@@ -164,7 +185,7 @@ func _chunk_data(cx: int, cz: int) -> Dictionary:
 					var r_tall := float((state >> 33) & 0x7FFFFFFF) / 2147483648.0
 					state = state * 6364136223846793005 + 1442695040888963407
 					var r_shade := float((state >> 33) & 0x7FFFFFFF) / 2147483648.0
-					if not cuts.is_empty() and MapTerrain.in_cutout(cuts, point):
+					if not cuts.is_empty() and MapTerrain.in_cutout(cuts, point, CUT_MARGIN):
 						continue
 					# Como MapData.height_at (la diagonal de la celda, de (1,0) a (0,1)).
 					var h00 := heights[k0]
@@ -222,11 +243,276 @@ func _apply_chunk(key: Vector2i, chunk: Dictionary) -> void:
 		instance = MultiMeshInstance3D.new()
 		instance.name = "Grass_%d_%d" % [key.x, key.y]
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		instance.visibility_range_end = VISIBLE_DISTANCE
-		instance.visibility_range_end_margin = 20.0
-		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		# El shader ya lo raleó hasta nada; se mide al centro del trozo.
+		instance.visibility_range_end = VISIBLE_DISTANCE + CHUNK_CELLS * 0.71
 		instance.material_override = _material
 		add_child(instance)
 		_chunks[key] = instance
 	instance.multimesh = multimesh
 	_positions[key] = points
+
+## JUG-285: máscara de tierra removida de los cráteres, como en el terreno.
+func set_scorch_map(texture: Texture2D, rect: Rect2) -> void:
+	_scorch = [texture, Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)]
+	_apply_scorch()
+
+
+func _apply_scorch() -> void:
+	if _material == null:
+		return
+	_material.set_shader_parameter("has_scorch", _scorch[0] != null)
+	if _scorch[0] != null:
+		_material.set_shader_parameter("scorch_map", _scorch[0])
+		_material.set_shader_parameter("scorch_rect", _scorch[1])
+
+
+## JUG-285: hay que rehacer el césped corto de los trozos que tocan la zona de vértices `area`.
+func refresh_lawn(area: Rect2i) -> void:
+	for key: Vector2i in _lawn:
+		if Rect2i(key * CHUNK_CELLS, Vector2i.ONE * (CHUNK_CELLS + 1)).intersects(area.grow(1)):
+			_lawn_dirty[key] = true
+	for key: Vector2i in _lawn_jobs:
+		_lawn_dirty[key] = true
+
+
+## Matas de césped corto armadas ahora (para las pruebas).
+func lawn_positions() -> PackedVector3Array:
+	var all := PackedVector3Array()
+	for node: MultiMeshInstance3D in _lawn.values():
+		if node != null:
+			all.append_array(node.get_meta("points"))
+	return all
+
+
+func _process(delta: float) -> void:
+	if data == null or not lawn_enabled:
+		return
+	_collect_lawn()
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	_roads_wait -= delta
+	if _roads_wait <= 0.0:
+		_roads_wait = 0.5
+		_update_roads()
+	var eye := to_local(camera.global_position)
+	var half := data.half_size()
+	var chunk_m := CHUNK_CELLS * MapData.CELL_M
+	for key: Vector2i in _lawn.keys():
+		if _lawn_far(key, eye) > LAWN_DISTANCE + chunk_m:
+			if _lawn[key] != null:
+				(_lawn[key] as Node).queue_free()
+			_lawn.erase(key)
+			_lawn_dirty.erase(key)
+	if _lawn_jobs.size() >= LAWN_TASKS or eye.y > LAWN_DISTANCE + 60.0:
+		return
+	# El más cercano que falte.
+	var last := ceili(float(data.size_m) / CHUNK_CELLS) - 1
+	var reach := ceili(LAWN_DISTANCE / chunk_m)
+	var here := Vector2i(floori((eye.x + half) / chunk_m), floori((eye.z + half) / chunk_m))
+	var best := Vector2i(-1, -1)
+	var best_far := LAWN_DISTANCE
+	for cz in range(maxi(0, here.y - reach), mini(last, here.y + reach) + 1):
+		for cx in range(maxi(0, here.x - reach), mini(last, here.x + reach) + 1):
+			var key := Vector2i(cx, cz)
+			if _lawn_jobs.has(key) or (_lawn.has(key) and not _lawn_dirty.has(key)):
+				continue
+			var far := _lawn_far(key, eye)
+			if far < best_far:
+				best_far = far
+				best = key
+	if best.x >= 0:
+		_lawn_dirty.erase(best)
+		var job := _lawn_snapshot(best)
+		job["task"] = WorkerThreadPool.add_task(_run_lawn.bind(job), false, "MapGrass lawn")
+		_lawn_jobs[best] = job
+
+
+func _exit_tree() -> void:
+	_drop_lawn()
+
+
+func _drop_lawn() -> void:
+	for job: Dictionary in _lawn_jobs.values():
+		WorkerThreadPool.wait_for_task_completion(job["task"])
+	_lawn_jobs.clear()
+	for node: Node in _lawn.values():
+		if node != null:
+			node.queue_free()
+	_lawn.clear()
+	_lawn_dirty.clear()
+
+
+## Metros (en el plano) de la cámara al trozo.
+func _lawn_far(key: Vector2i, eye: Vector3) -> float:
+	var chunk_m := CHUNK_CELLS * MapData.CELL_M
+	var corner := Vector2(key) * chunk_m - Vector2.ONE * data.half_size()
+	var at := Vector2(eye.x, eye.z)
+	return at.distance_to(at.clamp(corner, corner + Vector2.ONE * chunk_m))
+
+
+func _update_roads() -> void:
+	var parts := []
+	for road in data.roads:
+		if not road.is_trench():
+			parts.append([road.points, road.width, road.shoulder])
+	var key := hash(parts)
+	if key == _roads_key:
+		return
+	_roads_key = key
+	_roads.clear()
+	for road in data.roads:
+		if road.is_trench() or road.points.size() < 2:
+			continue
+		var line: PackedVector2Array = RoadPath.sample(road.points, 1.0).positions
+		var box := Rect2(line[0], Vector2.ZERO)
+		for p in line:
+			box = box.expand(p)
+		var reach := road.width * 0.5 + road.shoulder + LAWN_ROAD_MARGIN
+		_roads.append({"line": line, "reach": reach, "box": box.grow(reach)})
+	for chunk: Vector2i in _lawn:
+		_lawn_dirty[chunk] = true
+	for chunk: Vector2i in _lawn_jobs:
+		_lawn_dirty[chunk] = true
+
+
+## Copia de lo que necesita el hilo: el mapa puede cambiar mientras tanto.
+func _lawn_snapshot(key: Vector2i) -> Dictionary:
+	var side := data.side()
+	var from := key * CHUNK_CELLS
+	var to := (from + Vector2i.ONE * CHUNK_CELLS).min(Vector2i.ONE * data.size_m)
+	var wide := to.x - from.x + 1
+	var heights := PackedFloat32Array()
+	var tall := PackedByteArray()
+	var weights := PackedByteArray()
+	for iz in range(from.y, to.y + 1):
+		var row := iz * side + from.x
+		heights.append_array(data.heights.slice(row, row + wide))
+		if not data.grass_density.is_empty():
+			tall.append_array(data.grass_density.slice(row, row + wide))
+		if not data.ground_weights.is_empty():
+			weights.append_array(data.ground_weights.slice(row * 4, (row + wide) * 4))
+	var shares := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	for k in data.ground_layers.size():
+		var entry := TextureLibrary.get_entry(data.ground_layers[k])
+		shares[k] = float(LAWN_CATEGORIES.get(entry.category, 0.0)) if entry != null else 0.0
+	var corner := Vector2(from) * MapData.CELL_M - Vector2.ONE * data.half_size()
+	var box := Rect2(corner, Vector2(to - from) * MapData.CELL_M)
+	var cuts: Array[Dictionary] = []
+	for cut in cutouts:
+		if box.grow((cut["half"] as Vector2).length() + 1.0).has_point(cut["center"]):
+			cuts.append(cut)
+	# Tramos de camino cerca del trozo: (x, z) de punta a punta y hasta dónde llega.
+	var ways: Array = []
+	for road in _roads:
+		if not (road["box"] as Rect2).intersects(box):
+			continue
+		var line: PackedVector2Array = road["line"]
+		var near := box.grow(float(road["reach"]) + 1.5)
+		for i in line.size() - 1:
+			if near.has_point(line[i]) or near.has_point(line[i + 1]):
+				ways.append([line[i], line[i + 1], float(road["reach"])])
+	return {"from": from, "to": to, "corner": corner, "heights": heights, "tall": tall, "weights": weights, "shares": shares,
+		"cuts": cuts, "ways": ways}
+
+
+static func _run_lawn(job: Dictionary) -> void:
+	var from: Vector2i = job["from"]
+	var to: Vector2i = job["to"]
+	var corner: Vector2 = job["corner"]
+	var heights: PackedFloat32Array = job["heights"]
+	var tall: PackedByteArray = job["tall"]
+	var weights: PackedByteArray = job["weights"]
+	var shares: PackedFloat32Array = job["shares"]
+	var cuts: Array[Dictionary] = job["cuts"]
+	var ways: Array = job["ways"]
+	var wide := to.x - from.x + 1
+	var buffer := PackedFloat32Array()
+	var points := PackedVector3Array()
+	for iz in to.y - from.y:
+		for ix in to.x - from.x:
+			var k0 := iz * wide + ix
+			var corners := [k0, k0 + 1, k0 + wide, k0 + wide + 1]
+			var share := 1.0
+			if not weights.is_empty():
+				share = 0.0
+				for k: int in corners:
+					for layer in 4:
+						share += weights[k * 4 + layer] * shares[layer]
+				share /= 4.0 * MapData.FULL_WEIGHT
+			if share < 0.3:
+				continue
+			var thick := 0.0
+			if not tall.is_empty():
+				for k: int in corners:
+					thick += tall[k] / (4.0 * 255.0)
+			# Entre el pasto alto alcanza con una mata que tape el suelo.
+			var count := 1 if thick > 0.25 else roundi(share * LAWN_CLUMPS)
+			var state: int = hash(Vector2i(from.x + ix, from.y + iz)) * 2654435761 + 77
+			for n in count:
+				var r := PackedFloat32Array()
+				for i in 5:
+					state = state * 6364136223846793005 + 1442695040888963407
+					r.append(float((state >> 33) & 0x7FFFFFFF) / 2147483648.0)
+				var at := corner + Vector2(ix + r[0], iz + r[1]) * MapData.CELL_M
+				var point := Vector3(at.x, 0.0, at.y)
+				if not cuts.is_empty() and MapTerrain.in_cutout(cuts, point, CUT_MARGIN):
+					continue
+				var on_road := false
+				for way: Array in ways:
+					if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at, way[0], way[1])) < way[2] * way[2]:
+						on_road = true
+						break
+				if on_road:
+					continue
+				var h00 := heights[k0]
+				var h10 := heights[k0 + 1]
+				var h01 := heights[k0 + wide]
+				var h11 := heights[k0 + wide + 1]
+				point.y = h00 + (h10 - h00) * r[0] + (h01 - h00) * r[1] if r[0] + r[1] <= 1.0 \
+					else h11 + (h01 - h11) * (1.0 - r[0]) + (h10 - h11) * (1.0 - r[1])
+				var scale := lerpf(0.85, 1.15, r[2])
+				var yaw := r[3] * TAU
+				var x := Vector3(cos(yaw), 0.0, -sin(yaw)) * scale
+				var z := Vector3(sin(yaw), 0.0, cos(yaw)) * scale
+				var slope_x := (h10 - h00 + h11 - h01) * 0.5
+				var slope_z := (h01 - h00 + h11 - h10) * 0.5
+				x.y = slope_x * x.x + slope_z * x.z
+				z.y = slope_x * z.x + slope_z * z.z
+				buffer.append_array(PackedFloat32Array([x.x, 0.0, z.x, point.x, x.y, lerpf(0.28, 0.5, r[4]), z.y, point.y,
+					x.z, 0.0, z.z, point.z, lerpf(0.85, 1.05, r[2]), 1.0, 0.0, 1.0]))
+				points.append(point)
+	job["buffer"] = buffer
+	job["points"] = points
+
+
+func _collect_lawn() -> void:
+	for key: Vector2i in _lawn_jobs.keys():
+		var job: Dictionary = _lawn_jobs[key]
+		if not WorkerThreadPool.is_task_completed(job["task"]):
+			continue
+		WorkerThreadPool.wait_for_task_completion(job["task"])
+		_lawn_jobs.erase(key)
+		var points: PackedVector3Array = job["points"]
+		var node: MultiMeshInstance3D = _lawn.get(key)
+		if points.is_empty():
+			if node != null:
+				node.queue_free()
+			_lawn[key] = null
+			continue
+		if node == null:
+			node = MultiMeshInstance3D.new()
+			node.name = "Lawn_%d_%d" % [key.x, key.y]
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = LAWN_DISTANCE + CHUNK_CELLS * 0.71
+			node.material_override = _material
+			add_child(node)
+			_lawn[key] = node
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = true
+		multimesh.mesh = CLUMP
+		multimesh.instance_count = points.size()
+		multimesh.buffer = job["buffer"]
+		node.multimesh = multimesh
+		node.set_meta("points", points)

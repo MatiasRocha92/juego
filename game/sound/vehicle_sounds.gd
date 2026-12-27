@@ -56,9 +56,23 @@ func register(vehicle: TrackedVehicle) -> void:
 	var links: Array = []
 	if vehicle.gun != null:
 		links.append([vehicle.gun.fired, func(muzzle: Transform3D, direction: Vector3) -> void: _on_gun(vehicle, muzzle, direction)])
+	for extra in vehicle.extra_guns():
+		links.append([extra.fired, func(muzzle: Transform3D, direction: Vector3) -> void: _on_gun(vehicle, muzzle, direction, extra)])
+	if vehicle.missile_launcher != null:
+		links.append([vehicle.missile_launcher.fired, func(muzzle: Transform3D, definition: MissileDefinition) -> void:
+			_play("%s:%s" % [SoundSource.KIND_ROCKET, definition.rocket_id], muzzle.origin, "missile")])
 	links.append([vehicle.smoke_fired, func(count: int) -> void: _on_smoke(vehicle, count)])
 	links.append([vehicle.track_broken, func(_track: int, point: Vector3) -> void:
 		_play(SoundSource.vehicle_key(_vehicle_id(vehicle), "track_break"), point, "track_break")])
+	if vehicle.damage_model != null and vehicle.rig != null and vehicle.rig.wheeled:
+		# JUG-293: pinchadura (silbido) y goma que revienta o se sale (golpe).
+		links.append([vehicle.tires.punctured, func(_wheel: int, point: Vector3) -> void:
+			_play(SoundSource.vehicle_key(_vehicle_id(vehicle), "puncture"), point, "puncture")])
+		links.append([vehicle.tires.stage_changed, func(wheel: int, stage: int, previous: int, _impulse: Vector3) -> void:
+			# JUG-294: los que revientan con la explosión del vehículo no se oyen aparte.
+			if stage > previous and stage > VehicleTires.Stage.FLAT and (vehicle.wheel_wreck == null or not vehicle.wheel_wreck.is_quiet()):
+				_play(SoundSource.vehicle_key(_vehicle_id(vehicle), "track_break"),
+					vehicle.global_transform * vehicle.road_wheel_center(wheel), "track_break")])
 	if vehicle.damage_model != null:
 		links.append([vehicle.damage_model.hit_resolved, func(result: Dictionary) -> void: _on_hit(result)])
 		links.append([vehicle.damage_model.cookoff_started, func() -> void:
@@ -133,7 +147,26 @@ func update() -> void:
 			_set_loop(vehicle, "tracks", SoundSource.vehicle_key(id, "tracks"), tone, tracks.x, tracks.y)
 		else:
 			_stop_loop(vehicle, "tracks")
+		_update_broken_tires(vehicle, id, tone, speed)
 	last_update_usec = Time.get_ticks_usec() - t0
+
+
+## JUG-293: goma suelta que golpea y llanta que raspa, solo las que cargan y andando; más rápido, más seguido y fuerte.
+func _update_broken_tires(vehicle: TrackedVehicle, id: String, tone: float, speed: float) -> void:
+	var flapping := false
+	var grinding := false
+	if vehicle.tires != null and vehicle.tires.any_damaged and speed >= TRACKS_MIN_SPEED:
+		for i in vehicle.tires.tires.size():
+			if vehicle.state.wheel_contact[i]:
+				var stage := vehicle.tires.stage(i)
+				flapping = flapping or stage == VehicleTires.Stage.FLAT or stage == VehicleTires.Stage.BURST
+				grinding = grinding or stage == VehicleTires.Stage.RIM
+	var share := clampf(speed / TRACKS_FULL_SPEED, 0.05, 1.0)
+	for entry: Array in [["flat_tire", flapping], ["rim", grinding]]:
+		if entry[1]:
+			_set_loop(vehicle, entry[0], SoundSource.vehicle_key(id, entry[0]), tone, linear_to_db(share), lerpf(0.5, 1.5, share))
+		else:
+			_stop_loop(vehicle, entry[0])
 
 
 ## JUG-252: volumen extra (dB, x) y tono (× velocidad, y) del motor con carga `load` (0 ralentí, 1 a fondo). Lo usa
@@ -162,10 +195,12 @@ func stop_all() -> void:
 
 # --- Golpes -------------------------------------------------------------------------------------------
 
-func _on_gun(vehicle: TrackedVehicle, muzzle: Transform3D, direction: Vector3) -> void:
+func _on_gun(vehicle: TrackedVehicle, muzzle: Transform3D, direction: Vector3, gun: VehicleGun = null) -> void:
 	if not is_instance_valid(vehicle) or vehicle.gun == null:
 		return
-	service.play_vehicle_shot(vehicle.gun.definition, muzzle.origin, muzzle.origin + direction * 300.0, vehicle.entity_id)
+	if gun == null:
+		gun = vehicle.gun
+	service.play_vehicle_shot(gun.definition, muzzle.origin, muzzle.origin + direction * 300.0, vehicle.entity_id)
 	counts["gun"] = int(counts.get("gun", 0)) + 1
 
 

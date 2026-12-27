@@ -248,6 +248,11 @@ func _step_riders(delta: float) -> void:
 		if _rider_mm.multimesh.visible_instance_count != 0:
 			_rider_mm.multimesh.visible_instance_count = 0
 		return
+	# JUG-292: un vehículo que ya no existe se lleva sus vainas (antes de mirarlo: no se puede consultar liberado).
+	for r in range(_rider_carriers.size() - 1, -1, -1):
+		if not is_instance_valid(_rider_carriers[r]):
+			_rider_carriers.remove_at(r)
+			_rider_local.remove_at(r)
 	var jolted: Dictionary = {}
 	for carrier: Node3D in _rider_carriers:
 		if jolted.has(carrier) or not is_instance_valid(carrier):

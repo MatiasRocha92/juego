@@ -34,6 +34,12 @@ const SLOTS: Array[Vector3] = [
 	Vector3(-2.5, 9.5, 0.5), Vector3(2.5, 2.5, 0.5), Vector3(-3.0, 7.0, 6.0), Vector3(3.0, 5.0, 6.0),
 	Vector3(-4.5, 8.5, 2.0), Vector3(4.5, 3.5, 2.0), Vector3(1.3, 6.0, 2.5), Vector3(-1.3, 6.0, 2.5),
 ]
+## JUG-291: con puertas laterales, puestos de cada costado en orden de salida: (m hacia afuera de la puerta, m hacia
+## atrás, hora a la que mira el del costado izquierdo; el derecho, en espejo).
+const SIDE_SLOTS: Array[Vector3] = [
+	Vector3(2.5, 3.2, 8.0), Vector3(2.8, -2.6, 10.0), Vector3(5.0, 5.8, 7.5), Vector3(5.0, 0.4, 9.0),
+	Vector3(5.6, -4.8, 10.5), Vector3(2.3, 6.2, 7.0), Vector3(7.3, 3.0, 9.0), Vector3(7.3, -2.2, 9.5),
+]
 const EXIT_INTERVAL := Vector2(0.8, 1.2)
 const BOARD_INTERVAL := Vector2(0.8, 1.2)
 const REACTION := Vector2(0.2, 0.8)
@@ -72,6 +78,8 @@ const CONE_STEP: float = 2.5
 ## Evacuación.
 const EVAC_DISTANCE := Vector2(35.0, 45.0)
 const BOARD_REACH: float = 1.2
+## JUG-298: a esta distancia del casco (m) se lo rodea para llegar a la rampa.
+const HULL_CLEARANCE: float = 1.3
 ## Después del último que baja (o sube), la rampa sube a los (s).
 const RAMP_CLOSE_DELAY: float = 1.5
 ## Reenvío si la marcha se corta lejos de la meta (bloqueos entre ellos; respaldo si no hay mapa de caminos).
@@ -90,6 +98,8 @@ const UNDER_FIRE_SPEED: float = 4.0
 const LEE_GAP: float = 1.0
 const LEE_ROW: float = 2.0
 const LEE_SPACING: float = 2.4
+## JUG-291: medio ancho (m) de la franja que se deja libre delante de una puerta lateral.
+const DOOR_CLEAR: float = 1.1
 const THREAT_SCAN_DEG: float = 8.0
 const FIRE_HUG_SECONDS: float = 3.0
 const FIRE_HUG: float = 1.0
@@ -131,6 +141,8 @@ var _was_under_fire: bool = false
 var _lee_dir: Vector3 = Vector3.ZERO
 var _last_gun_fire: float = -100.0
 var _sources_connected: bool = false
+## JUG-291: salidas usadas en el último desembarco (de ellas salen los puestos del abanico); vacío: las de ahora.
+var _used_exits: Array[Transform3D] = []
 
 
 func setup(owner_vehicle: TrackedVehicle) -> void:
@@ -173,19 +185,78 @@ func leader() -> Soldier:
 	return null
 
 
-## Pie de la rampa (mundo, en el suelo): de ahí salen y ahí suben.
-func ramp_foot() -> Vector3:
-	return vehicle.global_transform * vehicle.rig.exit_point
+func has_side_doors() -> bool:
+	return vehicle.ramp is VehicleSideDoors and (vehicle.ramp as VehicleSideDoors).are_lateral()
+
+
+## JUG-291: guarda por dónde se está saliendo (lo llama VehicleCrew al abrir).
+func note_exits() -> void:
+	_used_exits = _exits_now()
+
+
+func _exits_now() -> Array[Transform3D]:
+	if vehicle.ramp != null:
+		return vehicle.ramp.exit_frames()
+	return [Transform3D(Basis.IDENTITY, vehicle.rig.exit_point)]
+
+
+## Pie de la rampa, o de la puerta en uso más cercana a `near` (mundo, en el suelo): de ahí salen y ahí suben.
+func ramp_foot(near: Vector3 = Vector3.INF) -> Vector3:
+	var best := Vector3.INF
+	for frame in _exits_now():
+		var foot := vehicle.global_transform * frame.origin
+		if best == Vector3.INF or near.is_finite() and near.distance_to(foot) < near.distance_to(best):
+			best = foot
+	return best
+
+
+## JUG-298: puntos por los que pasar desde `from` hasta el pie de la rampa sin atravesar el casco (los soldados no
+## chocan con los vehículos): por el costado que tiene más cerca. Con puertas laterales, directo a la más cercana.
+func route_to_ramp(from: Vector3) -> Array[Vector3]:
+	var stops: Array[Vector3] = []
+	if not has_side_doors():
+		var at := vehicle.to_local(from)
+		var half_length := vehicle.definition.hull_length * 0.5
+		var side := (vehicle.definition.hull_width * 0.5 + HULL_CLEARANCE) * (1.0 if at.x >= 0.0 else -1.0)
+		if at.z < -half_length and absf(at.x) < absf(side):
+			stops.append(vehicle.to_global(Vector3(side, 0.0, -half_length - HULL_CLEARANCE * 0.5)))
+		if at.z < half_length:
+			stops.append(vehicle.to_global(Vector3(side, 0.0, half_length + HULL_CLEARANCE * 0.5)))
+	stops.append(ramp_foot(from))
+	return stops
+
+
+## Popa del vehículo (sistema del vehículo): de ahí sale el rastro de la escolta.
+func _stern_local() -> Vector3:
+	return Vector3(0.0, 0.0, vehicle.definition.hull_length * 0.5 + 0.9) if has_side_doors() else vehicle.rig.exit_point
 
 
 ## Puesto `slot` del abanico (mundo, sobre el suelo aproximado) y la dirección en que mira.
 func slot_point(slot: int) -> Vector3:
+	if has_side_doors():
+		var frame := _slot_exit(slot)
+		var k := slot / maxi(1, _slot_exits().size())
+		var own := SIDE_SLOTS[k % SIDE_SLOTS.size()]
+		var out := frame.basis.z
+		return vehicle.global_transform * (frame.origin + out * (own.x + 2.5 * (k / SIDE_SLOTS.size())) + Vector3.BACK * own.y)
 	var s := SLOTS[slot % SLOTS.size()]
 	var ring := 1.0 + float(slot / SLOTS.size()) * 0.5
 	return vehicle.global_transform * (vehicle.rig.exit_point + Vector3(s.x * ring, 0.0, s.z * ring))
 
 
+func _slot_exits() -> Array[Transform3D]:
+	return _used_exits if not _used_exits.is_empty() else _exits_now()
+
+
+func _slot_exit(slot: int) -> Transform3D:
+	var frames := _slot_exits()
+	return frames[slot % frames.size()]
+
+
 func slot_facing(slot: int) -> Vector3:
+	if has_side_doors():
+		var hour := SIDE_SLOTS[(slot / maxi(1, _slot_exits().size())) % SIDE_SLOTS.size()].z
+		return vehicle.global_transform.basis * _hour_dir(hour if _slot_exit(slot).basis.z.x < 0.0 else 12.0 - hour)
 	return vehicle.global_transform.basis * _hour_dir(SLOTS[slot % SLOTS.size()].y)
 
 
@@ -249,24 +320,39 @@ func remove(soldier: Soldier) -> void:
 			soldier.vehicle_group = null
 
 
-## Orden de subir: en orden inverso de salida (el jefe último). Devuelve cuántos van a subir.
-func board() -> int:
+## Orden de subir: en orden inverso de salida (el jefe último). Con `only`, solo esos. Los que no tienen asiento
+## (JUG-298: lo puede ocupar un herido) quedan afuera. Devuelve cuántos van a subir.
+func board(only: Array[Soldier] = []) -> int:
 	_prune()
 	if members.is_empty():
 		return 0
+	var before := mode
 	mode = Mode.BOARDING
+	var seats := 0
+	for role in vehicle.crew.roles():
+		if role.begins_with("passenger_") and not vehicle.crew.occupants.has(role):
+			seats += 1
 	var order := members.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slot"]) > int(b["slot"]))
 	var k := 0
 	for m: Dictionary in order:
 		var s: Soldier = m["soldier"]
-		if not s.is_capable():
+		m.erase("board_order")
+		var own_post := VehicleCrew.CREW_ROLES.has(m["role"]) and not vehicle.crew.occupants.has(m["role"])
+		if not s.is_capable() or not only.is_empty() and not only.has(s) or seats == 0 and not own_post:
 			continue
+		seats -= 0 if own_post else 1
 		m["board_order"] = k
 		m["state"] = State.WAIT
 		k += 1
 	boarding_left = k
+	if k == 0:
+		mode = before
+		last_outcome = "no hay quién suba"
+		return 0
 	_board_next = _clock
+	if has_side_doors() and vehicle.ramp.is_closed():
+		_used_exits.clear()
 	vehicle.open_ramp()
 	last_outcome = "subiendo %d" % k
 	return k
@@ -297,7 +383,7 @@ func _physics_step(delta: float) -> void:
 	_step_trail()
 	if _close_ramp_at >= 0.0 and _clock >= _close_ramp_at:
 		_close_ramp_at = -1.0
-		if not vehicle.crew.is_dismounting() and mode != Mode.BOARDING:
+		if not vehicle.crew.is_transferring():
 			vehicle.close_ramp()
 	vehicle.escort_speed_limit = ESCORT_SPEED if escort_enabled and mode == Mode.HOLD and not members.is_empty() else INF
 	if members.is_empty():
@@ -400,7 +486,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 				m["fidget_at"] = _clock + rng.randf_range(FIDGET_EVERY.x, FIDGET_EVERY.y)
 				_fidget(m)
 		State.BOARDING:
-			var foot := ramp_foot()
+			var foot := ramp_foot(s.global_position)
 			var gap := GroundMath.flat(foot - s.global_position).length()
 			if gap <= BOARD_REACH or (not s.locomotion.is_moving and not s.locomotion.is_braking() and gap <= BOARD_REACH * 2.0):
 				_mount(m)
@@ -459,7 +545,7 @@ func _free_of_others(point: Vector3, me: Soldier) -> bool:
 
 ## Rastro de la popa cada TRAIL_STEP m (el más nuevo al final).
 func _step_trail() -> void:
-	var stern := ramp_foot()
+	var stern := vehicle.global_transform * _stern_local()
 	if _trail.is_empty() or GroundMath.flat(stern - _trail[_trail.size() - 1]).length() >= TRAIL_STEP:
 		_trail.append(stern)
 		if _trail.size() > TRAIL_LENGTH:
@@ -477,7 +563,7 @@ func _file_size(file: int) -> int:
 ## Punto del rastro a `back` m detrás de la popa, corrido `side` m a la derecha de la marcha de ese tramo.
 func _trail_point(back: float, side: float) -> Vector3:
 	var walked := 0.0
-	var prev := ramp_foot()
+	var prev := vehicle.global_transform * _stern_local()
 	for i in range(_trail.size() - 1, -1, -1):
 		var p := _trail[i]
 		var seg := GroundMath.flat(prev - p).length()
@@ -502,7 +588,6 @@ func _step_escort(moving: bool) -> void:
 		m["rank"] = ranks[f]
 		ranks[f] += 1
 	var reversing := vehicle.forward_speed() < -REVERSE_SPEED
-	var stern := ramp_foot()
 	var inv := vehicle.global_transform.affine_inverse()
 	var half_width := 0.0
 	for box in vehicle.rig.hull_boxes:
@@ -528,7 +613,7 @@ func _step_escort(moving: bool) -> void:
 		if reversing:
 			# Fuera del pasillo de atrás.
 			var local := inv * s.global_position
-			if absf(local.x) < half_width + CORRIDOR_MARGIN and local.z > 0.0 and local.z < vehicle.rig.exit_point.z + CORRIDOR_LENGTH:
+			if absf(local.x) < half_width + CORRIDOR_MARGIN and local.z > 0.0 and local.z < _stern_local().z + CORRIDOR_LENGTH:
 				var out_x := (half_width + CORRIDOR_MARGIN + 1.0) * (signf(local.x) if absf(local.x) > 0.05 else (-1.0 if file == 0 else 1.0))
 				goal = vehicle.global_transform * Vector3(out_x, 0.0, local.z)
 				m["escort_posted"] = false
@@ -633,7 +718,9 @@ func _step_boarding() -> void:
 	next["state"] = State.BOARDING
 	var s: Soldier = next["soldier"]
 	start_times["board:" + s.entity_id] = _clock
-	s.move_to(ramp_foot(), 0.5, Locomotion.TACTICAL_SPEED * float(next["speed"]))
+	var stops := route_to_ramp(s.global_position)
+	s.move_to(stops.pop_back(), 0.5, Locomotion.TACTICAL_SPEED * float(next["speed"]))
+	s.locomotion.add_waypoints(stops)
 	_board_next = _clock + (UNDER_FIRE_BOARD if under_fire() else rng.randf_range(BOARD_INTERVAL.x, BOARD_INTERVAL.y))
 
 
@@ -758,18 +845,30 @@ func _lee_point(m: Dictionary) -> Vector3:
 	var width := absf(across.x) * hw + absf(across.z) * hl
 	var per_row := maxi(1, floori((width * 2.0 - 1.0) / LEE_SPACING) + 1)
 	var index := members.find(m)
-	var rows := members.size() / per_row + 1
-	var foot := vehicle.rig.exit_point
+	var rows := members.size() / (per_row if not has_side_doors() else maxi(1, per_row - 1)) + 1
+	var foot := _exits_now()[0].origin
 	var spots: Array[Vector3] = []
 	for row in rows:
 		var row_spots: Array[Vector3] = []
 		for col in per_row:
 			var shift := (float(col) - float(per_row - 1) * 0.5) * LEE_SPACING
-			row_spots.append(center + lee * (depth + LEE_GAP + float(row) * LEE_ROW) + across * shift)
+			var spot := center + lee * (depth + LEE_GAP + float(row) * LEE_ROW) + across * shift
+			# JUG-291: la franja de adelante de una puerta lateral queda libre (si no, los de adentro no salen).
+			if not has_side_doors() or not _blocks_door(spot):
+				row_spots.append(spot)
 		row_spots.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 			return GroundMath.flat(a - foot).length() > GroundMath.flat(b - foot).length())
 		spots.append_array(row_spots)
 	return xf * spots[clampi(index, 0, spots.size() - 1)]
+
+
+## `spot` (sistema del vehículo) tapa la salida de una puerta en uso.
+func _blocks_door(spot: Vector3) -> bool:
+	for frame in _exits_now():
+		var local := frame.affine_inverse() * spot
+		if absf(local.x) < DOOR_CLEAR and local.z > -DOOR_CLEAR:
+			return true
+	return false
 
 
 ## Fuentes de amenaza que no son de los soldados: tiros directos al vehículo y sus propios disparos (para la escolta).

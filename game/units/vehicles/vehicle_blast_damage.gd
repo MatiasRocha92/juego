@@ -96,6 +96,9 @@ func apply_blast(origin: Vector3, charge_kg: float) -> Array[Dictionary]:
 		if vehicle.global_position.distance_to(origin) > reach + data.hull_length:
 			continue
 		var local_origin := vehicle.global_transform.affine_inverse() * origin
+		if vehicle.rig.wheeled:
+			_blast_wheels(vehicle, origin, cube_root, charge_kg)
+			continue
 		for track in 2:
 			if vehicle.is_track_broken(track):
 				continue
@@ -114,6 +117,22 @@ func apply_blast(origin: Vector3, charge_kg: float) -> Array[Dictionary]:
 			last_hits.append({"vehicle": vehicle.entity_id, "track": track, "distance": distance, "scaled": scaled,
 				"damage": damage, "shadowed": shadowed, "broke": broke})
 	return last_hits
+
+
+## JUG-291: la onda revienta los neumáticos cercanos (misma curva que la oruga).
+func _blast_wheels(vehicle: TrackedVehicle, origin: Vector3, cube_root: float, charge_kg: float) -> void:
+	if vehicle.damage_model == null:
+		return
+	for i in vehicle.road_wheels.size():
+		var point := vehicle.global_transform * vehicle.road_wheel_center(i)
+		var distance := maxf(0.0, point.distance_to(origin) - vehicle.road_wheels[i].radius)
+		var damage := blast_damage(vehicle.definition, distance / cube_root)
+		if damage <= 0.0:
+			continue
+		if _hull_blocks(vehicle, origin, point):
+			damage *= vehicle.definition.hull_shadow_factor
+		vehicle.damage_model.damage_wheel(i, damage, charge_kg, origin)
+		last_hits.append({"vehicle": vehicle.entity_id, "wheel": i, "distance": distance, "damage": damage})
 
 
 ## Daño a la oruga para una distancia escalada `scaled` (m/kg^(1/3)).

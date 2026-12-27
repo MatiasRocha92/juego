@@ -48,14 +48,45 @@ func fire_at(point: Vector3, shots: int = 0) -> void:
 	if vehicle == null or vehicle.gun == null:
 		fire_mission_failed.emit(point, "sin arma")
 		return
+	if vehicle.missile_launcher != null and vehicle.missile_launcher.is_busy():
+		if vehicle.missile_launcher.state != VehicleMissileLauncher.State.AIMING:
+			fire_mission_failed.emit(point, "está con el misil")
+			return
+	# JUG-290: la última orden manda: el cañón suelta el blanco que seguía el TOW.
+	if vehicle.missile_launcher != null:
+		vehicle.missile_launcher.release_target()
 	vehicle.set_trigger(false)
 	target_point = point
-	var single := vehicle.gun.definition.interval_ticks(vehicle.gun.fire_mode) == 0
-	shots_wanted = shots if shots > 0 else (1 if single else BURST_SHOTS)
+	var gun := vehicle.active_gun()
+	if gun.is_empty():
+		fire_mission_failed.emit(point, "sin munición")
+		return
+	var single := gun.definition.interval_ticks(gun.fire_mode) == 0
+	shots_wanted = shots if shots > 0 else (1 if single else gun.definition.burst_for(gun.fire_mode, BURST_SHOTS))
 	shots_done = 0
 	status = Status.AIMING
 	_timer = 0.0
 	vehicle.aim_at(point)
+
+
+## JUG-286: un misil contra `target` (o el punto). Deja la misión del cañón. false si el lanzador se niega.
+func fire_missile(point: Vector3, target: TrackedVehicle = null) -> bool:
+	if vehicle == null or vehicle.missile_launcher == null:
+		return false
+	if not vehicle.missile_launcher.refusal_for(point, target).is_empty():
+		return vehicle.missile_launcher.engage(point, target)
+	vehicle.set_trigger(false)
+	status = Status.IDLE
+	return vehicle.missile_launcher.engage(point, target)
+
+
+## JUG-290: la torreta sigue a `target` sin tirar. Deja la misión del cañón.
+func follow(target: TrackedVehicle) -> void:
+	if vehicle == null or vehicle.missile_launcher == null or vehicle.missile_launcher.is_busy():
+		return
+	vehicle.set_trigger(false)
+	status = Status.IDLE
+	vehicle.missile_launcher.follow(target)
 
 
 ## Suelta el gatillo y vuelve la torreta al frente.
@@ -63,6 +94,10 @@ func cancel() -> void:
 	if vehicle == null:
 		return
 	vehicle.set_trigger(false)
+	if vehicle.missile_launcher != null and vehicle.missile_launcher.is_busy():
+		vehicle.missile_launcher.stow()
+	if vehicle.missile_launcher != null:
+		vehicle.missile_launcher.release_target()
 	_return_front()
 
 
@@ -72,12 +107,7 @@ func status_name() -> String:
 
 ## Ángulo (grados) entre el caño y la línea del muñón al punto.
 func aim_error_degrees() -> float:
-	var frame := vehicle.gun_frame()
-	var axis := -frame.basis.z.normalized()
-	var to_point := target_point - frame.origin
-	if to_point.length() < 0.01:
-		return 0.0
-	return rad_to_deg(axis.angle_to(to_point.normalized()))
+	return vehicle.active_gun().aim_error_degrees(target_point)
 
 
 func _physics_process(delta: float) -> void:
@@ -89,14 +119,17 @@ func _physics_process(delta: float) -> void:
 			if aim_error_degrees() <= AIM_TOLERANCE_DEG:
 				status = Status.FIRING
 				_timer = 0.0
-				_shots_at_start = vehicle.gun.shots_fired
+				_shots_at_start = vehicle.active_gun().shots_fired
 				vehicle.set_trigger(true)
 			elif _timer > AIM_TIMEOUT:
 				var point := target_point
 				_return_front()
 				fire_mission_failed.emit(point, "no puede apuntar (fuera de los límites del cañón)")
 		Status.FIRING:
-			shots_done = vehicle.gun.shots_fired - _shots_at_start
+			shots_done = vehicle.active_gun().shots_fired - _shots_at_start
+			# JUG-291: cambiando la cinta espera y sigue con lo que falta.
+			if vehicle.active_gun().is_reloading():
+				_timer = 0.0
 			if shots_done >= shots_wanted or _timer > FIRE_TIMEOUT:
 				vehicle.set_trigger(false)
 				status = Status.HOLDING

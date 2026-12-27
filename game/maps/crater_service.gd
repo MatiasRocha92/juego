@@ -85,6 +85,9 @@ func setup(explosions: ExplosionService, map_terrain: MapTerrain, map_data: MapD
 	base_grass = map.grass_density.duplicate()
 	ground_heights = undone_heights(map.heights, map.battle.get("undo", {}))
 	explosions.exploded.connect(_on_exploded)
+	# JUG-288: con el mapa, no en la primera explosión.
+	_mark_texture_get()
+	_create_scorch_map()
 	if marks_root != null:
 		_tag_marks(marks_root)
 
@@ -102,6 +105,7 @@ func _tag_marks(node: Node) -> void:
 func restore_map() -> void:
 	if map == null:
 		return
+	flush()
 	map.heights = base_heights.duplicate()
 	map.grass_density = base_grass.duplicate()
 
@@ -149,11 +153,12 @@ func make_crater(explosion_id: String, point: Vector3, radius: float, depth: flo
 		area = area.merge(slumped)
 		slump_count += 1
 	_burn_grass(point, radius * BURN_REACH)
-	_scorch(point, radius)
 	# JUG-129: la tierra lanzada tapa el pasto donde cae espesa (los rayos).
-	_bury_grass(point, radius * EJECTA_REACH)
-	terrain.refresh(area)
-	terrain.refresh_grass(_grow_area(area, point, radius * EJECTA_REACH))
+	_scorch(point, radius, func() -> void:
+		_bury_grass(point, radius * EJECTA_REACH)
+		terrain.refresh_grass(_grow_area(area, point, radius * EJECTA_REACH)))
+	# El pasto de esta zona se rehace al terminar la mancha.
+	terrain.refresh(area, false, false)
 	crater_count += 1
 	crater_made.emit(explosion_id, point, radius, depth)
 	navigation_dirty.emit()
@@ -209,9 +214,56 @@ func _burn_grass(center: Vector3, reach: float) -> void:
 ## Dentro del cuenco (hasta el borde) tierra removida; en el borde, un anillo quemado irregular;
 ## fuera, tierra salpicada que se aclara hasta SCORCH_REACH radios; más allá, rayos de tierra lanzada hasta
 ## EJECTA_REACH radios (JUG-129).
-func _scorch(center: Vector3, radius: float) -> void:
+## JUG-288 (D550): se pinta en otro hilo (10 ms de un 155), de a una mancha; `after` corre en el principal al terminar.
+func _scorch(center: Vector3, radius: float, after: Callable = Callable()) -> void:
 	if _scorch_image == null:
 		_create_scorch_map()
+	_scorch_stamps += 1
+	_stamps.append([center.x, center.y, center.z, radius])
+	_paints.append([_paint_scorch.bind(center, radius), after])
+	_next_paint()
+
+
+## Pinturas que esperan: [pintar (otro hilo), después (principal)]. La primera es la que está en marcha.
+var _paints: Array = []
+var _paint_task: int = -1
+
+
+func _next_paint() -> void:
+	if _paint_task < 0 and not _paints.is_empty():
+		_paint_task = WorkerThreadPool.add_task(_paints[0][0], false, "mancha de cráter")
+
+
+func _process(_delta: float) -> void:
+	if _paint_task >= 0 and WorkerThreadPool.is_task_completed(_paint_task):
+		_finish_paint()
+		_next_paint()
+
+
+func _finish_paint() -> void:
+	WorkerThreadPool.wait_for_task_completion(_paint_task)
+	_paint_task = -1
+	var after: Callable = _paints.pop_front()[1]
+	_scorch_texture.update(_scorch_image)
+	if after.is_valid():
+		after.call()
+
+
+## Termina las manchas pendientes: antes de leer o tocar la máscara o el pasto desde afuera.
+func flush() -> void:
+	while _paint_task >= 0:
+		_finish_paint()
+		_next_paint()
+
+
+func _exit_tree() -> void:
+	if _paint_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_paint_task)
+	_paint_task = -1
+	_paints.clear()
+
+
+func _paint_scorch(center: Vector3, radius: float) -> void:
 	var reach := radius * EJECTA_REACH
 	var px := Vector2((center.x - _scorch_rect.position.x) * _scorch_px_per_m,
 		(center.z - _scorch_rect.position.y) * _scorch_px_per_m)
@@ -271,9 +323,6 @@ func _scorch(center: Vector3, radius: float) -> void:
 				soil = clampf((speck + 0.15) * 3.0, 0.0, 1.0) * (1.0 - smoothstep(0.78, 1.0, ragged)) * 0.8
 				burn = soil * 0.4
 			_scorch_image.set_pixel(x, y, Color(maxf(old.r, burn), maxf(old.g, soil), 0.0))
-	_scorch_texture.update(_scorch_image)
-	_scorch_stamps += 1
-	_stamps.append([center.x, center.y, center.z, radius])
 
 
 ## Máscara de todo el mapa: SCORCH_PX_PER_M píxeles por metro, como mucho SCORCH_MAX_PX de lado.
@@ -351,6 +400,7 @@ func _add_mark(point: Vector3, normal: Vector3, size: float) -> bool:
 ## JUG-112 (D303): manchas del suelo y marcas de quemado de las superficies, para guardarlas en el mapa
 ## (los cráteres y el pasto quemado ya están en las alturas y el pasto del mapa).
 func capture_field() -> Dictionary:
+	flush()
 	var marks: Array = []
 	for mark in _marks:
 		if is_instance_valid(mark):
@@ -383,6 +433,7 @@ func restore_field(data: Dictionary) -> void:
 func accept_as_base() -> void:
 	if map == null:
 		return
+	flush()
 	base_heights = map.heights.duplicate()
 	base_grass = map.grass_density.duplicate()
 
@@ -390,6 +441,7 @@ func accept_as_base() -> void:
 ## JUG-112: alturas y pasto de antes de los cráteres en cada punto que cambiaron (para «Borrar el
 ## campo»), sumados a los de `previous` (se queda el más antiguo de cada punto).
 func terrain_undo(previous: Dictionary) -> Dictionary:
+	flush()
 	var index := Marshalls.base64_to_raw(str(previous.get("index", ""))).to_int32_array()
 	var heights := Marshalls.base64_to_raw(str(previous.get("heights", ""))).to_float32_array()
 	var grass := Marshalls.base64_to_raw(str(previous.get("grass", "")))
@@ -413,6 +465,7 @@ func terrain_undo(previous: Dictionary) -> Dictionary:
 
 ## JUG-112: deja el terreno del mapa como estaba antes de los cráteres guardados (`undo` de terrain_undo).
 func undo_terrain(undo: Dictionary) -> void:
+	flush()
 	apply_terrain_undo(map, undo)
 	base_heights = map.heights.duplicate()
 	base_grass = map.grass_density.duplicate()
@@ -511,6 +564,7 @@ func airburst_mark(explosion_id: String, hits: PackedVector3Array) -> int:
 func _pock(points: PackedVector3Array) -> void:
 	if _scorch_image == null:
 		_create_scorch_map()
+	flush()
 	var size := _scorch_image.get_width()
 	var r_px := maxf(POCK_RADIUS_M * _scorch_px_per_m, 0.75)
 	for p in points:
@@ -534,6 +588,7 @@ func scorch_count() -> int:
 
 ## Cuánto quemado hay en `point` (0..1, de la máscara; pruebas).
 func scorch_at(point: Vector3) -> float:
+	flush()
 	if _scorch_image == null:
 		return 0.0
 	var x := clampi(floori((point.x - _scorch_rect.position.x) * _scorch_px_per_m), 0, _scorch_image.get_width() - 1)

@@ -88,7 +88,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var motion: InputEventMouseMotion = event
 		drag_rect_changed.emit(_rect_to(motion.position))
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE \
+			and not (_selected.is_empty() and _selected_vehicles.is_empty()):
+		# JUG-297: sin nada elegido, Esc sigue de largo y abre el menú (Lab).
 		clear_selection()
 		get_viewport().set_input_as_handled()
 

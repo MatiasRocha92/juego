@@ -1,0 +1,17 @@
+{
+ "hull_door_left": 1.65,
+ "hull_door_right": 1.65,
+ "hull_floor": -0.576,
+ "hull_front_lower": 2.62,
+ "hull_front_upper": 2.823,
+ "hull_rear": 3.999,
+ "hull_roof": 2.019,
+ "hull_side_lower_left": 0.913,
+ "hull_side_lower_right": 0.913,
+ "hull_side_upper_left": 1.889,
+ "hull_side_upper_right": 1.889,
+ "turret_front": 2.484,
+ "turret_rear": -0.297,
+ "turret_side_left": 1.23,
+ "turret_side_right": 1.178
+}

@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="VehicleDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/units/vehicles/vehicle_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/2a42_30mm_he.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/tucha_902v_81mm.tres" id="3"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/explosive_vehicle_cookoff.tres" id="4"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/pkt_7_62.tres" id="5"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/ag30_30mm.tres" id="6"]
+[ext_resource type="Resource" path="res://content/definitions/vehicles/kornet_9m133.tres" id="7"]
+
+[resource]
+script = ExtResource("1")
+main_gun = ExtResource("2")
+coax_gun = ExtResource("5")
+grenade_launcher = ExtResource("6")
+missile = ExtResource("7")
+smoke_launcher = ExtResource("3")
+cookoff_explosive = ExtResource("4")
+vehicle_id = "bmp_2m"
+display_name = "BMP-2M"
+mass_kg = 14500.0
+push_tree_radius = 0.2
+push_tree_height = 8.0
+engine_power_kw = 272.0
+max_speed_road_kmh = 65.0
+max_speed_field_kmh = 45.0
+max_speed_reverse_kmh = 12.0
+pivot_track_speed_kmh = 9.0
+max_acceleration = 1.8
+max_braking = 5.0
+coast_deceleration = 1.2
+max_jerk = 6.0
+max_turn_rate_deg = 28.0
+max_lateral_accel_g = 0.35
+inertia = Vector3(60000, 66000, 18500)
+anti_roll_stiffness = 28000.0
+anti_pitch = 0.55
+turret_yaw_speed_deg = 40.0
+gun_min_elevation_deg = -5.0
+gun_max_elevation_deg = 74.0
+gun_elevation_speed_deg = 35.0
+stabilized = true
+passenger_capacity = 7
+ramp_lower_seconds = 1.4
+ramp_raise_seconds = 1.8
+ramp_max_speed_kmh = 5.0
+crew_swap_seconds = 8.0
+track_repair_seconds = 25.0
+track_patch_seconds = 10.0
+ring_repair_seconds = 30.0
+spring_stiffness = 99000.0
+spring_damping = 13000.0
+suspension_travel = 0.3
+static_compression = 0.12
+track_pitch = 0.1484
+track_width = 0.3286
+track_thickness = 0.0477
+link_mass_kg = 12.0
+track_integrity = 85.0
+hull_length = 7.12
+hull_width = 3.29
+hull_height = 1.76
+ground_clearance = 0.39
+turret_size = Vector3(2.0, 0.64, 2.12)
+model_path = "res://assets/vehicles/red/bmp_2m/bmp_2m.glb"
+rig_path = "res://assets/vehicles/red/bmp_2m/rig.json"
+link_model_path = "res://assets/vehicles/red/bmp_2m/track_link.glb"

@@ -129,16 +129,18 @@ func forget(body: StaticBody3D, box: AABB) -> void:
 func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	if report.definition == null or report.definition.charge_kg <= 0.0:
 		return
-	blast(report.origin, report.definition.charge_kg)
+	blast(report.origin, report.definition.charge_kg, report.carry, true)
 
 
 ## Explosión de `charge_kg` kilos de TNT en `point`. Devuelve cuántos objetos rompió o despidió.
-func blast(point: Vector3, charge_kg: float) -> int:
+## `spread` (JUG-288): los árboles se quiebran en los pasos que siguen, del más cercano al más lejano (ver _tree_jobs).
+func blast(point: Vector3, charge_kg: float, carry: Vector3 = Vector3.ZERO, spread: bool = false) -> int:
 	if service == null:
 		return 0
 	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
 	var touched := 0
 	var dirty := AABB()
+	var trees: Array = []
 	for prop in props:
 		var body: StaticBody3D = prop["body"]
 		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
@@ -147,12 +149,7 @@ func blast(point: Vector3, charge_kg: float) -> int:
 		if body.global_position.distance_to(point) > MAX_REACH + (prop["size"] as Vector3).length():
 			continue
 		if prop["kind"] == "tree" and breaker != null:
-			if breaker.blast(body, point, charge_kg):
-				var fallen := body.global_transform * _local_box(prop)
-				dirty = fallen if dirty.size == Vector3.ZERO else dirty.merge(fallen)
-				touched += 1
-				launched_count += 1
-				service.navigation_dirty.emit()
+			trees.append([body.global_position.distance_squared_to(point), prop])
 			continue
 		var rule: Dictionary = RULES[prop["kind"]]
 		var box := _local_box(prop)
@@ -179,9 +176,71 @@ func blast(point: Vector3, charge_kg: float) -> int:
 			away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 			var speed := TREE_PUSH_SPEED if prop["kind"] == "tree" else PUSH_SPEED
 			_launch(prop, (away + Vector3.UP * (0.15 if prop["kind"] == "tree" else 0.4)).normalized() * speed * strength, point)
-	if touched > 0:
+	if not trees.is_empty():
+		trees.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var job := {"point": point, "kg": charge_kg, "carry": carry, "trees": trees, "next": 0, "pieces": TreeBreaker.MAX_PIECES}
+		if spread:
+			_tree_jobs.append(job)
+			set_physics_process(true)
+		else:
+			touched += _break_trees(job, 1 << 30)
+	if touched > 0 and dirty.size != Vector3.ZERO:
 		changed.emit(dirty)
 	return touched
+
+
+## JUG-288 (D550): explosiones con árboles por quebrar. Un 155 en un monte revisa unos 60 árboles y suelta 20 pedazos: todo en
+## el mismo paso eran 18 ms. Se reparte en unos quince pasos (0,25 s: lo que tarda la onda), los más cercanos primero.
+const WORK_PER_STEP: int = 10
+## Lo que cuesta soltar un pedazo, contado en árboles revisados.
+const PIECE_WORK: int = 4
+var _tree_jobs: Array[Dictionary] = []
+
+
+## Árboles que esperan (pruebas).
+func trees_pending() -> int:
+	return _tree_jobs.reduce(func(total: int, job: Dictionary) -> int: return total + (job["trees"] as Array).size() - int(job["next"]), 0)
+
+
+func _physics_process(_delta: float) -> void:
+	if _tree_jobs.is_empty():
+		set_physics_process(false)
+		return
+	_break_trees(_tree_jobs[0], WORK_PER_STEP)
+	if _tree_jobs[0]["next"] >= (_tree_jobs[0]["trees"] as Array).size():
+		_tree_jobs.pop_front()
+
+
+## Quiebra árboles de `job` hasta gastar `work`. Devuelve cuántos cayeron.
+func _break_trees(job: Dictionary, work: int) -> int:
+	var trees: Array = job["trees"]
+	var fallen_count := 0
+	var dirty := AABB()
+	breaker.carry = job["carry"]
+	breaker.pieces_left = job["pieces"]
+	breaker.shared = true
+	while work > 0 and int(job["next"]) < trees.size():
+		var prop: Dictionary = trees[job["next"]][1]
+		job["next"] += 1
+		work -= 1
+		var body: Variant = prop["body"]
+		if not is_instance_valid(body) or not (body as Node).is_inside_tree():
+			continue
+		var before := breaker.pieces_left
+		if breaker.blast(body, job["point"], job["kg"]):
+			var fallen := (body as StaticBody3D).global_transform * _local_box(prop)
+			dirty = fallen if dirty.size == Vector3.ZERO else dirty.merge(fallen)
+			fallen_count += 1
+			launched_count += 1
+		work -= (before - breaker.pieces_left) * PIECE_WORK
+	job["pieces"] = breaker.pieces_left
+	breaker.carry = Vector3.ZERO
+	breaker.shared = false
+	breaker.pieces_left = TreeBreaker.MAX_PIECES
+	if fallen_count > 0:
+		service.navigation_dirty.emit()
+		changed.emit(dirty)
+	return fallen_count
 
 
 ## Caja del objeto en el marco de su cuerpo (las formas van de y = 0 a y = alto).

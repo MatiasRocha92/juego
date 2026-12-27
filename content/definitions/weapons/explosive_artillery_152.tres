@@ -32,6 +32,7 @@ devastation_torso_chance = 0.8
 crater_radius = 2.6
 crater_depth = 1.0
 charge_kg = 6.8
+visual_charge_kg = 14.0
 visual_spread = 1.6
 launch_kind = 2
 flight_time_s = 10.0

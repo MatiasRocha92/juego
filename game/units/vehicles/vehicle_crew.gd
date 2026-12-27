@@ -10,7 +10,8 @@ extends Node
 ## tripulantes por sus escotillas (cada escotilla de a uno) y los pasajeros por la rampa (se baja; salen de a uno
 ## cuando está casi abajo). Cada uno queda parado en el suelo junto al vehículo, en un lugar libre; si no hay
 ## lugar espera y, pasado EXIT_TIMEOUT, la evacuación termina con fallo (se puede volver a ordenar). Se cancela
-## con `cancel_evacuation`. Los abatidos, críticos y muertos quedan adentro (nadie los saca todavía).
+## con `cancel_evacuation`. Los abatidos, críticos y muertos quedan adentro (a los heridos se los puede atender
+## ahí: VehicleMedevac).
 ## Un puesto de conductor o artillero sin nadie capaz lo toma otro a los `crew_swap_seconds` (de la ficha):
 ## conductor ← pasajero o comandante; artillero ← comandante o pasajero. El herido pasa al asiento del que lo
 ## reemplaza. Llamar en el hilo principal (paso de física del vehículo).
@@ -53,8 +54,12 @@ var _channel_wait: Dictionary = {}
 var _blocked_time: float = 0.0
 ## JUG-257: los pasajeros que están afuera (desembarco, escolta, embarco, evacuados) y la salida en curso por la rampa.
 var dismount_group: VehicleDismountGroup
+## JUG-298: evacuación médica (null: el vehículo no sirve para eso, o la partida no tiene atención a heridos).
+var medevac: VehicleMedevac
 var _dismount_queue: PackedStringArray = PackedStringArray()
 var _dismount_wait: float = 0.0
+## JUG-291: salida que le toca al próximo (con dos puertas, alternan).
+var _next_exit: int = 0
 var _dismount_rng := RandomNumberGenerator.new()
 var _shape := CapsuleShape3D.new()
 var _query := PhysicsShapeQueryParameters3D.new()
@@ -178,6 +183,7 @@ func evacuate(auto: bool = false) -> bool:
 	last_outcome = "evacuando%s" % (" (automática)" if auto else "")
 	if _has_passengers():
 		vehicle.open_ramp()
+		dismount_group.note_exits()
 	return true
 
 
@@ -196,7 +202,9 @@ func dismount() -> int:
 		return 0
 	_dismount_queue = PackedStringArray(list)
 	_dismount_wait = 0.0
+	_next_exit = 0
 	vehicle.open_ramp()
+	dismount_group.note_exits()
 	last_outcome = "desembarcando %d" % list.size()
 	return list.size()
 
@@ -207,7 +215,7 @@ func is_dismounting() -> bool:
 
 ## Subiendo o bajando gente: el vehículo no se mueve (y la rampa no se cierra).
 func is_transferring() -> bool:
-	return is_dismounting() or dismount_group.is_boarding()
+	return is_dismounting() or dismount_group.is_boarding() or medevac != null and medevac.is_loading()
 
 
 ## JUG-257: los de afuera suben (orden inverso, el jefe último). Devuelve cuántos van a subir.
@@ -270,11 +278,28 @@ func _step_dismount(delta: float) -> void:
 		dismount_group.close_ramp_later(VehicleDismountGroup.RAMP_CLOSE_DELAY)
 
 
-## Lugar libre al pie de la rampa (mundo) o null.
+## Salidas (sistema del vehículo): las de la rampa o las puertas; sin ninguna, el punto del rig.
+func exit_frames() -> Array[Transform3D]:
+	if vehicle.ramp != null:
+		return vehicle.ramp.exit_frames()
+	return [Transform3D(Basis.IDENTITY, vehicle.rig.exit_point)]
+
+
+## Lugar libre al pie de la rampa o de la puerta que toca (mundo) o null.
 func _ramp_spot() -> Variant:
+	var frames := exit_frames()
+	for k in frames.size():
+		var spot: Variant = _spot_at(frames[(_next_exit + k) % frames.size()])
+		if spot != null:
+			_next_exit = (_next_exit + k + 1) % frames.size()
+			return spot
+	return null
+
+
+func _spot_at(frame: Transform3D) -> Variant:
 	var space := vehicle.get_world_3d().direct_space_state
 	for offset: Vector3 in [Vector3.ZERO, Vector3(0.6, 0, 0.3), Vector3(-0.6, 0, 0.3), Vector3(0, 0, 0.9)]:
-		var world := vehicle.global_transform * (vehicle.rig.exit_point + offset)
+		var world := vehicle.global_transform * (frame * offset)
 		_ray.from = world + Vector3.UP * 3.0
 		_ray.to = world - Vector3.UP * 6.0
 		var hit := space.intersect_ray(_ray)
@@ -438,8 +463,11 @@ func _free_exit(role: String) -> Variant:
 	var spread := Vector3.RIGHT
 	if role.begins_with("passenger_"):
 		var i := int(role.get_slice("_", 1))
-		# Al pie de la rampa, en dos columnas que se abren hacia atrás.
-		base = vehicle.rig.exit_point + Vector3((0.8 if i % 2 == 0 else -0.8), 0.0, 0.7 * float(i / 2))
+		# Al pie de la rampa (o de la puerta que toca), en dos columnas que se abren hacia afuera.
+		var frames := exit_frames()
+		var frame := frames[i % frames.size()]
+		var row := i / frames.size()
+		base = frame * Vector3((0.8 if row % 2 == 0 else -0.8), 0.0, 0.7 * float(row / 2))
 	else:
 		var s := layout.seat(role)
 		base = s.exit if s != null else Vector3(2.5, 0.0, 0.0)
@@ -484,6 +512,7 @@ func _release(role: String, ground: Vector3) -> void:
 	away.y = 0.0
 	if away.length() > 0.01:
 		s.face(away.normalized())
+	s.leave_vehicle()
 
 
 static func _health_word(s: Soldier) -> String:
