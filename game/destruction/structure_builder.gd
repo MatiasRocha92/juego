@@ -23,6 +23,9 @@ extends RefCounted
 ## - la veranda, a una agua, con sus cabios apoyados en su pared y en la de la casa;
 ## - los agujeros del tejado de una casa dañada (`roof_holes`) ya vienen hechos.
 
+## JUG-311: juego del tejado y arco de los muros en SupportCheck.
+const ROOF_SLACK: float = 0.6
+const ARCH_FACTOR: float = 0.3
 const PANEL_WIDTH: float = 1.6
 const SLAB_CELL: float = 2.2
 const ROOF_THICKNESS: float = 0.3
@@ -42,6 +45,8 @@ const OVERLAP_EPSILON: float = 0.005
 
 
 static func from_layout(layout: HouseGenerator.HouseLayout) -> StructureGraph:
+	if layout.cellar != null:
+		return CellarStructure.graph_of(layout)
 	var graph := StructureGraph.new()
 	var walls: Array[Dictionary] = []
 	for wall in layout.walls:
@@ -81,7 +86,11 @@ static func from_layout(layout: HouseGenerator.HouseLayout) -> StructureGraph:
 	graph.connect_touching()
 	if pitched:
 		_add_pitched_roof(graph, layout)
+	# JUG-311 (D625): también en las casas y galpones. El tejado tiene más juego: la teja y los cabios se ayudan entre ellos.
+	graph.strict_support = true
 	graph.calibrate()
+	graph.support.roof_slack = ROOF_SLACK
+	graph.support.arch_factor = ARCH_FACTOR
 	return graph
 
 

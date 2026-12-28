@@ -56,6 +56,8 @@ La construcción de rutas automáticas será posterior. El prototipo usa waypoin
 
 ## Campaña y mapa mundial — diseño futuro, pospuesto
 
+> 27/12/2026 (D604): el usuario decidió tener un mapa de Ucrania para elegir misiones. Se está planeando en el [documento 25](25-mapa-de-ucrania-y-misiones.md); todavía sin construir. El mapa mundial sigue pospuesto.
+
 Representar campaña como grafo de regiones, no como una única escena 3D gigantesca. Puede mostrarse sobre un mapa estilizado 2D con países y fronteras ficticias. La misma estructura admite más adelante un globo 3D sin cambiar las reglas.
 
 `RegionState`: ID, propietario, vecinos, infraestructura, guarnición abstracta, suministros, operaciones disponibles y progreso. `CampaignRoster` conserva soldados y vehículos por ID. Las regiones fuera de la batalla usan reglas discretas; no ejecutan cada bala.

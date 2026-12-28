@@ -29,6 +29,9 @@ const HAND_FORWARD: float = 0.4
 const FLIGHT_SPEED: float = 7.0
 const MIN_FLIGHT_SECONDS: float = 0.35
 const MAX_FLIGHT_SECONDS: float = 1.2
+const LONG_THROW_SPEED: float = 22.0
+## La de humo no se abre en el aire: espera a caer y esto más.
+const SMOKE_AFTER_LANDING: float = 0.4
 const GRAVITY: float = 9.8
 ## Al rebotar conserva esta parte de la velocidad; contra el suelo, el roce frena lo horizontal.
 const RESTITUTION: float = 0.3
@@ -112,7 +115,10 @@ static func launch_velocity(from: Vector3, target: Vector3) -> Vector3:
 
 
 static func flight_seconds(from: Vector3, target: Vector3) -> float:
-	return clampf(GroundMath.flat_distance(from, target) / FLIGHT_SPEED, MIN_FLIGHT_SECONDS, MAX_FLIGHT_SECONDS)
+	var distance := GroundMath.flat_distance(from, target)
+	# JUG-302: más allá de lo que da MAX_FLIGHT_SECONDS, un lanzamiento largo en arco, no un tiro tendido.
+	var beyond := maxf(0.0, distance - FLIGHT_SPEED * MAX_FLIGHT_SECONDS)
+	return clampf(distance / FLIGHT_SPEED, MIN_FLIGHT_SECONDS, MAX_FLIGHT_SECONDS) + beyond / LONG_THROW_SPEED
 
 
 ## `thrower` lanza una granada (`kind`: de mano o de humo) hacia el punto del suelo `target`.
@@ -139,7 +145,10 @@ func throw(thrower: Soldier, target: Vector3, kind: Kind = Kind.FRAG, from: Vect
 	grenade.definition = definition_for(thrower.faction_id)
 	grenade.position = from if from.is_finite() else hand_point(thrower.global_position, target)
 	grenade.velocity = launch_velocity(grenade.position, target + Vector3.UP * RADIUS)
-	var fuse := SMOKE_FUSE_SECONDS if kind == Kind.SMOKE else FUSE_SECONDS
+	var fuse := FUSE_SECONDS
+	if kind == Kind.SMOKE:
+		fuse = maxf(SMOKE_FUSE_SECONDS, flight_seconds(grenade.position, target) + SMOKE_AFTER_LANDING) \
+			if flight_seconds(grenade.position, target) > MAX_FLIGHT_SECONDS else SMOKE_FUSE_SECONDS
 	grenade.detonate_tick = _clock.tick + roundi(fuse * SimulationClock.TICKS_PER_SECOND)
 	if _effects_parent != null:
 		grenade.mesh = MeshInstance3D.new()

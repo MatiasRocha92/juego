@@ -70,7 +70,7 @@ extends TestSuite
 ##   de dos plantas con su misma geometría (mismos triángulos y misma caja) en pocas superficies; cada pieza
 ##   fundida depende de su parte (HLOD); sin colisión; al ocultar el techo se apaga al momento y se rehace
 ##   sin el techo (y con él al volver a mostrarlo); una explosión que despierta piezas lo apaga y se rehace con
-##   las piezas nuevas y sin los cuerpos quitados; dos casas iguales comparten las cajas del mismo tamaño
+##   las piezas nuevas y sin los cuerpos quitados; dos casas iguales comparten las cajas del mismo tamaño y las piezas del kit
 ##   (SharedMeshes). El minimapa junta sus obstáculos en una malla con los mismos triángulos y colores.
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
@@ -207,6 +207,8 @@ func _check_collapse_in_play() -> void:
 	for k in 3:
 		var before := house.graph.alive_count()
 		lab.explosions.detonate(ARTILLERY, front + Vector3(-2.5 + k * 3.0, 0, 0))
+		# JUG-304: la rotura se reparte en pasos; aquí se termina ya para contar lo que rompió la explosión.
+		service.finish_blasts()
 		destroyed += before - house.graph.alive_count()
 	var peak_bodies := 0
 	var frames := 0
@@ -260,12 +262,14 @@ func _check_grenade_and_fragments(lab: MapLab) -> void:
 	var first := service.fragments.fragment_count()
 	lab.explosions.detonate(MORTAR_82, side)
 	lab.explosions.detonate(MORTAR_82, side)
+	service.finish_blasts()
 	await _land(service)
 	var mortar_far := service.fragments.farthest_from(side, first)
 	var mortar_count := service.fragments.fragment_count() - first
 	var direct := house.global_transform * Vector3(box.get_center().x, 1.2, box.end.z + 0.15)
 	first = service.fragments.fragment_count()
 	lab.explosions.detonate(ARTILLERY, direct)
+	service.finish_blasts()
 	var highest := -INF
 	for frame in 30:
 		await tree.physics_frame
@@ -383,6 +387,7 @@ func _check_game_houses(lab: MapLab) -> void:
 	var wall_point := front + Vector3(0, 1.3, 0)
 	lab.explosions.detonate(MORTAR_82, wall_point)
 	lab.explosions.detonate(MORTAR_82, wall_point)
+	service.finish_blasts()
 	await tree.physics_frame
 	var woken := two.graph.element_count() - two.dormant_count()
 	var hosts_removed := hosts_before - two.host_count()
@@ -402,6 +407,7 @@ func _check_game_houses(lab: MapLab) -> void:
 	var had_roof := flat.building.roof_body() != null
 	var top := flat.global_transform * Vector3(0.0, flat.building.top_level() * HouseGenerator.FLOOR_HEIGHT + 3.4, 0.0)
 	lab.explosions.detonate(ARTILLERY, top)
+	service.finish_blasts()
 	await tree.physics_frame
 	var roof_gone := flat.building.roof_body() == null
 	var parts := 0
@@ -471,6 +477,7 @@ func _check_roof_and_props(lab: MapLab) -> void:
 	if furniture >= 0:
 		var box: AABB = props.props[furniture]["box"]
 		lab.explosions.detonate(MORTAR_82, houses[0].global_transform * (box.get_center() + Vector3(0.0, 0.3, 0.0)))
+		service.finish_blasts()
 		await tree.physics_frame
 	var furniture_hit := props.broken_count + props.launched_count > hit_before and furniture >= 0 and props.props[furniture]["body"] == null
 	# Puerta junto a un mortero (la casa dañada).
@@ -487,6 +494,7 @@ func _check_roof_and_props(lab: MapLab) -> void:
 	if not door_id.is_empty():
 		var normal := houses[2].building.portal(door_id).normal
 		lab.explosions.detonate(MORTAR_82, houses[2].global_transform * door_box.get_center() + normal * 1.6)
+		service.finish_blasts()
 		await tree.physics_frame
 		torn = houses[2].building.door_state(door_id) == Building.DoorState.BROKEN and door_props.torn_doors > 0
 	var leaf_falls := service.active_debris() > debris_before or door_props.broken_count > 0
@@ -542,14 +550,18 @@ func _check_nothing_floats(lab: MapLab) -> void:
 	var drop := Vector3(top_center.x, best + 0.6, top_center.z)
 	service._blast_chunks = 0
 	var rubble_before := service.rubble_count()
-	service._spawn_chunk(Transform3D(Basis.IDENTITY, drop), Vector3(0.3, 0.3, 0.3), Color.GRAY, 20.0)
+	service._spawn_chunk(Transform3D(Basis.IDENTITY, drop), Vector3(0.3, 0.3, 0.3), DebrisLook.plain(Color.GRAY), 20.0)
 	var fragment := service.fragments._next
 	service.fragments.spawn(drop + Vector3(0.4, 0.0, 0.0), Vector3.ZERO, 0.1, Color.GRAY)
 	for frame in 600:
 		await tree.physics_frame
 		if service.is_settled() and service.rubble_count() > rubble_before and service.fragments._moving[fragment] == 0:
 			break
-	var rubble: StaticBody3D = service._rubble[service._rubble.size() - 1] if service.rubble_count() > rubble_before else null
+	# JUG-312: el que cayó aquí; otro lejano se puede posar después.
+	var rubble: StaticBody3D = null
+	for body in service._rubble:
+		if is_instance_valid(body) and service.rubble_count() > rubble_before and Vector2(body.global_position.x - drop.x, body.global_position.z - drop.z).length() < 1.0 and body.global_position.y > best - 0.5:
+			rubble = body
 	var rested := rubble != null and absf(rubble.global_position.y - (best + 0.15)) < 0.2
 	var fragment_rested := service.fragments._moving[fragment] == 0 and service.fragments.position_of(fragment).y > best - 0.1
 	# El tejado desaparece (como si cayera o se rompiera).
@@ -1320,9 +1332,11 @@ func _proxy_expected(proxy: HouseFarProxy) -> Dictionary:
 		if mesh.mesh is BoxMesh:
 			count += 36
 		else:
-			var arrays := HouseFarProxy.surface_arrays(mesh.mesh, 0)
-			var indices: Variant = arrays[Mesh.ARRAY_INDEX]
-			count += (indices as PackedInt32Array).size() if indices != null else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			# JUG-306: las piezas de carpintería tienen varias superficies (una por material).
+			for s in HouseFarProxy._surface_count(mesh.mesh):
+				var arrays := HouseFarProxy.surface_arrays(mesh.mesh, s)
+				var indices: Variant = arrays[Mesh.ARRAY_INDEX]
+				count += (indices as PackedInt32Array).size() if indices != null else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var part_box: AABB = (to_local * mesh.global_transform) * mesh.get_aabb()
 		box = part_box if first else box.merge(part_box)
 		first = false
@@ -1423,13 +1437,17 @@ func _check_far_proxy() -> void:
 	twin.prefix = "FP2_"
 	twin.gameplay = false
 	var twin_building := twin.build(world, "FarProxyTwin", Transform3D(Basis.IDENTITY, Vector3(760, 0, 700)))
+	# JUG-306: la carpintería son piezas del kit (ArrayMesh); cuentan igual, y ninguna caja puede quedar sin compartir.
 	var shared := 0
+	var lonely_boxes := 0
 	var a_meshes := building.find_children("*", "MeshInstance3D", true, false)
 	var b_meshes := twin_building.find_children("*", "MeshInstance3D", true, false)
 	for k in mini(a_meshes.size(), b_meshes.size()):
 		var a_mesh := (a_meshes[k] as MeshInstance3D).mesh
-		if a_mesh is BoxMesh and a_mesh == (b_meshes[k] as MeshInstance3D).mesh:
+		if a_mesh == (b_meshes[k] as MeshInstance3D).mesh:
 			shared += 1
+		elif a_mesh is BoxMesh:
+			lonely_boxes += 1
 	# Minimapa: una malla con los mismos triángulos y colores que los polígonos de antes.
 	var minimap := Minimap.new()
 	minimap._obstacles.append({"polygon": PackedVector2Array([Vector2(1, 1), Vector2(5, 1), Vector2(5, 4), Vector2(1, 4)]),
@@ -1449,8 +1467,8 @@ func _check_far_proxy() -> void:
 	world.queue_free()
 	await tree.process_frame
 	check(built and same_geometry and all_merged and linked and no_collision and surfaces * 10 <= visible and off_at_once and rebuilt_roofless
-			and roof_out and rebuilt_roof and roof_back and off_after_blast and rebuilt_after_blast and blast_ok and shared > 20 and minimap_ok,
-		"ST-24: sustituto hecho %s: %d mallas visibles, %d fundidas en %d partes y %d superficies; misma geometría %s (%s/%s vértices); dependen de su parte %s; sin colisión %s; techo oculto: apagado al momento %s, rehecho %s sin el techo %s; techo visible: rehecho %s con el techo %s; explosión: apagado %s, rehecho %s, %d piezas propias, %d en el sustituto, %d → %d cuerpos de la casa, todo bien %s; cajas compartidas con la casa gemela %d; minimapa %s" % [
+			and roof_out and rebuilt_roof and roof_back and off_after_blast and rebuilt_after_blast and blast_ok and shared > 20 and lonely_boxes == 0 and minimap_ok,
+		"ST-24: sustituto hecho %s: %d mallas visibles, %d fundidas en %d partes y %d superficies; misma geometría %s (%s/%s vértices); dependen de su parte %s; sin colisión %s; techo oculto: apagado al momento %s, rehecho %s sin el techo %s; techo visible: rehecho %s con el techo %s; explosión: apagado %s, rehecho %s, %d piezas propias, %d en el sustituto, %d → %d cuerpos de la casa, todo bien %s; mallas compartidas con la casa gemela %d (cajas sin compartir %d); minimapa %s" % [
 			built, visible, merged, part_count, surfaces, same_geometry, expected.get("count", -1), actual.get("count", -1),
 			linked, no_collision, off_at_once, rebuilt_roofless, roof_out, rebuilt_roof, roof_back, off_after_blast, rebuilt_after_blast,
-			pieces, pieces_in, hosts_before, hosts_after, blast_ok, shared, minimap_ok])
+			pieces, pieces_in, hosts_before, hosts_after, blast_ok, shared, lonely_boxes, minimap_ok])

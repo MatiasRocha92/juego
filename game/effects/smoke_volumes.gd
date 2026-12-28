@@ -118,10 +118,11 @@ func add_dust_wave(ground: Vector3, radius_m: float, amount: float, from_m: floa
 
 
 ## JUG-262: estallido en el aire en `at` sobre `ground` (SmokeFluid.add_airburst).
-func add_airburst(at: Vector3, ground: Vector3, charge_kg: float, dust_color: Color, hits: PackedVector3Array) -> void:
+func add_airburst(at: Vector3, ground: Vector3, charge_kg: float, dust_color: Color, hits: PackedVector3Array,
+		mushroom: float = 0.0) -> void:
 	var chosen := _volume_for(ground)
 	if chosen != null:
-		chosen.add_airburst(at, ground, charge_kg, dust_color, hits)
+		chosen.add_airburst(at, ground, charge_kg, dust_color, hits, mushroom)
 
 
 ## JUG-136: color del polvo de tierra en `point` (el del suelo).

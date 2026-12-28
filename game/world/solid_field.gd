@@ -289,7 +289,23 @@ func budget_left() -> bool:
 		return true
 	if Engine.get_process_frames() != _budget_frame:
 		return true
-	return _frame_usec < frame_budget_usec
+	return _frame_usec < frame_budget_usec * effort()
+
+
+## JUG-304: cuánto pueden gastar los efectos en este cuadro. Si el anterior ya fue lento, la mitad: el juego da varios pasos
+## seguidos para alcanzar el tiempo real y los efectos no tienen que alargarlo más. Lo que falta sigue en el próximo.
+const SLOW_FRAME_S: float = 0.02
+static var _effort: float = 1.0
+static var _effort_frame: int = -1
+
+
+static func effort() -> float:
+	var frame := Engine.get_process_frames()
+	if frame != _effort_frame:
+		_effort_frame = frame
+		var loop := Engine.get_main_loop() as SceneTree
+		_effort = 0.5 if loop != null and loop.root.get_process_delta_time() > SLOW_FRAME_S else 1.0
+	return _effort
 
 
 func _spend(t0: int) -> void:
@@ -1092,7 +1108,7 @@ static func _mesh_cells(faces: PackedVector3Array, list: PackedInt32Array, origi
 
 
 ## JUG-191: mallas con al menos esto de triángulos calculan sus celdas en otro hilo.
-const THREADED_MESH_FACES: int = 1500
+const THREADED_MESH_FACES: int = 150
 
 
 ## JUG-191: lanza en otro hilo las celdas de todas las casillas de una malla grande (copias de sus datos).

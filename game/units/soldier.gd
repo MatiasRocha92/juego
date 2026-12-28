@@ -69,6 +69,8 @@ var _landed: bool = false
 var entity_id: String = ""
 var definition_id: String = "infantry_provisional"
 var faction_id: String = ""
+## JUG-301: nombre y jerarquía (IdentityService); null si su bando no tiene datos.
+var identity: SoldierIdentity
 ## JUG-037 (D220): parado ante una puerta cerrada de su ruta, dándole la patada o esperando a
 ## que la tumbe un compañero. Lo pone y lo quita DoorBreaching; conserva la orden (como `held`).
 var door_hold: bool = false

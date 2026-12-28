@@ -219,7 +219,7 @@ func _step(delta: float) -> void:
 	var own := 0
 	for k in due.size():
 		# Sin presupuesto de lo sólido (`_starved_frame`) nadie más avanza en este cuadro: esperan sin perder el turno.
-		if solids != null and (_starved_frame == _frame or (_work >= FRAME_WORK and own >= OWN_WORK)):
+		if solids != null and (_starved_frame == _frame or (_work >= FRAME_WORK * SolidField.effort() and own >= OWN_WORK * SolidField.effort())):
 			var late := due.slice(k)
 			late.append_array(_agenda.get(_frame + 1, PackedInt32Array()))
 			_agenda[_frame + 1] = late

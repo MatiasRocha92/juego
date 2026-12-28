@@ -83,6 +83,8 @@ var bodies: Array[StaticBody3D] = []
 var meshes: Array[MeshInstance3D] = []
 var _materials: Dictionary = {}
 var _stress_view: bool = false
+## JUG-309: la bóveda enterrada de una bodega (null en lo demás).
+var vault: CellarVault
 ## JUG-108: casa del juego.
 var building: Building
 var _dormant := PackedByteArray()
@@ -93,6 +95,11 @@ var _host_elements: Array[PackedInt32Array] = []
 var _element_hosts: Array[PackedInt32Array] = []
 var _element_materials: Array[Material] = []
 var _element_colors := PackedColorArray()
+## JUG-307: patrón de cada pieza de un objeto (setup_hosted), fachada de la casa y aspecto de los cascotes ya calculado.
+var _element_patterns := PackedStringArray()
+var _house_wall: String = ""
+var _house_color: Color = Color.WHITE
+var _looks: Dictionary[int, DebrisLook] = {}
 ## Adornos (solo dibujo) y su centro en el marco de la casa.
 var _decor: Array[Node3D] = []
 var _decor_points := PackedVector3Array()
@@ -123,6 +130,8 @@ func setup_house(id: String, structure_graph: StructureGraph, builder: HouseBuil
 	structure_id = id
 	graph = structure_graph
 	building = builder.building
+	_house_wall = builder.layout.wall_surface
+	_house_color = builder.layout.wall_color
 	name = id
 	var count := graph.element_count()
 	_dormant.resize(count)
@@ -137,7 +146,7 @@ func setup_house(id: String, structure_graph: StructureGraph, builder: HouseBuil
 	var to_local := global_transform.affine_inverse()
 	var candidates: Array[StaticBody3D] = []
 	for body in builder.bodies:
-		if is_instance_valid(body) and (body.has_meta(HouseBuilder.WALL_META) or str(body.name).trim_prefix(builder.prefix).begins_with("Slab")):
+		if is_instance_valid(body) and (body.has_meta(HouseBuilder.WALL_META) or body.has_meta(HouseBuilder.HOST_META) or str(body.name).trim_prefix(builder.prefix).begins_with("Slab")):
 			candidates.append(body)
 	var roof := building.roof_body()
 	if roof != null:
@@ -161,9 +170,7 @@ func setup_house(id: String, structure_graph: StructureGraph, builder: HouseBuil
 				var material := _material_named(body, graph.skins[i])
 				if material != null:
 					_element_materials[i] = material
-					var standard := material as StandardMaterial3D
-					if standard != null:
-						_element_colors[i] = Color(standard.albedo_color, 1.0)
+					_element_colors[i] = Color(HouseSurfaces.color_of(material, _element_colors[i]), 1.0)
 		_hosts.append(body)
 		_host_is_roof.append(is_roof)
 		_host_elements.append(inside)
@@ -176,6 +183,7 @@ func setup_house(id: String, structure_graph: StructureGraph, builder: HouseBuil
 	if proxy != null:
 		proxy.add_source(self)
 	_collect_decor(building.get_node_or_null("Trims"), to_local, true)
+	_collect_decor(building.get_node_or_null("Entrance"), to_local, true)
 	_collect_decor(building.get_node_or_null("Soot"), to_local, false)
 	for child in building.get_children():
 		if str(child.name).begins_with("Dressing"):
@@ -196,6 +204,7 @@ func setup_hosted(id: String, structure_graph: StructureGraph, host: StaticBody3
 	structure_id = id
 	graph = structure_graph
 	name = id
+	_element_patterns = patterns
 	var count := graph.element_count()
 	_dormant.resize(count)
 	_dormant.fill(1)
@@ -232,10 +241,102 @@ func host_count() -> int:
 
 ## Explosión de `charge_kg` kilos de TNT en `world_point`. Devuelve los elementos rotos enteros.
 func apply_blast(world_point: Vector3, charge_kg: float) -> PackedInt32Array:
-	var local := global_transform.affine_inverse() * world_point
-	var destroyed := graph.apply_blast(local, charge_kg)
-	var removed := graph.last_removed
-	var detached := graph.last_detached
+	finish()
+	var destroyed := begin_blast(world_point, charge_kg)
+	finish()
+	return destroyed
+
+
+## JUG-304: una rotura va en dos partes para no hacer todo en un paso. Empieza con el cálculo (`begin_blast`,
+## `begin_step`) y prepara los cuerpos de las piezas que despiertan de a pocos (`advance`), ocultos y sin chocar;
+## con todos listos, cambia de una vez lo que se ve y lo que choca. El resultado es el mismo que de corrido.
+var _waking := PackedInt32Array()
+var _prepared: Dictionary[int, StaticBody3D] = {}
+## Piezas armadas en esta rotura: ya tienen sus agujeros.
+var _fresh: Dictionary[int, bool] = {}
+var _after_wake: Callable
+var is_busy_finishing: bool = false
+## Zona (mundo) de lo último que cambió.
+var last_change := AABB()
+
+
+func is_busy() -> bool:
+	return _after_wake.is_valid()
+
+
+## Prepara hasta `limit` cuerpos. Devuelve si terminó.
+func advance(limit: int) -> bool:
+	if not is_busy():
+		return true
+	var made := mini(limit, _waking.size())
+	for k in made:
+		_prepare(_waking[k])
+	_waking = _waking.slice(made)
+	if not _waking.is_empty():
+		return false
+	var after := _after_wake
+	_after_wake = Callable()
+	is_busy_finishing = true
+	after.call()
+	is_busy_finishing = false
+	for body: StaticBody3D in _prepared.values():
+		body.queue_free()
+	_prepared.clear()
+	_fresh.clear()
+	return true
+
+
+func finish() -> void:
+	while not advance(1 << 20):
+		pass
+
+
+## Cuerpo de una pieza dormida, todavía sin verse ni chocar.
+func _prepare(i: int) -> void:
+	if _dormant[i] == 0 or graph.alive[i] == 0 or _prepared.has(i):
+		return
+	var body := _create_body(i)
+	body.collision_layer = 0
+	body.visible = false
+	bodies[i] = null
+	_prepared[i] = body
+
+
+func _plan_wake(elements: Array) -> void:
+	_waking.clear()
+	_fresh.clear()
+	if _dormant.is_empty():
+		return
+	var planned: Dictionary[int, bool] = {}
+	for i: int in elements:
+		if _dormant[i] == 0:
+			continue
+		for h in _element_hosts[i]:
+			if _hosts[h] == null:
+				continue
+			for e in _host_elements[h]:
+				if _dormant[e] == 1 and graph.alive[e] == 1 and not planned.has(e):
+					planned[e] = true
+					_waking.append(e)
+
+
+func _note_change(elements: Array) -> void:
+	for k in elements.size():
+		var box: AABB = global_transform * graph.world_box(elements[k])
+		last_change = box if k == 0 else last_change.merge(box)
+
+
+## Primera parte de una explosión: el daño en el grafo. Devuelve los elementos rotos enteros.
+func begin_blast(world_point: Vector3, charge_kg: float) -> PackedInt32Array:
+	var destroyed := graph.apply_blast(global_transform.affine_inverse() * world_point, charge_kg)
+	var touched := graph.last_removed.keys() + graph.last_detached.keys() + Array(destroyed)
+	_note_change(touched)
+	_plan_wake(touched)
+	_after_wake = _finish_blast.bind(world_point, charge_kg, destroyed, graph.last_removed, graph.last_detached)
+	return destroyed
+
+
+func _finish_blast(world_point: Vector3, charge_kg: float, destroyed: PackedInt32Array, removed: Dictionary, detached: Dictionary) -> void:
 	for i: int in removed:
 		_wake(i)
 		_hide_decor_near(graph.frames[i] * _removed_bounds(i, removed[i]))
@@ -259,19 +360,35 @@ func apply_blast(world_point: Vector3, charge_kg: float) -> PackedInt32Array:
 	if not destroyed.is_empty():
 		elements_gone.emit(destroyed)
 	_check_decor()
-	return destroyed
 
 
 ## Una pasada del solucionador. Devuelve si algo cambió (enlaces rotos o elementos caídos).
 func step() -> bool:
+	finish()
+	var changed := begin_step()
+	finish()
+	return changed
+
+
+## Primera parte de una pasada: el cálculo.
+func begin_step() -> bool:
 	var result := graph.step()
 	var fallen: PackedInt32Array = result["fallen"]
+	var torn: PackedInt32Array = result.get("torn", PackedInt32Array())
+	var touched := Array(fallen)
+	if not torn.is_empty():
+		touched += graph.last_removed.keys() + graph.last_detached.keys()
+	if not touched.is_empty():
+		_note_change(touched)
+	_plan_wake(touched)
+	_after_wake = _finish_step.bind(fallen, torn, graph.last_removed, graph.last_detached)
+	return not fallen.is_empty() or not torn.is_empty() or not (result["broken"] as PackedInt32Array).is_empty()
+
+
+func _finish_step(fallen: PackedInt32Array, torn: PackedInt32Array, removed: Dictionary, detached: Dictionary) -> void:
 	# JUG-113: trozos de techo o forjado quebrados por lo que colgaba de ellos: caen (y lo que colgaba,
 	# sin contacto, cae en la pasada siguiente).
-	var torn: PackedInt32Array = result.get("torn", PackedInt32Array())
 	if not torn.is_empty():
-		var removed := graph.last_removed
-		var detached := graph.last_detached
 		for i: int in removed.keys() + detached.keys():
 			_wake(i)
 		for i: int in removed:
@@ -295,7 +412,6 @@ func step() -> bool:
 		_check_decor()
 	if _stress_view:
 		_paint_stress()
-	return not fallen.is_empty() or not torn.is_empty() or not (result["broken"] as PackedInt32Array).is_empty()
 
 
 ## Transformación en el mundo del elemento `i` (centrada en su caja, girada como él).
@@ -324,7 +440,7 @@ func _local_transform(i: int) -> Transform3D:
 	return Transform3D(frame.basis, frame * graph.boxes[i].get_center())
 
 
-func _create_body(i: int) -> void:
+func _create_body(i: int) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = graph.names[i]
 	body.transform = _local_transform(i)
@@ -338,13 +454,14 @@ func _create_body(i: int) -> void:
 	bodies[i] = body
 	meshes[i] = mesh
 	_rebuild(i)
+	return body
 
 
 ## Malla y colisión del elemento `i` con sus celdas en pie (cajas relativas al centro del elemento). Con
 ## contorno, la malla de cada rectángulo se recorta al contorno.
 func _rebuild(i: int) -> void:
 	var body := bodies[i]
-	if body == null:
+	if body == null or _fresh.has(i):
 		return
 	for child in body.get_children():
 		if child is CollisionShape3D:
@@ -480,7 +597,16 @@ func _activate(i: int) -> void:
 	_dormant[i] = 0
 	if graph.alive[i] == 0:
 		return
-	_create_body(i)
+	var ready: StaticBody3D = _prepared.get(i)
+	if ready != null:
+		_prepared.erase(i)
+		bodies[i] = ready
+		ready.collision_layer = 1
+		ready.visible = true
+	else:
+		_create_body(i)
+	if is_busy_finishing:
+		_fresh[i] = true
 	_add_cover(i)
 	if building != null:
 		if graph.kinds[i] == StructureGraph.Kind.ROOF:
@@ -501,6 +627,14 @@ func _add_cover(i: int) -> void:
 	bodies[i].add_child(volume)
 	volume.global_transform = global_transform * Transform3D(Basis.IDENTITY, box.get_center())
 	cover_volume_added.emit(volume, "%s/%s" % [structure_id, graph.names[i]])
+
+
+## JUG-307: de qué son los cascotes de la pieza `i`.
+func element_look(i: int) -> DebrisLook:
+	if not _looks.has(i):
+		_looks[i] = DebrisLook.of(HouseSurfaces.surface_of(element_material(i)), element_color(i), graph.materials[i].material_id,
+			_house_wall, _house_color, _element_patterns[i] if i < _element_patterns.size() else "")
+	return _looks[i]
 
 
 func element_material(i: int) -> Material:
@@ -646,6 +780,14 @@ func restore_damage(data: Dictionary) -> bool:
 			_drop_body(j)
 	_check_decor(false)
 	return true
+
+
+## JUG-309: `node` y lo que cuelga de él dejan de ser adornos y no se ven más.
+func forget_decor(node: Node3D) -> void:
+	for k in _decor.size():
+		if _decor[k] != null and is_instance_valid(_decor[k]) and node.is_ancestor_of(_decor[k]):
+			_decor[k] = null
+	node.visible = false
 
 
 ## Adornos que siguen en su sitio (pruebas).

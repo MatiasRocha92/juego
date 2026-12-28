@@ -1525,16 +1525,16 @@ func _check_cellar() -> void:
 	var walker: Soldier = result["walker"]
 	var lab := result["lab"] as MapLab
 	var inside: bool = building != null and building.room_at(walker.global_position) == "L0_cellar"
-	# Enterrada: el suelo de la bóveda, una planta por debajo del terreno; encima, la tierra a ras.
+	# Enterrada: el suelo de la bóveda, una planta por debajo del terreno; encima, el montículo (JUG-308).
 	var ground := lab.map.height_at(Vector3.ZERO) if building != null else 0.0
 	var depth := ground - (building.global_position.y if building != null else 0.0)
 	var cap_y := NAN
 	if building != null:
 		var layout := MapObjectBuilder.house_layout(3, "cellar")
-		var above := building.to_global(Vector3(layout.half_x - 0.6, 6.0, layout.half_z - 0.6))
+		var above := building.to_global(Vector3(layout.half_x - 0.6, 6.0, 0.0))
 		var hit := lab.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(above, above + Vector3.DOWN * 12.0))
 		cap_y = float((hit.get("position", Vector3.INF) as Vector3).y) - ground if not hit.is_empty() else NAN
-	var buried := depth > HouseGenerator.FLOOR_HEIGHT - 0.3 and absf(cap_y) < 0.2
+	var buried := depth > HouseGenerator.FLOOR_HEIGHT - 0.3 and cap_y > 0.3 and cap_y < 1.6
 	check(problems.is_empty() and result["reached"] and inside and buried,
 		"ME-24: bodegas válidas %s; baja a la bóveda %s (dentro %s, puerta %s); bóveda %.2f m bajo el terreno y tierra encima a %.2f m del terreno: %s" % [
 			problems if not problems.is_empty() else "(todas)", result["reached"], inside,

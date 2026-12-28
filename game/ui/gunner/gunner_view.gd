@@ -43,6 +43,14 @@ var control: VehicleManualControl
 var vehicle: TrackedVehicle
 var camera := Camera3D.new()
 var thermal := ThermalVision.new()
+## JUG-314: la nocturna.
+var night := NightVision.new()
+## Lo que encandila un estallido de fósforo (kg), y cuántos se vieron de cada lanzador.
+const WP_FLASH_KG: float = 0.03
+## Luz pareja de la cámara térmica: de día, y lo que se suma de noche.
+const THERMAL_AMBIENT: float = 0.75
+const THERMAL_NIGHT_FILL: float = 0.35
+var _bursts_seen: Dictionary = {}
 var overlay := GunnerOverlay.new()
 ## JUG-300: fallas de la imagen, vibración del tiro y balanceo del cuerpo.
 var effects := SightEffects.new()
@@ -116,7 +124,14 @@ func setup(lab: Lab, force: VehicleForce, map: TacticalMap) -> void:
 	thermal.vehicles = func() -> Array[TrackedVehicle]: return force.vehicles
 	add_child(thermal)
 	thermal.set_process(false)
+	add_child(night)
+	night.burning = _hot_spots
+	force.damage_effects.vehicle_exploded.connect(_on_vehicle_exploded)
+	lab.explosions.exploded.connect(_on_exploded)
 	_thermal_environment = _build_environment()
+	if lab.day != null:
+		lab.day.changed.connect(_light_thermal)
+		_light_thermal()
 	state.changed.connect(_apply_state)
 	resized.connect(_layout)
 	gui_input.connect(_on_screen_input)
@@ -212,6 +227,7 @@ func close(reason: String = "") -> void:
 	set_aiming(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	thermal.set_active(false)
+	night.set_active(false)
 	_return_map()
 	_hide_own(false)
 	if is_instance_valid(vehicle):
@@ -260,6 +276,9 @@ func _input(event: InputEvent) -> void:
 	if not is_open() or _lab.game_menu.visible:
 		return
 	if event is InputEventKey:
+		# JUG-316: la hora del día se mueve también desde la mira.
+		if (event as InputEventKey).keycode in [KEY_COMMA, KEY_PERIOD]:
+			return
 		_on_key(event)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
@@ -431,6 +450,9 @@ func _move_monitor(delta: float) -> void:
 	_material.set_shader_parameter("wash", effects.wash if sight else 0.0)
 	_material.set_shader_parameter("roll", effects.roll)
 	_material.set_shader_parameter("snow", effects.snow)
+	if night.active:
+		_material.set_shader_parameter("tube_gain", night.gain)
+		_material.set_shader_parameter("flares", night.flare_data(camera, Rect2(_screen.position, _screen.size), state.zoom()))
 	_material.set_shader_parameter("jitter", effects.jitter / HOLE.size.x if sight else 0.0)
 	_material.set_shader_parameter("smear", effects.smear if sight else Vector2.ZERO)
 	overlay.roll = effects.roll if sight else 0.0
@@ -467,6 +489,38 @@ func _on_fired(_muzzle: Transform3D, _direction: Vector3) -> void:
 	var gun := vehicle.active_gun()
 	_kick = minf(_kick + gun.definition.camera_shake * 0.05 / state.zoom(), 0.01)
 	_shock(gun.definition.sight_shock)
+
+
+## JUG-314: en la cámara nocturna, cada explosión encandila.
+func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
+	if night.active and report.definition != null:
+		night.flash_at(report.origin, report.definition.visual_kg(), camera, state.zoom(),
+			SmokeFluid.MUSHROOM_SECONDS if report.definition.fire_mushroom > 0.0 else 0.0)
+
+
+func _skip_old_bursts() -> void:
+	_bursts_seen.clear()
+	for each in _force.vehicles:
+		if is_instance_valid(each) and each.smoke_launcher != null:
+			_bursts_seen[each.smoke_launcher] = each.smoke_launcher.burst_points.size()
+
+
+## Lo que arde ahora: vehículos y fósforo. El estallido de cada granada de fósforo también encandila.
+func _hot_spots() -> Array[Vector4]:
+	var list := _force.damage_effects.hot_spots()
+	for each in _force.vehicles:
+		var launcher := each.smoke_launcher if is_instance_valid(each) else null
+		if launcher == null or not launcher.definition.white_phosphorus:
+			continue
+		list.append_array(launcher.hot_spots())
+		for i in range(_bursts_seen.get(launcher, 0), launcher.burst_points.size()):
+			night.flash_at(launcher.burst_points[i], WP_FLASH_KG, camera, state.zoom())
+		_bursts_seen[launcher] = launcher.burst_points.size()
+	return list
+
+
+func _on_vehicle_exploded(point: Vector3, charge_kg: float) -> void:
+	night.flash_at(point, charge_kg, camera, state.zoom())
 
 
 func _on_missile_fired(_muzzle: Transform3D, _definition: MissileDefinition) -> void:
@@ -536,7 +590,10 @@ func _apply_state() -> void:
 		return
 	var vision := state.active_vision()
 	thermal.set_active(vision == GunnerState.Vision.THERMAL and state.source != BmisState.Source.MAP)
-	camera.environment = _thermal_environment if vision == GunnerState.Vision.THERMAL else null
+	if vision == GunnerState.Vision.NIGHT and not night.active:
+		_skip_old_bursts()
+	night.set_active(vision == GunnerState.Vision.NIGHT and state.source != BmisState.Source.MAP, camera.get_world_3d().environment)
+	camera.environment = _thermal_environment if vision == GunnerState.Vision.THERMAL else night.environment if night.active else null
 	_material.set_shader_parameter("mode", vision)
 	_material.set_shader_parameter("black_hot", state.black_hot)
 	_material.set_shader_parameter("grain", 0.022 + 0.0022 * state.zoom())
@@ -556,11 +613,16 @@ func _build_environment() -> Environment:
 	env.background_color = Color(0.09, 0.09, 0.09)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = THERMAL_AMBIENT
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	# Baja lo iluminado por el sol: el blanco queda para lo caliente (thermal_heat lo compensa).
 	env.tonemap_exposure = ThermalVision.EXPOSURE
 	return env
+
+
+## JUG-316: el calor se ve igual a cualquier hora: lo que no pone el sol lo pone la luz pareja.
+func _light_thermal() -> void:
+	_thermal_environment.ambient_light_energy = THERMAL_AMBIENT + THERMAL_NIGHT_FILL * (1.0 - DayCycle.level)
 
 
 func _borrow_map() -> void:

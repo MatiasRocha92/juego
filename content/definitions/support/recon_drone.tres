@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SupportCallDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/support_call_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+call_id = "recon_drone"
+title = "DRON RECON"
+icon = "recon_drone"
+help = "Un dron que muestra lo que ve desde arriba."
+hotkey = 4194333
+kind = 2
+rounds = 1
+spread_m = 10.0
+interval_s = 1.0
+cooldown_s = 60.0
+delay_s = 0.0
+lasts_s = 60.0

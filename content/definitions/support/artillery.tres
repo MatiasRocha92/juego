@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SupportCallDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/support_call_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/explosive_artillery_155.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/explosive_artillery_152.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+call_id = "artillery"
+title = "ARTILLERÍA"
+icon = "artillery"
+help = "Seis proyectiles pesados (155 mm; 152 mm el bando rojo). Abren cráteres y tiran casas."
+hotkey = 4194332
+kind = 0
+explosive = ExtResource("2")
+by_faction = {
+"B": ExtResource("3")
+}
+rounds = 6
+spread_m = 18.0
+interval_s = 1.4
+cooldown_s = 150.0
+delay_s = 0.0
+lasts_s = 60.0

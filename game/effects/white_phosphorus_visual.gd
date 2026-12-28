@@ -31,6 +31,9 @@ const FLASH_SECONDS: float = 0.3
 const FLASH_RADIUS_M: float = 2.2
 const FLASH_ENERGY: float = 9.0
 const MAX_FLASHES: int = 8
+const GLOW_SHADER: Shader = preload("res://game/effects/wp_glow.gdshader")
+const HALO_SHADER: Shader = preload("res://game/effects/wp_halo.gdshader")
+const FLASH_COLOR := Color(1.4, 1.2, 0.8)
 
 var launcher: VehicleSmokeLauncher
 var _streaks: MultiMeshInstance3D
@@ -39,6 +42,8 @@ var _lights: Array[OmniLight3D] = []
 var _trail_timer: float = 0.0
 var _time: float = 0.0
 var _glow: MultiMeshInstance3D
+## JUG-315: puntos con disco de brillo; solo se ven en la cámara nocturna.
+var _halos: MultiMeshInstance3D
 ## Estela de cada pedazo (número → puntos, el más nuevo primero) y reloj de muestreo.
 var _history: Dictionary = {}
 var _history_timer: float = 0.0
@@ -54,16 +59,13 @@ func _ready() -> void:
 	_streaks = _multimesh(_streak_mesh(), MAX_STREAKS)
 	_fires = _multimesh(_fire_mesh(), MAX_FIRES)
 	_glow = _multimesh(_streak_mesh(true), MAX_GLOW, true)
+	_halos = _multimesh(_halo_mesh(), MAX_STREAKS + MAX_FIRES)
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
 	ball.radial_segments = 12
 	ball.rings = 6
-	var flash_material := StandardMaterial3D.new()
-	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	flash_material.albedo_color = Color(1.4, 1.2, 0.8)
+	var flash_material := _glow_material(FLASH_COLOR)
 	ball.material = flash_material
 	for i in MAX_FLASHES:
 		var mesh := MeshInstance3D.new()
@@ -99,6 +101,7 @@ func _process(delta: float) -> void:
 	_draw_glow(delta)
 	_draw_flashes(delta)
 	_draw_fires()
+	_draw_halos()
 	_draw_lights()
 	_trail_timer -= delta
 	if _trail_timer <= 0.0:
@@ -224,8 +227,8 @@ func _draw_flashes(delta: float) -> void:
 		var r := FLASH_RADIUS_M * (0.4 + 0.6 * sqrt(f))
 		_flash_meshes[k].scale = Vector3(r, r, r)
 		var fade := (1.0 - f) * (1.0 - f)
-		(_flash_meshes[k].material_override as StandardMaterial3D).albedo_color = Color(1.4 * fade, 1.2 * fade, 0.8 * fade, 1.0)
-		_flash_lights[k].light_energy = FLASH_ENERGY * fade
+		(_flash_meshes[k].material_override as ShaderMaterial).set_shader_parameter("glow_color", Color(FLASH_COLOR.r * fade, FLASH_COLOR.g * fade, FLASH_COLOR.b * fade, 1.0))
+		_flash_lights[k].light_energy = FLASH_ENERGY * fade * DayCycle.eye
 
 
 func _draw_fires() -> void:
@@ -241,6 +244,18 @@ func _draw_fires() -> void:
 	mm.visible_instance_count = count
 
 
+func _draw_halos() -> void:
+	var mm := _halos.multimesh
+	var flying := mini(launcher.wp_positions.size(), MAX_STREAKS)
+	for i in flying:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, launcher.wp_positions[i]))
+	var burning := mini(launcher.fire_positions.size(), MAX_FIRES)
+	for i in burning:
+		var size := 0.6 * clampf(launcher.fire_left[i] / 4.0, 0.05, 1.0)
+		mm.set_instance_transform(flying + i, Transform3D(Basis.from_scale(Vector3.ONE * size), launcher.fire_positions[i] + Vector3.UP * 0.2))
+	mm.visible_instance_count = flying + burning
+
+
 func _draw_lights() -> void:
 	var focuses := launcher.focus_positions
 	var first := maxi(focuses.size() - MAX_LIGHTS, 0)
@@ -253,7 +268,7 @@ func _draw_lights() -> void:
 		light.visible = true
 		light.global_position = focuses[index] + Vector3.UP * 0.4
 		var dying := clampf(launcher.focus_left[index] / 4.0, 0.0, 1.0)
-		light.light_energy = (1.3 + 0.4 * sin(_time * 13.0 + k * 1.7)) * dying
+		light.light_energy = (1.3 + 0.4 * sin(_time * 13.0 + k * 1.7)) * dying * DayCycle.eye
 
 
 func _multimesh(mesh: Mesh, count: int, colors: bool = false) -> MultiMeshInstance3D:
@@ -277,28 +292,34 @@ func _multimesh(mesh: Mesh, count: int, colors: bool = false) -> MultiMeshInstan
 func _streak_mesh(tinted: bool = false) -> Mesh:
 	var box := BoxMesh.new()
 	box.size = Vector3(1.0, 1.0, 1.0)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.albedo_color = Color.WHITE if tinted else STREAK_COLOR
-	material.vertex_color_use_as_albedo = tinted
+	var material := _glow_material(Color.WHITE if tinted else STREAK_COLOR)
+	material.set_shader_parameter("tinted", tinted)
+	material.set_shader_parameter("night_wide", 1.8)
 	box.material = material
 	return box
+
+
+static func _glow_material(color: Color) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = GLOW_SHADER
+	material.set_shader_parameter("glow_color", color)
+	return material
+
+
+func _halo_mesh() -> Mesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var material := ShaderMaterial.new()
+	material.shader = HALO_SHADER
+	quad.material = material
+	return quad
 
 
 ## Llamita: cartel chico que mira a la cámara, más ancho abajo (degradado de la textura).
 func _fire_mesh() -> Mesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.3, 0.45)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	material.billboard_keep_scale = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.albedo_color = FIRE_COLOR
+	var material := _glow_material(FIRE_COLOR)
 	var gradient := Gradient.new()
 	gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
 	gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
@@ -309,6 +330,7 @@ func _fire_mesh() -> Mesh:
 	texture.fill_to = Vector2(0.5, 0.05)
 	texture.width = 32
 	texture.height = 32
-	material.albedo_texture = texture
+	material.set_shader_parameter("flame", true)
+	material.set_shader_parameter("flame_tex", texture)
 	quad.material = material
 	return quad

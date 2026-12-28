@@ -4,6 +4,8 @@ shader_type spatial;
 // cámara. Suma luz (blend_add) y no escribe profundidad: dura uno o dos cuadros.
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform float intensity = 1.0;
 uniform float seed = 0.0;
 uniform bool radial = false;
@@ -117,6 +119,6 @@ void fragment() {
 	// blend_add suma ALBEDO × ALPHA.
 	// JUG-246: la llama algo menos (3 → 2,2): de cerca saturaba a blanco y no se veía naranja.
 	// JUG-247: las bocanadas se suman entre ellas: menos brillo cada una para que el conjunto quede naranja y no blanco.
-	ALBEDO = color * (radial ? 3.0 : puff ? 1.5 : 2.2);
+	ALBEDO = color * (radial ? 3.0 : puff ? 1.5 : 2.2) * max(night_gain, 1.0);
 	ALPHA = clamp(a * intensity, 0.0, 1.0);
 }

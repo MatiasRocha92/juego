@@ -16,8 +16,14 @@ var ammo: PackedStringArray = PackedStringArray()
 var speed: String = ""
 ## Renglones de detalle: [texto, color].
 var lines: Array[Array] = []
-## Soldados elegidos: [nombre, salud 0–1, munición, qué hace].
+## Solo lo que anda mal o está pasando (los renglones de `lines` que el jugador tiene que ver de un vistazo).
+var alerts: Array[Array] = []
+## Soldados elegidos: [nombre, salud 0–1, munición, qué hace, es el jefe, nombre completo e identificador].
 var members: Array[Array] = []
+## JUG-301: quién manda: el vehículo, o el jefe del escuadrón del primer elegido. `rank` null: sin datos.
+var name_label: String = ""
+var name_lines: PackedStringArray = PackedStringArray()
+var rank: RankDefinition
 var vehicle: TrackedVehicle = null
 
 
@@ -37,6 +43,9 @@ static func _of_vehicle(v: TrackedVehicle, picked: int, force: VehicleForce) -> 
 	out.vehicle = v
 	out.title = "%s // %s%s" % [v.definition.display_name.to_upper(), v.entity_id, " +%d" % (picked - 1) if picked > 1 else ""]
 	out.speed = "%.0f km/h" % absf(v.forward_speed() * 3.6)
+	out.name_label = "VEHÍCULO"
+	out.name_lines.append(v.definition.display_name)
+	out.rank = v.veterancy.rank() if v.veterancy != null else null
 	var gun := v.active_gun()
 	if gun != null:
 		out.ammo.append(gun.definition.display_name)
@@ -52,6 +61,7 @@ static func _of_vehicle(v: TrackedVehicle, picked: int, force: VehicleForce) -> 
 			out.lines.append([line, BmisTheme.AMBER])
 	if not missile_line.is_empty():
 		out.lines.append([missile_line, BmisTheme.AMBER])
+	out.alerts.assign(out.lines)
 	var model := v.damage_model
 	if model == null:
 		return out
@@ -61,6 +71,8 @@ static func _of_vehicle(v: TrackedVehicle, picked: int, force: VehicleForce) -> 
 	for row: Array in VehicleDamagePanel.rows_of(v):
 		if out.lines.size() < MAX_LINES:
 			out.lines.append(row)
+		if row[1] != DevTheme.TEXT_DIM and row[1] != VehicleDamageSchematic.OK_COLOR:
+			out.alerts.append([String(row[0]).strip_edges(), row[1]])
 	return out
 
 
@@ -79,11 +91,27 @@ static func vehicle_integrity(model: VehicleDamageModel) -> float:
 	return total / maxi(count, 1)
 
 
+## «Sargento Oleksandr Koval (Олександр Коваль) · A-SOL-4»: para la ayuda del ratón.
+static func describe_soldier(unit: Soldier) -> String:
+	if unit.identity == null:
+		return unit.entity_id
+	return "%s %s (%s) · %s" % [unit.identity.veterancy.rank().title, unit.identity.full_name(), unit.identity.native_name, unit.entity_id]
+
+
 static func _of_soldiers(units: Array[Soldier], cover: CoverService, squads: SquadRoster) -> UnitReadout:
 	var out := UnitReadout.new()
 	var first := units[0]
 	var squad := squads.squad_of(first.entity_id) if squads != null else null
 	var same := squad != null
+	var leader := squads.leader_of(squad) if squad != null else null
+	# JUG-305: un soldado elegido solo muestra su nombre; un escuadrón, el de su líder.
+	var named := first if units.size() == 1 or leader == null else leader
+	out.name_label = "JEFE DE ESCUADRÓN" if named == leader else "SOLDADO"
+	if named.identity != null:
+		out.name_lines = PackedStringArray([named.identity.first_name, named.identity.last_name])
+		out.rank = named.identity.veterancy.rank()
+	else:
+		out.name_lines.append(named.entity_id)
 	var health := 0.0
 	var rounds := 0
 	var grenades := 0
@@ -101,8 +129,10 @@ static func _of_soldiers(units: Array[Soldier], cover: CoverService, squads: Squ
 		fastest = maxf(fastest, GroundMath.flat(unit.velocity).length())
 		holding += 1 if unit.fire_stance == Soldier.FireStance.HOLD_FIRE else 0
 		under_fire = under_fire or unit.suppression.is_suppressed() or unit.fire_control.is_attacking or unit.fire_control.is_suppressing
-		out.members.append([unit.entity_id, fraction, "%d" % unit.weapon.rounds_in_magazine,
-			Hud.activity(unit, cover) if unit.is_capable() else unit.health.describe()])
+		# JUG-305: con un escuadrón elegido el único nombre a la vista es el del líder; los demás van por número.
+		var row := "Líder" if unit == leader else "Soldado %d" % (out.members.size() + 1)
+		out.members.append([row, fraction, "%d" % unit.weapon.rounds_in_magazine,
+			Hud.activity(unit, cover) if unit.is_capable() else unit.health.describe(), unit == leader, describe_soldier(unit) if unit == leader else row])
 	var group := squad.display_name().to_upper() if same else ("INFANTERÍA" if units.size() > 1 else first.entity_id)
 	out.title = "%s // %d SOLDADO%s" % [group, units.size(), "" if units.size() == 1 else "S"]
 	out.integrity = health / units.size()

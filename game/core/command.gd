@@ -11,11 +11,15 @@ extends RefCounted
 ## `target_position` es el destino del avance. En CPR, `target_entity_id` es el compañero crítico
 ## al que reanimar (D101); en TREAT, el compañero abatido al que tratar (D102).
 ## EVACUATE (JUG-298) lleva al abatido `target_entity_id` hasta la rampa del vehículo que lo evacua.
+## THROW (JUG-302) lanza una granada a `target_position`: `parameters[GRENADE_PARAMETER]` = GrenadeOrders.FRAG o SMOKE.
 ## DIVE no lleva destino: solicita lanzarse al suelo desde la velocidad real de carrera.
 
-enum Kind { MOVE, STOP, ATTACK, TAKE_COVER, SET_FIRE_STANCE, OCCUPY_COVER_LINE, SUPPRESS, ADVANCE_BY_BOUNDS, CPR, TREAT, DIVE, EVACUATE }
+enum Kind { MOVE, STOP, ATTACK, TAKE_COVER, SET_FIRE_STANCE, OCCUPY_COVER_LINE, SUPPRESS, ADVANCE_BY_BOUNDS, CPR, TREAT, DIVE, EVACUATE, THROW }
 
 const STANCE_PARAMETER: String = "stance"
+## JUG-302: en MOVE, `parameters[URGENT_PARAMETER] = true` (repliegue): salen todos ya, sin columna ni turnos.
+const URGENT_PARAMETER: String = "urgent"
+const GRENADE_PARAMETER: String = "grenade"
 const SECONDS_PARAMETER: String = "seconds"
 ## En TAKE_COVER (D077), MOVE y OCCUPY_COVER_LINE (D133), `parameters[SPRINT_PARAMETER] = true`
 ## hace ir corriendo.

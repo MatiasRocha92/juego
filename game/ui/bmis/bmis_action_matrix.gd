@@ -11,24 +11,30 @@ const KEY_X: Array[int] = [52, 188, 323, 459]
 const KEY_Y: Array[int] = [46, 180, 313]
 const KEY_SIZE: float = 109.0
 const REFRESH_SECONDS: float = 0.15
-const NOT_YET: String = " · todavía sin conectar (etapa 4 del HUD)"
+const NOT_YET: String = " · en este mapa no hay a quién mandárselo"
 const INFANTRY: StringName = &"infantry"
 const VEHICLE: StringName = &"vehicle"
-## Por página, en el orden de la lámina: [id, rótulo, icono, ayuda]. El id es único entre todas.
+## JUG-302: páginas que se abren desde una tecla de infantería.
+const MARCH: StringName = &"march"
+const CQB: StringName = &"cqb"
+const HEAL: StringName = &"heal"
+const SQUADS: StringName = &"squads"
+## Por página, en el orden de la lámina: [id, rótulo, icono, ayuda]; `[]` es un hueco sin tecla. El id es único entre
+## todas.
 const PAGES: Dictionary[StringName, Array] = {
 	INFANTRY: [
-		["fast_march", "MARCHA\nRÁPIDA", "fast_march", "Ir corriendo"],
+		["fast_march", "MARCHA\nRÁPIDA", "fast_march", "Elegir cómo van con un clic derecho: normal, corriendo, apuntando o en sigilo. La elegida queda puesta"],
 		["hold_fire", "NO\nDISPARAR", "hold_fire", "Alto el fuego: no disparan aunque vean al enemigo (H)"],
 		["fire_at_will", "DISPARO AL\nCONTACTO", "fire_at_will", "Fuego a discreción: disparan a lo que ven (H)"],
-		["cqb", "CQB", "cqb", "Entrar y despejar edificios"],
-		["grenades", "GRANADAS", "grenades", "Lanzar granadas"],
-		["smoke", "HUMO", "smoke", "Tapar con humo"],
-		["heal", "CURAR", "heal", "Atender a los heridos"],
-		["retreat", "REPLIEGUE", "retreat", "Retirarse a cubierto"],
-		["squads", "ESCUADRO-\nNES", "squads", "Muestra u oculta la lista de escuadrones y sus opciones"],
-		["cover", "CUBRIR", "cover", "Tomar posiciones a cubierto"],
-		["support", "APOYO", "support", "Cubrir con fuego a los que avanzan"],
-		["suppress", "SUPRESIÓN", "suppress", "Fuego de supresión sobre una zona"],
+		["cqb", "CQB", "cqb", "Entrar, despejar o defender una casa, y cómo apoyan los que quedan afuera"],
+		["grenades", "GRANADAS", "grenades", "Granada de mano: después, clic en el lugar (hasta 30 m). La lanza el más cercano que puede (G)"],
+		["smoke", "HUMO", "smoke", "Granada de humo: después, clic en el lugar (hasta 30 m). Tapa la vista cerca de un minuto (Mayús + G)"],
+		["heal", "CURAR", "heal", "Mandar a atender heridos y elegir si van solos (X: atender al más urgente)"],
+		["retreat", "REPLIEGUE", "retreat", "Corren al sitio cercano con menos peligro según los enemigos que recuerdan (B)"],
+		["squads", "ESCUADRO-\nNES", "squads", "Lista de escuadrones, avance por saltos y unir escuadrones"],
+		["cover", "CUBRIR", "cover", "Toman posiciones a cubierto donde están (C). Para elegir el lugar: Ctrl + clic derecho"],
+		["support", "APOYO", "support", "Los elegidos se quedan y suprimen al enemigo mientras otros avanzan. Otra orden, o apretar de nuevo, lo termina (F)"],
+		["suppress", "SUPRESIÓN", "suppress", "Fuego de supresión: después, clic en la zona (también Alt + clic derecho)"],
 	],
 	VEHICLE: [
 		["weapon", "ARMA", "weapon", "Cambia de arma o de munición. Explosiva: contra infantería y casas. Perforante: contra blindados. Coaxial: contra infantería"],
@@ -43,6 +49,35 @@ const PAGES: Dictionary[StringName, Array] = {
 		["repair", "REPARAR\nORUGAS", "repair", "Reparación en el campo: con el vehículo quieto, lleva el tiempo de su ficha"],
 		["bail_out", "ABANDONAR", "bail_out", "Todos salen por la rampa y las escotillas y se alejan. Otra vez: cancela (P)"],
 		["stop", "DETENER", "stop", "Se para y deja de disparar (Espacio)"],
+	],
+	MARCH: [
+		["march_normal", "NORMAL", "march_normal", "Trote con el arma baja: el paso de siempre"],
+		["march_run", "RÁPIDA", "fast_march", "Corriendo, derecho al lugar. Se cansan y no disparan bien (también con doble clic derecho)"],
+		["march_aim", "APUNTANDO", "march_aim", "Trote con el arma al hombro, listos para tirar (también Mayús + clic derecho)"],
+		["march_stealth", "SIGILO", "march_stealth", "Paso que no se oye, rodeando lo que el enemigo bate (también Ctrl + Mayús + clic derecho)"],
+		[], [], [], [], ["march_back", "< BACK", "", "Vuelve a las órdenes"], [], [], [],
+	],
+	CQB: [
+		["cqb_enter", "ENTRAR", "door", "Después, clic en la casa: entran y se agrupan, sin despejar"],
+		["cqb_tactical", "ENTRADA\nTÁCTICA", "cqb", "Después, clic en la casa: la despejan habitación por habitación, apuntando"],
+		["cqb_aggressive", "ENTRADA\nAGRESIVA", "breach", "Después, clic en la casa: igual, con una granada en cada habitación y más rápido"],
+		["cqb_defend", "DEFENDER", "cover", "Después, clic en la casa: se reparten y cubren por dónde entraría el enemigo"],
+		["cqb_support", "APOYO:\nSUPRESIÓN", "suppress", "Qué hacen desde afuera los que no entran: suprimir, granadas por las ventanas o humo"],
+		["cqb_clear", "DESPEJAR\nAL PASO", "cqb", "Encendida: al cruzar una casa, el escuadrón despeja las habitaciones del camino"],
+		[], [], ["cqb_back", "< BACK", "", "Vuelve a las órdenes"], [], [], [],
+	],
+	HEAL: [
+		["heal_nearest", "ATENDER", "heal", "Va uno al herido más urgente: primero al que necesita RCP, después al más cercano (X)"],
+		["heal_auto", "RESCATE:\nAUTOMÁTICO", "rescue", "Automático: van solos por un compañero caído si pueden. Manual: solo cuando lo ordenas"],
+		[], [], [], [], [], [], ["heal_back", "< BACK", "", "Vuelve a las órdenes"], [], [], [],
+	],
+	SQUADS: [
+		["squads_list", "LISTA", "squads", "Muestra u oculta la lista de escuadrones con todas sus opciones"],
+		["squads_whole", "ESCUADRÓN\nENTERO", "squads", "Elige a todos los compañeros de los que ya están elegidos (también doble clic)"],
+		["squads_advance", "AVANCE\nTÁCTICO", "support", "Encendida: con un clic derecho avanzan por saltos, unos cubren y otros se mueven"],
+		["squads_bounds", "SALTOS:\nSUCESIVOS", "march_aim", "Sucesivos: adelante va siempre la misma pareja. Alternos: se van pasando"],
+		["squads_merge", "UNIR", "merge", "Une los escuadrones elegidos en uno, si entran"],
+		[], [], [], ["squads_back", "< BACK", "", "Vuelve a las órdenes"], [], [], [],
 	],
 }
 
@@ -62,6 +97,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	for page_id in PAGES:
 		for entry: Array in PAGES[page_id]:
+			if entry.is_empty():
+				continue
 			var key := BmisKey.new()
 			key.name = entry[0]
 			key.kind = BmisKey.Kind.ACTION
@@ -81,7 +118,8 @@ func show_page(which: StringName) -> void:
 	page = which
 	for page_id in PAGES:
 		for entry: Array in PAGES[page_id]:
-			keys[entry[0]].visible = page_id == page
+			if not entry.is_empty():
+				keys[entry[0]].visible = page_id == page
 	refresh()
 
 
@@ -97,6 +135,7 @@ func bind_checked(id: String, action: Callable, refusal: Callable, lit: Callable
 		action.call()
 		refresh())
 	_refusal[id] = refusal
+	keys[id].tooltip_text = _help[id]
 	if lit.is_valid():
 		_lit[id] = lit
 	if face.is_valid():
@@ -107,6 +146,8 @@ func set_unit(unit: float) -> void:
 	size = FRAME_SIZE * unit
 	for page_id in PAGES:
 		for i in PAGES[page_id].size():
+			if PAGES[page_id][i].is_empty():
+				continue
 			var key := keys[PAGES[page_id][i][0]]
 			key.unit = unit
 			@warning_ignore("integer_division")
@@ -118,7 +159,7 @@ func set_unit(unit: float) -> void:
 func refresh() -> void:
 	_left = REFRESH_SECONDS
 	for entry: Array in PAGES[page]:
-		var id: String = entry[0]
+		var id: String = "" if entry.is_empty() else entry[0]
 		if not _refusal.has(id):
 			continue
 		var key := keys[id]

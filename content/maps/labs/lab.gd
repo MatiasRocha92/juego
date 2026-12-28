@@ -150,11 +150,16 @@ var drag_view := DragView.new()
 var help_view := HelpCallView.new()
 ## Escuadrones de 6 y su política de rescate (RTS-018, D121), también en código.
 var squads := SquadRoster.new()
+## JUG-301: nombres y jerarquías.
+var identities := IdentityService.new()
 ## Panel de escuadrones (D121) y minimapa (RTS-019, D122), en la capa del HUD.
 var squad_panel := SquadPanel.new()
 var minimap := Minimap.new()
 ## JUG-297: menú de Esc (teclas, ayudas, interfaz, reiniciar y salir).
 var game_menu := GameMenu.new()
+## JUG-316: la hora del día y su panel (O).
+var day: DayCycle
+var day_panel: DayPanel
 ## Vista previa de puestos con Ctrl (D123), en el mundo.
 var cover_preview := CoverPreview.new()
 ## Explosiones (RTS-025, D128): metralla y onda por la línea de tiro; F6 hace explotar una de prueba.
@@ -173,6 +178,12 @@ var grenades := GrenadeService.new()
 ## JUG-195 (D416): mortero, artillería y Grad con tiempo de vuelo (F7 y el disparo de prueba).
 var indirect_fire := IndirectFireService.new()
 var incoming_view := IncomingShellView.new()
+## JUG-302: granadas y fuego de apoyo por orden del jugador; JUG-303: apoyos del comandante.
+var grenade_orders := GrenadeOrders.new()
+var support_fire := SupportFire.new()
+var support_calls := SupportCallService.new()
+var target_picker := TargetPicker.new()
+var infantry_orders: InfantryOrders
 ## JUG-061 (D245): nubes de las granadas de humo; tapan la vista (PerceptionService).
 var smoke := SmokeService.new()
 ## JUG-042: clic izquierdo en una casa: entrar, entrada táctica o agresiva.
@@ -242,8 +253,10 @@ func _ready() -> void:
 	incoming_view.name = "IncomingShellView"
 	$World.add_child(incoming_view)
 	incoming_view.setup(indirect_fire, clock)
-	indirect_fire.impacted.connect(func(_shell: IndirectFireService.Shell, report: ExplosionService.ExplosionReport) -> void:
-		_log_explosion(report))
+	indirect_fire.impacted.connect(func(shell: IndirectFireService.Shell, report: ExplosionService.ExplosionReport) -> void:
+		# Los apoyos del comandante no son de prueba: no llenan el registro con su detalle.
+		if not shell.source_id.begins_with(SupportCallService.SOURCE_PREFIX):
+			_log_explosion(report))
 	# JUG-068 (D252, el usuario): el Bando A (azul) lanza la M67; el hostil (rojo), la RGD-5.
 	grenades.definitions = {FACTION_ID: M67_DEFINITION, "B": RGD5_DEFINITION}
 	smoke.name = "SmokeService"
@@ -254,6 +267,16 @@ func _ready() -> void:
 		smoke.visual_sink = smoke_volumes.add_smoke_grenade
 		smoke.drift = SmokeFluid.DEFAULT_WIND * SmokeFluid.WHITE_DRIFT
 	grenades.smoke = smoke
+	grenade_orders.name = "GrenadeOrders"
+	$Services.add_child(grenade_orders)
+	grenade_orders.setup(dispatcher, clock, grenades)
+	dispatcher.set_grenade_orders(grenade_orders)
+	support_fire.name = "SupportFire"
+	$Services.add_child(support_fire)
+	support_fire.setup(dispatcher, clock, units_root)
+	support_calls.name = "SupportCallService"
+	$Services.add_child(support_calls)
+	support_calls.setup(indirect_fire, smoke, clock, dispatcher)
 	perception.smoke = smoke
 	peek.setup(dispatcher, registry, clock, cover)
 	# La cobertura se conecta antes que el fuego: tras un barrido, primero se decide si
@@ -384,6 +407,12 @@ func _ready() -> void:
 	building_menu.setup(selection, command_input)
 	$Presentation/HudLayer.add_child(squad_panel)
 	squad_panel.setup(self)
+	# Último hijo: recibe los clics antes que la selección y las órdenes.
+	target_picker.name = "TargetPicker"
+	add_child(target_picker)
+	target_picker.setup(tactical_camera.camera, func() -> Array[Building]: return dispatcher.buildings)
+	infantry_orders = InfantryOrders.new(self)
+	command_input.orders = infantry_orders
 	$Presentation/HudLayer.add_child(minimap)
 	minimap.setup(self)
 	$Presentation.add_child(game_menu)
@@ -391,6 +420,12 @@ func _ready() -> void:
 	game_menu.add_view("CoverView", "Coberturas (Mayús + F11)", func() -> bool: return cover_debug.visible, func(on: bool) -> void: cover_debug.visible = on)
 	game_menu.add_view("DecisionView", "Por qué deciden los elegidos (F10)", func() -> bool: return decision_debug.visible, func(on: bool) -> void: decision_debug.visible = on)
 	game_menu.add_view("ThreatView", "Dónde les pueden ver a los elegidos (F11)", func() -> bool: return threat_map_view.visible, func(on: bool) -> void: threat_map_view.visible = on)
+	day = DayCycle.attach(self, clock, day_key())
+	day_panel = DayPanel.attach($Presentation, day)
+	if day_panel != null:
+		game_menu.add_action("DayHour", "Hora del día (O)", func() -> void:
+			game_menu.close()
+			day_panel.open())
 	$World.add_child(cover_preview)
 	cover_preview.setup(tactical_camera.camera, selection, squad, bounds)
 	cover_preview.squads = squads
@@ -420,6 +455,11 @@ func _ready() -> void:
 ## (bajo `navigation_region`). Los laboratorios de escena no lo usan.
 func _build_world() -> void:
 	pass
+
+
+## Con qué nombre se recuerda la hora elegida al reiniciar.
+func day_key() -> String:
+	return scene_file_path
 
 
 ## Órdenes propias del laboratorio al empezar. Van antes de `ready_for_commands`, así quien
@@ -819,6 +859,7 @@ func _create_soldier(faction_id: String, position: Vector3, facing: Vector3, ros
 	soldier.faction_id = faction_id
 	soldier.entity_id = registry.register(soldier, ID_PREFIX_BY_FACTION[soldier.faction_id])
 	soldier.name = soldier.entity_id
+	identities.identify(soldier, battle_seed)
 	soldier.position = position
 	units_root.add_child(soldier)
 	# Una regla común de combate, tanto en campo principal como en ensayos.

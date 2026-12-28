@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="FactionIdentity" format=3]
+
+[ext_resource type="Script" path="res://game/units/identity/faction_identity.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/identity/ranks_russia.tres" id="2"]
+[ext_resource type="Resource" path="res://content/definitions/identity/names_russia.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+faction_id = "B"
+ladder = ExtResource("2")
+names = ExtResource("3")

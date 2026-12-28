@@ -148,12 +148,7 @@ func impacto() -> void:
 		_lab.projectiles.last_impact_point.distance_to(v.muzzle_position())])
 	await _sequence("40_impacto", [0, 1, 2, 4, 8])
 	var effect := _lab.projectiles.impact_effect
-	var points := effect._sparks.positions()
-	var high := 0
-	for p in points:
-		if p.y > _lab.projectiles.last_impact_point.y + 0.5:
-			high += 1
-	print("[CAPTURA] chispas vivas %d, en el aire (>0,5 m) %d, en reposo %d" % [effect.spark_count(), high, effect._sparks.resting_count()])
+	print("[CAPTURA] chispas vivas %d, forma %d sobre superficie %d" % [effect.spark_count(), effect.burst.last_pattern, effect.burst.last_surface])
 	await _sequence("40_impacto_b", [12, 52])
 
 

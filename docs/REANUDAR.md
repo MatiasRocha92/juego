@@ -1,4 +1,21 @@
-## Reanudación vigente — humo de explosiones con más calidad, 17/12/2026
+## Reanudación vigente — edificios, 27/12/2026
+
+- Hecha JUG-316 (D630): hora del día (O, «,» y «.»). Sigue la luz y el reflejo de las explosiones de noche: lo que falta está en docs/tareas/JUG-316.md.
+- Hecha JUG-315 (D629): hongo de fuego de la artillería, nocturna que se cierra con el destello y fósforo brillante. Falta que el usuario la apruebe. Queda aparte: los tirones de detonate() (20 a 65 ms por disparo de 155).
+- Hecha JUG-314 (D628): cámara nocturna del artillero. Falta que el usuario la apruebe.
+- Hecha JUG-313 (D627): artillería como flash y chispas de los HE de 25 y 30 mm. Falta que el usuario la apruebe.
+- Hecha JUG-312 (D626): escombros con peso y apoyo, sin cajas invisibles en la bodega. Falta que el usuario la apruebe.
+- Hecha JUG-311 (D625): casas sin pedazos en el aire y escalera de la bodega que se rompe. Falta que el usuario la apruebe.
+- Hecha JUG-310 (D624): nada flota en las bodegas rotas. Falta que el usuario la apruebe.
+- Hecha JUG-309 (D623): bodegas jugables y destructibles. Falta que el usuario la apruebe.
+- Hecha JUG-308 (D622): entradas de las bodegas. Aspecto aprobado.
+- Hecha JUG-307 (D621): cascotes del tamaño y el color de la pared. Falta que el usuario la apruebe.
+- Hecha JUG-306 (D618–D620): casas rurales con texturas y carpintería propias. Falta que el usuario apruebe el aspecto. Sigue el bloque de paneles de 5 pisos, por fuera (doc 26, sección 7).
+- JUG-301 a 316 y los docs 22 a 26, sin commit: preguntar.
+- Los ejemplos del usuario son CC BY (doc 26); no integrarlos hasta que lo diga.
+- Pendiente aparte: el cuadro suelto de unos 400 ms en los guiones de un paso de física (JUG-304 y JUG-306).
+
+## Reanudación anterior — humo de explosiones con más calidad, 17/12/2026
 
 - Hecha JUG-260 (D520): rulos en el polvo y el hollín, explosión orientada por la trayectoria, proyectil que se ve llegar.
 - Hecha JUG-261 (D521): el hollín de las explosiones se aclara; el de los vehículos no (pedido del usuario).
@@ -18,6 +35,8 @@
 - Hecha JUG-275 (D537): árboles y pasto de Poly Haven. El punto 8 (pasto, arbustos y ahora copas ante la onda) pasa a JUG-276. Sin usar: ramas secas (assets/vegetation/objetos-vegetacion); faltan modelos de arbustos.
 - Hecha JUG-276 (D538): vegetación realista que reacciona a la onda (cierra el punto 8). Sigue el creador C-13. Sin commits desde b014321: preguntar antes de subir, y si los originales de Poly Haven (~460 MB) van a GitHub.
 - Hecha JUG-294 (D563): ruedas que se doblan, se parten y revientan al explotar el vehículo.
+- Hechas JUG-304 y 305 (D594–D596): casas que se rompen en pasos y nombres únicos. JUG-301 a 305 sin commit: preguntar. Sigue el plan de rangos (doc 24): se pule con el usuario, sin implementar; versión 4 con todo contestado. Mapa de Ucrania y misiones en el doc 25, versión 3 (D603–D616), también contestado: falta que el usuario apruebe empezar. Primer paso: dibujar Ucrania, con permiso para descargar los datos.
+- Hechas JUG-301, 302 y 303 (D584–D593): etapas 3, 4 y 5 del HUD. JUG-301 a 303 sin commit: preguntar. Sigue la prueba del usuario; después, el HUD en el laboratorio de vehículos y los vehículos rojos.
 - Hecha JUG-300 (D581–D583): municiones del Bradley, imagen de la mira al tirar y al girar. Sigue la etapa 3 del HUD. 
 - Hecha JUG-299 (D579–D580): vista del artillero (V). Sigue la etapa 3 del HUD, estado de la unidad con el modelo en alambre. 
 - Hecha JUG-298 (D576–D578): órdenes del vehículo en la matriz, iconos en color y evacuación médica del Bradley (X). JUG-280 a 298 subidas a GitHub (4b1945e).

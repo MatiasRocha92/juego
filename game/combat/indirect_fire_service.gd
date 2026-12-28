@@ -80,15 +80,19 @@ func reseed(rng_seed: int) -> void:
 
 
 ## Dispara `definition` contra `target` (punto del suelo). La pieza está a `battery_distance_m` en la
-## dirección `from_direction` (plana; se normaliza). Devuelve los proyectiles de la andanada.
+## dirección `from_direction` (plana; se normaliza). Devuelve los proyectiles de la andanada. JUG-303: `rounds`,
+## `spread_m` e `interval_s` cambian la andanada de la ficha (apoyos del comandante).
 func fire(definition: ExplosiveDefinition, target: Vector3, from_direction: Vector3 = Vector3.FORWARD,
-		source_id: String = "") -> Array[Shell]:
+		source_id: String = "", rounds: int = 0, spread_m: float = -1.0, interval_s: float = -1.0) -> Array[Shell]:
 	var direction := Vector3(from_direction.x, 0.0, from_direction.z)
 	direction = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.FORWARD
 	var launch_point := target + direction * definition.battery_distance_m
 	var flight_ticks := roundi(definition.flight_time_s * SimulationClock.TICKS_PER_SECOND)
 	var out: Array[Shell] = []
-	for i in maxi(definition.salvo_count, 1):
+	var count := rounds if rounds > 0 else maxi(definition.salvo_count, 1)
+	var spread := spread_m if spread_m >= 0.0 else definition.salvo_spread_m
+	var interval := interval_s if interval_s >= 0.0 else definition.salvo_interval_s
+	for i in count:
 		var shell := Shell.new()
 		shell.shell_id = "shell_%d" % _next_id
 		_next_id += 1
@@ -96,12 +100,12 @@ func fire(definition: ExplosiveDefinition, target: Vector3, from_direction: Vect
 		shell.source_id = source_id
 		shell.launch_point = launch_point
 		shell.target = target
-		if i > 0 and definition.salvo_spread_m > 0.0:
+		if i > 0 and spread > 0.0:
 			var angle := _rng.randf() * TAU
-			var radius := sqrt(_rng.randf()) * definition.salvo_spread_m
+			var radius := sqrt(_rng.randf()) * spread
 			shell.target = target + Vector3(cos(angle), 0.0, sin(angle)) * radius
 			shell.snap_to_ground = true
-		shell.launch_tick = _clock.tick + roundi(i * definition.salvo_interval_s * SimulationClock.TICKS_PER_SECOND)
+		shell.launch_tick = _clock.tick + roundi(i * interval * SimulationClock.TICKS_PER_SECOND)
 		shell.impact_tick = shell.launch_tick + flight_ticks
 		out.append(shell)
 		fired_count += 1
@@ -163,7 +167,7 @@ func _launch(shell: Shell) -> void:
 
 func _impact(shell: Shell) -> void:
 	if shell.snap_to_ground:
-		shell.target = _ground_at(shell.target)
+		shell.target = ground_at(shell.target)
 	impact_count += 1
 	var report := _explosions.detonate(shell.definition, shell.target, shell.source_id, false, shell.incoming())
 	impacted.emit(shell, report)
@@ -171,7 +175,7 @@ func _impact(shell: Shell) -> void:
 
 ## El suelo (o techo, escombro) bajo `point`, mirando en el momento de caer: los cráteres ya hechos
 ## cuentan. Sin nada debajo, el mismo punto.
-func _ground_at(point: Vector3) -> Vector3:
+func ground_at(point: Vector3) -> Vector3:
 	if _world == null or not _world.is_inside_tree():
 		return point
 	var space := _world.get_world_3d().direct_space_state

@@ -154,6 +154,15 @@ func set_bound_mode(squad_id: String, mode: Squad.BoundMode) -> void:
 	squads_changed.emit()
 
 
+## JUG-302: el paso del clic simple (Squad.MARCHES).
+func set_march(squad_id: String, march: String) -> void:
+	var squad := get_squad(squad_id)
+	if squad == null or squad.march == march or not Squad.MARCHES.has(march):
+		return
+	squad.march = march
+	squads_changed.emit()
+
+
 ## Todos los escuadrones (de un bando, o de todos con "") pasan a `policy`.
 func set_rescue_policy_all(policy: Squad.RescuePolicy, faction_id: String = "") -> void:
 	default_rescue_policy = policy

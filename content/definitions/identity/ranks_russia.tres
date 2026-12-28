@@ -1,0 +1,210 @@
+[gd_resource type="Resource" script_class="RankLadder" format=3]
+
+[ext_resource type="Script" path="res://game/units/identity/rank_ladder.gd" id="1"]
+[ext_resource type="Script" path="res://game/units/identity/rank_definition.gd" id="2"]
+
+[sub_resource type="Resource" id="private"]
+script = ExtResource("2")
+rank_id = "private"
+title = "Soldado raso"
+native_title = "Рядовой"
+group = 0
+mark = 0
+count = 1
+base_bar = false
+
+[sub_resource type="Resource" id="corporal"]
+script = ExtResource("2")
+rank_id = "corporal"
+title = "Cabo"
+native_title = "Ефрейтор"
+group = 0
+mark = 0
+count = 2
+base_bar = false
+
+[sub_resource type="Resource" id="junior_sergeant"]
+script = ExtResource("2")
+rank_id = "junior_sergeant"
+title = "Sargento menor"
+native_title = "Младший сержант"
+group = 1
+mark = 1
+count = 1
+base_bar = false
+
+[sub_resource type="Resource" id="sergeant"]
+script = ExtResource("2")
+rank_id = "sergeant"
+title = "Sargento"
+native_title = "Сержант"
+group = 1
+mark = 1
+count = 2
+base_bar = false
+
+[sub_resource type="Resource" id="senior_sergeant"]
+script = ExtResource("2")
+rank_id = "senior_sergeant"
+title = "Sargento superior"
+native_title = "Старший сержант"
+group = 1
+mark = 1
+count = 3
+base_bar = false
+
+[sub_resource type="Resource" id="sergeant_major"]
+script = ExtResource("2")
+rank_id = "sergeant_major"
+title = "Sargento mayor"
+native_title = "Старшина"
+group = 1
+mark = 1
+count = 3
+base_bar = true
+
+[sub_resource type="Resource" id="warrant_officer"]
+script = ExtResource("2")
+rank_id = "warrant_officer"
+title = "Suboficial"
+native_title = "Прапорщик"
+group = 2
+mark = 2
+count = 2
+base_bar = false
+
+[sub_resource type="Resource" id="senior_warrant_officer"]
+script = ExtResource("2")
+rank_id = "senior_warrant_officer"
+title = "Suboficial superior"
+native_title = "Старший прапорщик"
+group = 2
+mark = 2
+count = 3
+base_bar = false
+
+[sub_resource type="Resource" id="junior_lieutenant"]
+script = ExtResource("2")
+rank_id = "junior_lieutenant"
+title = "Subteniente"
+native_title = "Младший лейтенант"
+group = 3
+mark = 2
+count = 1
+base_bar = false
+
+[sub_resource type="Resource" id="lieutenant"]
+script = ExtResource("2")
+rank_id = "lieutenant"
+title = "Teniente"
+native_title = "Лейтенант"
+group = 3
+mark = 2
+count = 2
+base_bar = false
+
+[sub_resource type="Resource" id="senior_lieutenant"]
+script = ExtResource("2")
+rank_id = "senior_lieutenant"
+title = "Teniente primero"
+native_title = "Старший лейтенант"
+group = 3
+mark = 2
+count = 3
+base_bar = false
+
+[sub_resource type="Resource" id="captain"]
+script = ExtResource("2")
+rank_id = "captain"
+title = "Capitán"
+native_title = "Капитан"
+group = 3
+mark = 2
+count = 4
+base_bar = false
+
+[sub_resource type="Resource" id="major"]
+script = ExtResource("2")
+rank_id = "major"
+title = "Mayor"
+native_title = "Майор"
+group = 3
+mark = 2
+count = 1
+base_bar = true
+
+[sub_resource type="Resource" id="lieutenant_colonel"]
+script = ExtResource("2")
+rank_id = "lieutenant_colonel"
+title = "Teniente coronel"
+native_title = "Подполковник"
+group = 3
+mark = 2
+count = 2
+base_bar = true
+
+[sub_resource type="Resource" id="colonel"]
+script = ExtResource("2")
+rank_id = "colonel"
+title = "Coronel"
+native_title = "Полковник"
+group = 3
+mark = 2
+count = 3
+base_bar = true
+
+[sub_resource type="Resource" id="major_general"]
+script = ExtResource("2")
+rank_id = "major_general"
+title = "General mayor"
+native_title = "Генерал-майор"
+group = 4
+mark = 3
+count = 1
+base_bar = false
+
+[sub_resource type="Resource" id="lieutenant_general"]
+script = ExtResource("2")
+rank_id = "lieutenant_general"
+title = "Teniente general"
+native_title = "Генерал-лейтенант"
+group = 4
+mark = 3
+count = 2
+base_bar = false
+
+[sub_resource type="Resource" id="colonel_general"]
+script = ExtResource("2")
+rank_id = "colonel_general"
+title = "Coronel general"
+native_title = "Генерал-полковник"
+group = 4
+mark = 3
+count = 3
+base_bar = false
+
+[sub_resource type="Resource" id="army_general"]
+script = ExtResource("2")
+rank_id = "army_general"
+title = "General del ejército"
+native_title = "Генерал армии"
+group = 4
+mark = 3
+count = 4
+base_bar = false
+
+[sub_resource type="Resource" id="marshal"]
+script = ExtResource("2")
+rank_id = "marshal"
+title = "Mariscal"
+native_title = "Маршал Российской Федерации"
+group = 4
+mark = 3
+count = 5
+base_bar = true
+
+[resource]
+script = ExtResource("1")
+ladder_id = "russia_army"
+ranks = Array[ExtResource("2")]([SubResource("private"), SubResource("corporal"), SubResource("junior_sergeant"), SubResource("sergeant"), SubResource("senior_sergeant"), SubResource("sergeant_major"), SubResource("warrant_officer"), SubResource("senior_warrant_officer"), SubResource("junior_lieutenant"), SubResource("lieutenant"), SubResource("senior_lieutenant"), SubResource("captain"), SubResource("major"), SubResource("lieutenant_colonel"), SubResource("colonel"), SubResource("major_general"), SubResource("lieutenant_general"), SubResource("colonel_general"), SubResource("army_general"), SubResource("marshal")])
+start_rank_id = "private"

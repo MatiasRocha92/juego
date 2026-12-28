@@ -27,6 +27,8 @@ const RULES: Dictionary = {
 }
 ## Empujón (m/s de velocidad que gana) de quien sale despedido justo en `break_z`; baja hasta 0 en `push_z`.
 const PUSH_SPEED: float = 9.0
+## Parte del marco que sostiene la puerta.
+const DOOR_HOLD: float = 0.5
 
 var service: StructureService
 var structure: DestructibleStructure
@@ -40,6 +42,7 @@ var broken_count: int = 0
 var launched_count: int = 0
 var fallen_count: int = 0
 var torn_doors: int = 0
+var _doors_queued: bool = false
 
 
 func setup(structure_service: StructureService, house: DestructibleStructure, builder: HouseBuilder) -> void:
@@ -51,7 +54,8 @@ func setup(structure_service: StructureService, house: DestructibleStructure, bu
 		if not is_instance_valid(body):
 			continue
 		var kind := _kind_of(str(body.name).trim_prefix(builder.prefix))
-		if kind.is_empty():
+		# JUG-309: los peldaños de la bodega están cortados en la tierra (JUG-311: los rompe CellarStair).
+		if kind.is_empty() or (kind == "stairs" and builder.layout.cellar != null):
 			continue
 		var box := _bounds(body, to_local)
 		props.append({"body": body, "kind": kind, "box": box, "supports": _supports(kind, box), "color": _color_of(body)})
@@ -60,8 +64,10 @@ func setup(structure_service: StructureService, house: DestructibleStructure, bu
 		if leaf == null:
 			continue
 		var box := _bounds(leaf, to_local)
-		doors.append({"portal_id": portal_id, "box": box, "walls": _walls_around(box)})
+		doors.append({"portal_id": portal_id, "box": box, "walls": _walls_around(box), "cells": _cells_around(box)})
 	structure.blasted.connect(_on_blasted)
+	structure.cells_removed.connect(func(_i: int, _gone: PackedInt32Array, _at: Vector3, _kg: float) -> void: _check_doors_later())
+	structure.cells_detached.connect(func(_i: int, _gone: PackedInt32Array) -> void: _check_doors_later())
 	structure.elements_gone.connect(_on_elements_gone)
 
 
@@ -122,6 +128,9 @@ func _kind_of(body_name: String) -> String:
 		return "steps"
 	if body_name.begins_with("Rail"):
 		return "rail"
+	# JUG-309: el caño de ventilación de la bodega.
+	if body_name == "Vent":
+		return "rail"
 	return ""
 
 
@@ -167,6 +176,41 @@ func _walls_around(box: AABB) -> PackedInt32Array:
 	return result
 
 
+## JUG-311: celdas de pared que tocan el marco de la puerta (pares pieza, celda), sin las de abajo de la hoja.
+func _cells_around(box: AABB) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	var graph := structure.graph
+	var around := box.grow(0.2)
+	for i in _walls_around(box):
+		for c in graph.cell_count(i):
+			if graph.cell_alive(i, c) and (graph.frames[i] * graph.cell_box(i, c)).intersects(around):
+				result.append_array([i, c])
+	return result
+
+
+func _check_doors_later() -> void:
+	if not _doors_queued:
+		_doors_queued = true
+		_check_doors.call_deferred()
+
+
+## La hoja cae cuando ya no le queda la mitad del marco, aunque ninguna pared haya caído entera.
+func _check_doors() -> void:
+	_doors_queued = false
+	if not is_instance_valid(structure) or not is_instance_valid(building):
+		return
+	var graph := structure.graph
+	for door in doors:
+		var cells: PackedInt32Array = door["cells"]
+		if door["portal_id"] == "" or cells.is_empty():
+			continue
+		var standing := 0
+		for n in range(0, cells.size(), 2):
+			standing += 1 if graph.alive[cells[n]] == 1 and graph.cell_alive(cells[n], cells[n + 1]) else 0
+		if standing * 2 < cells.size() * DOOR_HOLD:
+			_tear(door, Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), false, Vector3.ZERO)
+
+
 func _on_blasted(world_point: Vector3, charge_kg: float) -> void:
 	var local := structure.global_transform.affine_inverse() * world_point
 	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
@@ -175,6 +219,8 @@ func _on_blasted(world_point: Vector3, charge_kg: float) -> void:
 		if body == null or not is_instance_valid(body):
 			continue
 		var box: AABB = prop["box"]
+		if structure.vault != null and structure.vault.shelters(world_point, box):
+			continue
 		var z := local.clamp(box.position, box.end).distance_to(local) / root
 		var rule: Dictionary = RULES[prop["kind"]]
 		if z < float(rule["break_z"]):
@@ -192,6 +238,20 @@ func _on_blasted(world_point: Vector3, charge_kg: float) -> void:
 			var strength := clampf(1.0 - z / float(RULES["door"]["push_z"]), 0.2, 1.0)
 			var away := (structure.global_transform * box.get_center() - world_point).normalized()
 			_tear(door, (away + Vector3.UP * 0.3).normalized() * PUSH_SPEED * strength, z < float(RULES["door"]["break_z"]), world_point)
+
+
+## JUG-309: lo que hay en `box` (marco de la casa) queda enterrado, y las puertas caen.
+func bury(box: AABB) -> void:
+	for prop in props:
+		var body: StaticBody3D = prop["body"]
+		if body != null and is_instance_valid(body) and box.has_point((prop["box"] as AABB).get_center()):
+			prop["body"] = null
+			broken_count += 1
+			body.get_parent().remove_child(body)
+			body.queue_free()
+	for door in doors:
+		if door["portal_id"] != "":
+			_tear(door, Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), false, Vector3.ZERO)
 
 
 func _on_elements_gone(elements: PackedInt32Array) -> void:
@@ -295,6 +355,6 @@ static func _bounds(body: Node3D, to_local: Transform3D) -> AABB:
 static func _color_of(body: Node) -> Color:
 	for child in body.get_children():
 		var mesh := child as MeshInstance3D
-		if mesh != null and mesh.material_override is StandardMaterial3D:
-			return (mesh.material_override as StandardMaterial3D).albedo_color
+		if mesh != null and mesh.material_override != null:
+			return HouseSurfaces.color_of(mesh.material_override, Color(0.5, 0.36, 0.24))
 	return Color(0.5, 0.36, 0.24)

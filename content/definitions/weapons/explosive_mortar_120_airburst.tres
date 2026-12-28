@@ -31,6 +31,7 @@ devastation_face_chance = 0.6
 devastation_torso_chance = 0.7
 crater_radius = 1.8
 crater_depth = 0.7
+fire_mushroom = 1.0
 charge_kg = 2.2
 visual_charge_kg = 6.8
 visual_spread = 1.6

@@ -8,7 +8,7 @@ extends MultiMeshInstance3D
 ## «pared invisible»): StructureService retira los escombros más viejos antes de que falten huecos.
 
 const MAX_BOXES: int = 8000
-const STRIDE: int = 16
+const STRIDE: int = DebrisLook.STRIDE
 
 var _buffer := PackedFloat32Array()
 ## Dueño de cada caja (para no ocultar una caja ya reutilizada por otro escombro).
@@ -21,17 +21,8 @@ var _live: int = 0
 
 func _ready() -> void:
 	name = "RubbleField"
-	multimesh = MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	box.material = material
-	multimesh.mesh = box
-	multimesh.instance_count = MAX_BOXES
+	# JUG-307: con el material de lo que se rompió (debris.gdshader).
+	multimesh = DebrisLook.multimesh(true, MAX_BOXES)
 	multimesh.visible_instance_count = 0
 	layers |= CraterService.SCORCH_LAYER
 	_buffer.resize(MAX_BOXES * STRIDE)
@@ -39,8 +30,8 @@ func _ready() -> void:
 	_owner.fill(-1)
 
 
-## Caja de `size` en `transform` (mundo) del escombro `owner_id`. Devuelve su índice.
-func add_box(transform: Transform3D, size: Vector3, color: Color, owner_id: int) -> int:
+## Caja de `size` en `transform` (mundo) del escombro `owner_id`, con el aspecto `look`. Devuelve su índice.
+func add_box(transform: Transform3D, size: Vector3, look: DebrisLook, owner_id: int) -> int:
 	var k := _next
 	for step in MAX_BOXES:
 		if _owner[k] == -1:
@@ -52,25 +43,8 @@ func add_box(transform: Transform3D, size: Vector3, color: Color, owner_id: int)
 	_count = maxi(_count, k + 1)
 	_live += 1
 	_owner[k] = owner_id
-	var basis := transform.basis * Basis.from_scale(size)
-	var origin := transform.origin
-	var base := k * STRIDE
-	_buffer[base] = basis.x.x
-	_buffer[base + 1] = basis.y.x
-	_buffer[base + 2] = basis.z.x
-	_buffer[base + 3] = origin.x
-	_buffer[base + 4] = basis.x.y
-	_buffer[base + 5] = basis.y.y
-	_buffer[base + 6] = basis.z.y
-	_buffer[base + 7] = origin.y
-	_buffer[base + 8] = basis.x.z
-	_buffer[base + 9] = basis.y.z
-	_buffer[base + 10] = basis.z.z
-	_buffer[base + 11] = origin.z
-	_buffer[base + 12] = color.r
-	_buffer[base + 13] = color.g
-	_buffer[base + 14] = color.b
-	_buffer[base + 15] = 1.0
+	DebrisLook.write_transform(_buffer, k * STRIDE, transform.basis * Basis.from_scale(size), transform.origin)
+	look.write(_buffer, k * STRIDE + 12, true)
 	_dirty = true
 	return k
 

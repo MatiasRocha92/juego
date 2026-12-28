@@ -74,7 +74,7 @@ func setup(definition: MissileDefinition, muzzle: Transform3D) -> void:
 		(_beacon.material_override as ShaderMaterial).set_shader_parameter(each[0], each[1])
 	_light.light_color = Color(1.0, 0.82, 0.55)
 	_light.omni_range = 14.0
-	_light.light_energy = 5.0
+	_light.light_energy = 5.0 * DayCycle.eye
 	_light.position = Vector3(0.0, 0.0, 0.7)
 	_light.visible = false
 	_body.add_child(_light)

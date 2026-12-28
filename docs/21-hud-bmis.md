@@ -18,9 +18,9 @@ Pedido del usuario del 27/12/2026. Referencias en `HUD-nuevo/` (PDF y cinco imá
 |---|---|---|
 | 1 | Consola de abajo, barra de arriba, monitor con mapa, menú de Esc | Hecha (JUG-297), falta la prueba del usuario |
 | 2 | Vista del artillero con cámara térmica; manejar, apuntar, elegir arma y disparar | Hecha (JUG-299), falta la prueba del usuario |
-| 3 | Estado de la unidad: modelo en alambre coloreado por daño, retrato | Pendiente |
-| 4 | Matriz de 12 acciones con submenús; lo que hoy está en paneles sueltos | Página de vehículos hecha (JUG-298); falta la infantería |
-| 5 | Panel de comandante F1–F5 con esperas | Pendiente |
+| 3 | Estado de la unidad: modelo en alambre coloreado por daño, nombre y jerarquía (sin retrato, pedido del usuario) | Hecha (JUG-301), falta la prueba del usuario |
+| 4 | Matriz de 12 acciones con submenús; lo que hoy está en paneles sueltos | Hecha (JUG-298 vehículos, JUG-302 infantería), falta la prueba del usuario |
+| 5 | Panel de comandante F1–F5 con esperas | Hecha (JUG-303), falta la prueba del usuario; F2 y F3 esperan a los drones |
 
 Los drones no existen en el juego: DRONE y sus botones quedan apagados hasta que tengan su propia tarea.
 

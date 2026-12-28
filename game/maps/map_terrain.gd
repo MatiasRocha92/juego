@@ -23,6 +23,8 @@ extends StaticBody3D
 ## - pasto: no crece dentro de una planta.
 
 const CHUNK_CELLS: int = 32
+## JUG-308: grupo donde TerrainSkin busca el terreno de su mapa.
+const GROUP: StringName = &"map_terrain"
 const FLAT_COLOR: Color = Color(0.38, 0.45, 0.27)
 const STEEP_COLOR: Color = Color(0.42, 0.36, 0.27)
 ## Pendiente (en altura por metro) a la que el color ya es el de cuesta.
@@ -52,6 +54,7 @@ var data: MapData
 var _tiles: Array[HeightMapShape3D] = []
 var _chunks: Dictionary = {}
 var _material: Material
+var _skin: ShaderMaterial
 var _scorch_map: Texture2D
 ## JUG-266: marcas del suelo (GroundMarks): capas, índice y (esquina x, z, metros por cuadro, cuadros por lado).
 var _marks_tiles: Texture2DArray
@@ -81,6 +84,7 @@ var chunk_layers: int = 1
 
 func build(map: MapData) -> void:
 	data = map
+	add_to_group(GROUP)
 	collision_layer = WORLD_LAYER
 	collision_mask = 0
 	# Fuera del árbol ya: si no, los trozos nuevos no podrían llevar su nombre.
@@ -171,6 +175,27 @@ func _physics_process(_delta: float) -> void:
 		flush_collision()
 
 
+var _mesh_queue: Dictionary[Vector2i, bool] = {}
+
+
+func _process(_delta: float) -> void:
+	if _mesh_queue.is_empty():
+		set_process(false)
+		return
+	var key: Vector2i = _mesh_queue.keys()[0]
+	_mesh_queue.erase(key)
+	if _chunks.has(key):
+		_build_chunk(key.x, key.y)
+
+
+## Rehace ya las mallas pendientes.
+func flush_meshes() -> void:
+	for key: Vector2i in _mesh_queue.keys():
+		if _chunks.has(key):
+			_build_chunk(key.x, key.y)
+	_mesh_queue.clear()
+
+
 ## Pone al día la colisión que quedó pendiente.
 func flush_collision() -> void:
 	if _collision_dirty.size == Vector2i.ZERO:
@@ -201,7 +226,9 @@ signal cutouts_changed(box: AABB)
 
 ## Rehace la colisión y los trozos de malla que tocan la zona de vértices `area`.
 ## JUG-268: `with_grass` false no rehace el pasto (surcos de pocos cm: las matas no se ven flotar).
-func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = true) -> void:
+## JUG-304: con `defer_mesh` (cráteres) lo que choca queda listo ya y la malla de cada trozo se rehace en los cuadros
+## siguientes, de a uno: cuatro trozos juntos costaban 8 ms, tapados por la explosión.
+func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = true, defer_mesh: bool = false) -> void:
 	if data == null or area.size == Vector2i.ZERO:
 		return
 	# JUG-163: con `defer_collision` (creador: RePág, deslizadores) la colisión se pone al día cuando se
@@ -222,7 +249,13 @@ func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = tru
 	var to := Vector2i((area.end.x + 1) / CHUNK_CELLS, (area.end.y + 1) / CHUNK_CELLS)
 	for cz in range(from.y, to.y + 1):
 		for cx in range(from.x, to.x + 1):
-			if _chunks.has(Vector2i(cx, cz)):
+			if not _chunks.has(Vector2i(cx, cz)):
+				continue
+			if defer_mesh:
+				_mesh_queue[Vector2i(cx, cz)] = true
+				set_process(true)
+			else:
+				_mesh_queue.erase(Vector2i(cx, cz))
 				_build_chunk(cx, cz)
 	# El pasto sigue a las alturas (y a deshacer un trazo de pasto, que también pasa por aquí).
 	if with_grass and grass != null and grass.data != null:
@@ -934,6 +967,7 @@ func _apply_chunk_materials(only_near: Array[Dictionary] = []) -> void:
 		material.set_shader_parameter("cut_dir", dirs)
 		chunk.material_override = material
 	if only_near.is_empty():
+		_skin = null
 		materials_changed.emit()
 
 
@@ -1067,6 +1101,17 @@ func _apply_fine(material: Material) -> void:
 		shader_material.set_shader_parameter("fine_heights", _fine_textures[2])
 		shader_material.set_shader_parameter("fine_weights", _fine_textures[3])
 		shader_material.set_shader_parameter("fine_rect", _fine_rect)
+
+
+## JUG-308: el material del suelo para tierra que no es del terreno (TerrainSkin): el mismo dibujo por posición, sin los
+## recortes de las plantas ni el relieve fino.
+func skin_material() -> ShaderMaterial:
+	if _skin == null and _material != null:
+		_skin = _material.duplicate() as ShaderMaterial
+		_skin.set_shader_parameter("has_fine", false)
+		# En lo empinado los terrones proyectados desde arriba se estiran: menos relieve.
+		_skin.set_shader_parameter("relief_scale", 0.35)
+	return _skin
 
 
 ## El material del suelo para la rejilla fina de RutPatches.

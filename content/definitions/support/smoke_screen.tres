@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SupportCallDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/support_call_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+call_id = "smoke_screen"
+title = "CORTINA DE HUMO"
+icon = "smoke"
+help = "Cinco botes en línea, atravesados al frente: tapan la vista un minuto."
+hotkey = 4194336
+kind = 1
+rounds = 5
+spread_m = 20.0
+interval_s = 0.5
+cooldown_s = 90.0
+delay_s = 6.0
+lasts_s = 60.0

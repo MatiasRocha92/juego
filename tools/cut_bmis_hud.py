@@ -112,11 +112,6 @@ def unit_panel(src):
     save("unit_frame", img, rounded(w, h, 26))
 
 
-def portrait(src):
-    """Retrato del tripulante (provisional hasta tener uno por soldado)."""
-    save("portrait_crew", src[1083:1259, 1755:1942])
-
-
 KEY_X = [2101, 2237, 2372, 2508]      # borde izquierdo de cada tecla
 KEY_Y = [1077, 1211, 1344]            # borde de arriba
 KEY_W, KEY_H = 109, 109
@@ -163,6 +158,5 @@ if __name__ == "__main__":
     monitor()
     hud = load("ejemplo-HUD.jpeg", 2688, 1512)
     unit_panel(hud)
-    portrait(hud)
     matrix(hud)
     dock_base(hud)

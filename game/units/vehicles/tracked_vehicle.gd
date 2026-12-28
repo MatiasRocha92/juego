@@ -72,6 +72,8 @@ const LIMIT_COLOR: Color = Color(1.0, 0.85, 0.2)
 ## JUG-211 (solo para comparar en herramientas).
 static var model_collision: bool = true
 var entity_id: String = ""
+## JUG-301: jerarquía ganada (VehicleForce la pone al aparecer); null en los laboratorios sin bandos.
+var veterancy: Veterancy
 var state := VehicleState.new()
 var rig: VehicleRig
 ## Ruedas de rodaje (orden del rig) y su lado (0 izquierda, 1 derecha).
@@ -1394,6 +1396,11 @@ static func _load_link_mesh(path: String) -> Mesh:
 
 
 ## JUG-273: los nodos que se dibujan de las ruedas (giran).
+## El interior (se muestra al abrir la rampa), o null.
+func interior_node() -> Node3D:
+	return _interior_node
+
+
 func wheel_nodes() -> Array[Node3D]:
 	return _wheel_visuals
 

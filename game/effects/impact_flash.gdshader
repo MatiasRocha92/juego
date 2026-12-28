@@ -5,6 +5,8 @@ shader_type spatial;
 // centro; INSTANCE_CUSTOM = (instante del destello, semilla, diámetro en m, duración en s).
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform float now = 0.0;
 // Cuánto se acerca a la cámara (m), para que el suelo no corte la mitad de abajo.
 uniform float pull = 3.0;
@@ -55,6 +57,6 @@ void fragment() {
 	vec3 color = mix(ray_color, mid_color, clamp(core, 0.0, 1.0));
 	color = mix(color, hot_color, clamp(core * 0.8 - 0.2, 0.0, 1.0));
 	// blend_add suma ALBEDO × ALPHA.
-	ALBEDO = color * 4.0;
+	ALBEDO = color * 4.0 * max(night_gain, 1.0);
 	ALPHA = clamp(a, 0.0, 1.0);
 }

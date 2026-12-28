@@ -132,6 +132,24 @@ func setup(launcher_definition: VehicleSmokeLauncherDefinition, owner_vehicle: T
 		add_child(wp)
 
 
+## JUG-315: lo que arde del fósforo, para la cámara nocturna: (x, y, z, fuerza). Los pedazos en vuelo, juntos en su centro;
+## en el suelo, los focos.
+func hot_spots() -> Array[Vector4]:
+	var list: Array[Vector4] = []
+	if not wp_positions.is_empty():
+		var center := Vector3.ZERO
+		var youngest := INF
+		for i in wp_positions.size():
+			center += wp_positions[i]
+			youngest = minf(youngest, wp_ages[i])
+		center /= wp_positions.size()
+		list.append(Vector4(center.x, center.y, center.z, 2.2 * exp(-youngest * 0.8)))
+	for i in focus_positions.size():
+		var at := focus_positions[i]
+		list.append(Vector4(at.x, at.y + 0.4, at.z, 0.2 * clampf(focus_left[i] / 4.0, 0.0, 1.0)))
+	return list
+
+
 # --- Comandos -------------------------------------------------------------------------------
 
 ## Dispara la salva con los tubos cargados de `side` (0 ambos, −1 izquierda, +1 derecha). false si no hay

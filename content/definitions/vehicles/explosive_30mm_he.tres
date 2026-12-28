@@ -23,3 +23,4 @@ crater_depth = 0.03
 breaks_structures = true
 charge_kg = 0.049
 visual_charge_kg = 0.06
+shell_burst = true

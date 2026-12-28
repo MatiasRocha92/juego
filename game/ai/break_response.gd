@@ -22,6 +22,7 @@ const SAFE_HERE: float = 0.2
 const SURRENDER_DISTANCE: float = 20.0
 const ALONE_RADIUS: float = 15.0
 const MAX_SNAP: float = 2.0
+const AWAY_DOT: float = 0.3
 const TEXT_RETREAT: String = "[MORAL] %s se retira (peligro %.2f → %.2f)"
 const TEXT_SURRENDER: String = "[MORAL] %s se rinde"
 
@@ -95,7 +96,7 @@ func _respond(soldier: Soldier) -> void:
 	if here <= SAFE_HERE:
 		retreat_target.erase(soldier.entity_id)
 		return
-	var spot := _retreat_spot(soldier, threats, space)
+	var spot := retreat_spot(soldier, threats, space)
 	if spot.is_finite():
 		var after := _threat_map.danger_from(threats, space, spot)
 		if after < SAFE_DANGER and after < here:
@@ -112,14 +113,17 @@ func _respond(soldier: Soldier) -> void:
 		_surrender(soldier)
 
 
-## Punto de retirada: el de menos peligro conocido; a igualdad, el más lejos de las amenazas.
-func _retreat_spot(soldier: Soldier, threats: Array[ThreatRecord], space: PhysicsDirectSpaceState3D) -> Vector3:
+## Punto de retirada (también el del repliegue que ordena el jugador, JUG-302): el de menos peligro conocido; a igualdad, el más lejos de las amenazas.
+## Con `only_away`, solo hacia el lado contrario de la amenaza más fuerte.
+func retreat_spot(soldier: Soldier, threats: Array[ThreatRecord], space: PhysicsDirectSpaceState3D, only_away: bool = false) -> Vector3:
 	var best := Vector3.INF
 	var best_danger := INF
 	var best_far := -INF
 	var origin := soldier.global_position
 	for i in RETREAT_DIRECTIONS:
 		var direction := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / RETREAT_DIRECTIONS)
+		if only_away and direction.dot(GroundMath.flat(origin - threats[0].last_position).normalized()) < AWAY_DOT:
+			continue
 		for distance in RETREAT_DISTANCES:
 			var wanted := origin + direction * distance
 			var point := NavigationServer3D.map_get_closest_point(_map, wanted)

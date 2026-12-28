@@ -30,7 +30,7 @@ extends RefCounted
 ##   «Debris…» (fuera, bajan hasta por debajo del terreno); marcas de hollín sobre los huecos
 ##   quemados; sin techo si `roof_kind` es "none";
 ## JUG-102 (D291, D292):
-## - bodega (CellarGenerator) enterrada: la bóveda bajo el terreno, la tierra encima es el forjado
+## - bodega (CellarGenerator) enterrada: la bóveda bajo el terreno; la entrada y la tierra de encima, CellarEntrance
 ##   y la caseta de la entrada va a ras de suelo;
 ## - escalones de cada puerta a la calle según lo que baja el terreno delante (`ground_below`);
 ## - daños y ruinas: HouseDressing (vidrios, agujeros del tejado, revoque saltado, puertas caídas,
@@ -66,20 +66,20 @@ const STEP_SLOPE_DEGREES: float = 30.0
 const STEP_EXTRA_DEPTH: float = 0.45
 ## Desnivel máximo que salvan los escalones (m); más abajo, la escalinata queda colgando.
 const MAX_STEP_DROP: float = 2.5
-## Molduras de ventana: ancho de la tabla y cuánto sobresale de la fachada.
-const TRIM_WIDTH: float = 0.1
-const TRIM_DEPTH: float = 0.04
-const SHUTTER_THICKNESS: float = 0.04
 const BANISTER_HEIGHT: float = 0.9
 const RUBBLE_COLOR: Color = Color(0.5, 0.45, 0.4)
 const SOOT_COLOR: Color = Color(0.09, 0.08, 0.08)
-const EARTH_COLOR: Color = Color(0.36, 0.4, 0.24)
+const VAULT_COLOR: Color = Color(0.74, 0.72, 0.66)
+## JUG-309: cuerpo que representa piezas del grafo de destrucción además de las paredes y los forjados.
+const HOST_META: StringName = &"structure_host"
 const EARTH_SIDE_COLOR: Color = Color(0.4, 0.36, 0.27)
 ## JUG-083 (D270): claves de las paredes de fachada; las demás son tabiques finos.
 const EXTERIOR_WALLS: Array[String] = ["S", "N", "W", "E"]
 
 ## JUG-102: lo dibujado de los daños (se crea al construir).
 var _dressing: HouseDressing
+## JUG-306: superficies de esta casa (null en el laboratorio, de color liso).
+var surfaces: HouseSurfaces
 var layout: HouseGenerator.HouseLayout
 var building: Building
 var region: Node3D
@@ -92,6 +92,8 @@ var foundation_depth: float = 0.0
 ## JUG-102 (D291): altura del terreno bajo un punto (marco de la casa), relativa al suelo de la planta
 ## baja. Vacío: el terreno queda a `layout.floor_raise` por debajo (laboratorios).
 var ground_below: Callable
+## JUG-308: el mapa (null en los laboratorios): la tierra sobre la bodega se dibuja con su suelo.
+var map: MapData
 ## Cuerpos creados en la región (para quitarlos o moverlos juntos).
 var bodies: Array[StaticBody3D] = []
 
@@ -103,6 +105,8 @@ func build(world: Node, building_id: String, transform: Transform3D) -> Building
 	building.building_id = building_id
 	building.transform = transform
 	world.add_child(building)
+	if layout.style != "lab":
+		surfaces = HouseSurfaces.new(layout, building.global_transform.affine_inverse(), INTERIOR_COLOR)
 	for wall in layout.walls:
 		_build_wall(wall)
 	for level in range(1, layout.floors):
@@ -139,9 +143,11 @@ func build(world: Node, building_id: String, transform: Transform3D) -> Building
 	building.rebuild_graph()
 	for portal in layout.portals:
 		if portal.closed:
-			building.add_door(portal.portal_id, DOOR_COLOR)
+			building.add_door(portal.portal_id, DOOR_COLOR if layout.cellar == null else layout.trim_color)
 	if layout.style != "lab" and layout.style != "cellar":
 		_build_trims()
+	if layout.cellar != null:
+		CellarEntrance.new(self).build()
 	if not layout.damage.is_empty():
 		_build_soot()
 	# JUG-102 (D292): marcas de batalla y restos de la ruina (solo dibujo, salvo la chimenea).
@@ -151,7 +157,7 @@ func build(world: Node, building_id: String, transform: Transform3D) -> Building
 	HouseFarProxy.attach(building, bodies)
 	var top := layout.floors - 1
 	match layout.roof_kind:
-		"none":
+		"none", "neck":
 			return building
 		"hip", "gable", "mono":
 			building.set_roof(_pitched_roof())
@@ -165,6 +171,8 @@ func build(world: Node, building_id: String, transform: Transform3D) -> Building
 
 ## JUG-173 (D379): material de los faldones (con su dibujo si tiene, como la paja).
 func _roof_material() -> Material:
+	if surfaces != null and HouseSurfaces.has_surface(layout.roof_surface):
+		return surfaces.material(layout.roof_surface, layout.roof_color)
 	if SurfacePatterns.has_pattern(layout.roof_pattern):
 		return SurfacePatterns.material(layout.roof_color, layout.roof_pattern)
 	return SharedMeshes.color_material(layout.roof_color)
@@ -243,6 +251,14 @@ func free_all() -> void:
 func _wall_material(wall_id: String, wall_key: String = "") -> Material:
 	var texture := str(wall_textures.get(wall_id, wall_texture))
 	var mat := TextureLibrary.material(texture) if not texture.is_empty() else null
+	if mat == null and layout.cellar != null:
+		# JUG-308: la bóveda, encalada; la entrada, de lo que toque.
+		return surfaces.material(HouseSurfaces.INNER, VAULT_COLOR) if wall_id.begins_with("L0") else surfaces.material(layout.wall_surface, layout.wall_color, 0.75)
+	if mat == null and surfaces != null:
+		var surface := _wall_surface(wall_key)
+		if not surface.is_empty():
+			var facade := surface != HouseSurfaces.INNER or layout.masonry_walls.has(wall_key)
+			return surfaces.material(surface, _wall_color(wall_key), 0.75 if facade else 0.0, facade and layout.style != "shed")
 	if mat == null and layout.style == "shed" and layout.masonry_walls.is_empty():
 		# JUG-173 (D376): tablas dibujadas (también en los trozos de la pared rota).
 		return SurfacePatterns.material(_wall_color(wall_key), "planks")
@@ -262,6 +278,29 @@ func _wall_color(wall_key: String) -> Color:
 	if layout.masonry_walls.has(wall_key) and not wall_key.begins_with("X") and wall_key != "VK":
 		return layout.wall_color
 	return INTERIOR_COLOR
+
+
+## JUG-306: superficie de una pared: la de la fachada, la de la veranda (paredes «V…») o el enlucido de los tabiques.
+func _wall_surface(wall_key: String) -> String:
+	if layout.style == "shed":
+		return layout.wall_surface
+	if wall_key.begins_with("V") and not layout.masonry_walls.has(wall_key):
+		return layout.annex_surface
+	if layout.masonry_walls.has(wall_key) and not wall_key.begins_with("X") and wall_key != "VK":
+		return layout.wall_surface
+	return HouseSurfaces.INNER if not layout.wall_surface.is_empty() else ""
+
+
+## JUG-306: hastiales: lo mismo que la fachada, o su color.
+func _gable_material() -> Material:
+	if surfaces != null and HouseSurfaces.has_surface(layout.wall_surface):
+		return surfaces.material(layout.wall_surface, layout.wall_color)
+	return SharedMeshes.color_material(layout.wall_color)
+
+
+## JUG-306: zócalo y escalones: revoque grueso con tierra pegada.
+func _plinth_material(color: Color) -> Material:
+	return surfaces.material("render", color, 0.6) if surfaces != null else SharedMeshes.color_material(color)
 
 
 func _floor_material(color: Color) -> Material:
@@ -344,7 +383,7 @@ func _build_floor_slab(level: int) -> void:
 		area = layout.main_rect.grow(HouseGenerator.WALL_THICKNESS * 0.5)
 	var y := -HouseGenerator.SLAB_THICKNESS
 	var thickness := HouseGenerator.SLAB_THICKNESS
-	var mat := SharedMeshes.color_material(EARTH_COLOR) if cellar else _floor_material(SLAB_COLOR)
+	var mat: Material = surfaces.material("render", SLAB_COLOR) if cellar else _floor_material(SLAB_COLOR)
 	var hole := Rect2()
 	for stair in layout.stairs:
 		if stair.level + 1 == level:
@@ -381,7 +420,7 @@ func _build_foundation() -> void:
 		return
 	# JUG-100: el cimiento es el zócalo (su color) y el suelo se dibuja encima (sin colisión).
 	var body := _house_box("Foundation", 0, Vector3(0, -foundation_depth, 0), Vector3(2 * outer.x, foundation_depth, 2 * outer.y),
-		SharedMeshes.color_material(layout.plinth_color), false)
+		_plinth_material(layout.plinth_color), false)
 	var floor_mesh := MeshInstance3D.new()
 	floor_mesh.name = "Floor"
 	var plane := PlaneMesh.new()
@@ -391,7 +430,7 @@ func _build_foundation() -> void:
 	var floor_color := WOOD_FLOOR_COLOR.darkened(0.45) if layout.damage == "ruined" else WOOD_FLOOR_COLOR
 	if layout.style == "cellar":
 		floor_color = EARTH_SIDE_COLOR.darkened(0.35)
-	floor_mesh.material_override = _floor_material(floor_color)
+	floor_mesh.material_override = surfaces.material("render" if layout.cellar != null else "floor", floor_color.lightened(0.12)) if surfaces != null and floor_texture.is_empty() else _floor_material(floor_color)
 	body.add_child(floor_mesh)
 
 
@@ -407,6 +446,16 @@ func _build_flight(stair: HouseGenerator.StairSpec) -> void:
 	var z_top := stair.top_z - direction * tread * 0.5
 	var body := StaticBody3D.new()
 	body.name = prefix + "Stairs%d" % stair.level
+	if layout.cellar != null:
+		var whole := PackedByteArray()
+		whole.resize(HouseGenerator.STAIR_STEPS)
+		CellarStair.dress(body, stair, whole, surfaces.material("render", SLAB_COLOR))
+		var inner := stair.x0 if stair.side > 0 else stair.x1
+		_cellar_banister(body, stair, inner - (HouseGenerator.RAIL_THICKNESS if stair.side > 0 else 0.0), inner + (0.0 if stair.side > 0 else HouseGenerator.RAIL_THICKNESS))
+		body.transform = _in_region(building.global_transform)
+		region.add_child(body)
+		bodies.append(body)
+		return
 	var shape := CollisionShape3D.new()
 	var hull := ConvexPolygonShape3D.new()
 	var points := PackedVector3Array()
@@ -418,7 +467,7 @@ func _build_flight(stair: HouseGenerator.StairSpec) -> void:
 	hull.points = points
 	shape.shape = hull
 	body.add_child(shape)
-	var material := SharedMeshes.color_material(STAIR_COLOR)
+	var material: Material = SharedMeshes.color_material(STAIR_COLOR)
 	for i in HouseGenerator.STAIR_STEPS:
 		var mesh := MeshInstance3D.new()
 		var step_top := (i + 1) * rise
@@ -457,9 +506,47 @@ func _build_flight(stair: HouseGenerator.StairSpec) -> void:
 	bodies.append(body)
 
 
+## JUG-310: el pasamanos de la bodega llega hasta la losa: más arriba está la pared del cuello, y cuando caía quedaba parada
+## sobre él, en el aire.
+func _cellar_banister(body: StaticBody3D, stair: HouseGenerator.StairSpec, x0: float, x1: float) -> void:
+	var limit := HouseGenerator.FLOOR_HEIGHT - HouseGenerator.SLAB_THICKNESS - 0.02
+	var slope := HouseGenerator.FLOOR_HEIGHT / (stair.top_z - stair.foot_z)
+	var z_of := func(y: float) -> float: return stair.foot_z + y / slope
+	var top: float = z_of.call(limit)
+	# JUG-312: solo el antepecho y el canto de la losa: por debajo queda el hueco.
+	var deep := CellarStair.DROP + CellarStair.THICK
+	var seen: Array = [Vector2(stair.foot_z, 0.0), Vector2(z_of.call(deep), 0.0), Vector2(top, limit - deep), Vector2(top, limit),
+		Vector2(z_of.call(limit - BANISTER_HEIGHT), limit), Vector2(stair.foot_z, BANISTER_HEIGHT)]
+	var points := PackedVector3Array()
+	var near: Array = []
+	var far: Array = []
+	for point: Vector2 in seen:
+		points.append(Vector3(x0, point.y, point.x))
+		points.append(Vector3(x1, point.y, point.x))
+	var center := Vector3.ZERO
+	for point: Vector2 in seen:
+		near.append(Vector3(x0, point.y, point.x))
+		far.append(Vector3(x1, point.y, point.x))
+		center += (near[-1] + far[-1]) / (seen.size() * 2)
+	var shape := CollisionShape3D.new()
+	shape.name = "BanisterShape"
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = points
+	shape.shape = hull
+	body.add_child(shape)
+	var polygons: Array = [near, far]
+	for k in seen.size():
+		var next := (k + 1) % seen.size()
+		polygons.append([near[k], near[next], far[next], far[k]])
+	_mesh(body, "Banister", _faces(polygons, center), surfaces.material("render", SLAB_COLOR))
+
+
 ## Barandilla del hueco, en la planta de llegada: a lo largo de su costado abierto y en el extremo
 ## del pie (por el otro se llega desde la escalera). Por fuera del hueco.
 func _build_hole_railing(stair: HouseGenerator.StairSpec) -> void:
+	# JUG-308: en la bodega el hueco va de pared a pared del cuello.
+	if layout.cellar != null:
+		return
 	var level := stair.level + 1
 	var rail := HouseGenerator.RAIL_THICKNESS
 	var hole := stair.hole()
@@ -468,9 +555,6 @@ func _build_hole_railing(stair: HouseGenerator.StairSpec) -> void:
 	var mat := SharedMeshes.color_material(WALL_COLOR)
 	_house_box("Rail%dSide" % level, level, Vector3(open_x, 0, hole.get_center().y - direction * rail * 0.5),
 		Vector3(rail, RAIL_HEIGHT, hole.size.y + rail), mat, false)
-	# JUG-169: con el hueco recortado (bodega), en ese extremo va la pared de la caseta.
-	if is_finite(stair.hole_end):
-		return
 	_house_box("Rail%dEnd" % level, level, Vector3(stair.center_x(), 0, stair.foot_z - direction * rail * 0.5),
 		Vector3(stair.x1 - stair.x0, RAIL_HEIGHT, rail), mat, false)
 
@@ -492,7 +576,7 @@ func _roof_body(center: Vector3, size: Vector3) -> StaticBody3D:
 	body.add_child(shape)
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = SharedMeshes.box(size)
-	mesh.material_override = SharedMeshes.color_material(ROOF_COLOR)
+	mesh.material_override = _roof_material() if surfaces != null else SharedMeshes.color_material(ROOF_COLOR)
 	body.add_child(mesh)
 	return body
 
@@ -538,7 +622,7 @@ func _build_steps(portal: HouseGenerator.PortalSpec) -> void:
 	hull.points = points
 	shape.shape = hull
 	body.add_child(shape)
-	var material := SharedMeshes.color_material(layout.plinth_color.lightened(0.15))
+	var material := _plinth_material(layout.plinth_color.lightened(0.15))
 	if portal.breach:
 		body.name = prefix + "Rubble_" + portal.portal_id
 		material = SharedMeshes.color_material(_rubble_color())
@@ -568,52 +652,12 @@ func _build_steps(portal: HouseGenerator.PortalSpec) -> void:
 	bodies.append(body)
 
 
-## Molduras (lyshtvy) alrededor de las ventanas de fachada y contraventanas abiertas a sus lados.
-## Solo dibujado: no tienen colisión ni cambian la visión.
+## Ventanas, puertas, molduras y remates del tejado (HouseTrims) y los listones del cobertizo. Solo dibujado: no tienen
+## colisión ni cambian la visión.
 func _build_trims() -> void:
-	var holder := Node3D.new()
-	holder.name = "Trims"
-	building.add_child(holder)
-	var trim := SharedMeshes.color_material(layout.trim_color)
-	var shutter := SharedMeshes.color_material(layout.trim_color.darkened(0.15))
-	var width := HouseGenerator.WINDOW_WIDTH
-	var sill := HouseGenerator.WINDOW_SILL
-	var top := HouseGenerator.WINDOW_TOP
-	for window in layout.windows:
-		if window.window_id.begins_with("breach"):
-			continue
-		var out := Vector3(window.normal.x, 0, window.normal.z).normalized()
-		var outside := Vector2(window.center.x, window.center.z) + Vector2(out.x, out.z) * 0.5
-		if _footprint(roundi(window.center.y / HouseGenerator.FLOOR_HEIGHT)).has_point(outside) \
-				and not layout.terrace_rect.has_point(outside):
-			continue
-		var side := Vector3(-out.z, 0, out.x)
-		var face := window.center + out * (HouseGenerator.WALL_THICKNESS * 0.5 + TRIM_DEPTH * 0.5)
-		var basis := Basis(side, Vector3.UP, out)
-		# Arriba (más ancha, como un frontón), abajo (alféizar) y los lados.
-		# JUG-102: en una ruina solo queda el alféizar (el resto se cayó con la pared).
-		var ruined := layout.damage == "ruined"
-		if not ruined:
-			_trim_box(holder, basis, face + Vector3.UP * (top + TRIM_WIDTH), Vector3(width + 4 * TRIM_WIDTH, 2 * TRIM_WIDTH, TRIM_DEPTH), trim)
-		_trim_box(holder, basis, face + Vector3.UP * (sill - TRIM_WIDTH * 0.5) + out * TRIM_DEPTH,
-			Vector3(width + 3 * TRIM_WIDTH, TRIM_WIDTH, 3 * TRIM_DEPTH), trim)
-		for lateral in ([] if ruined else [-1.0, 1.0]):
-			_trim_box(holder, basis, face + side * lateral * (width * 0.5 + TRIM_WIDTH * 0.5) + Vector3.UP * (sill + top) * 0.5,
-				Vector3(TRIM_WIDTH, top - sill, TRIM_DEPTH), trim)
-			if layout.shutters and not window.window_id.begins_with("L0_veranda"):
-				_trim_box(holder, basis, face + side * lateral * (width * 0.75 + TRIM_WIDTH) + Vector3.UP * (sill + top) * 0.5,
-					Vector3(width * 0.5, top - sill, SHUTTER_THICKNESS), shutter)
-		# Marco y travesaño de la ventana, dentro del hueco, y su vidrio (JUG-102: HouseDamage dice
-		# cuáles están rotas, sin vidrio, o vacías, sin marco).
-		var state: String = layout.window_states.get(window.window_id, "")
-		if layout.damage == "ruined" or state == "empty":
-			continue
-		HouseDressing.glass(holder, window, basis, state == "broken")
-		var frame_at := window.center
-		_trim_box(holder, basis, frame_at + Vector3.UP * (sill + top) * 0.5, Vector3(0.05, top - sill, 0.05), trim)
-		_trim_box(holder, basis, frame_at + Vector3.UP * (top - 0.45), Vector3(width, 0.05, 0.05), trim)
+	HouseTrims.new(self).build()
 	if layout.style == "shed" and layout.masonry_walls.is_empty():
-		_build_battens(holder)
+		_build_battens(building.get_node("Trims") as Node3D)
 
 
 ## JUG-170 (D367): cobertizo de tablas: listones verticales por fuera de cada pared (saltean puertas y
@@ -698,11 +742,22 @@ func _pitched_roof() -> StaticBody3D:
 	var soffit := _faces([[e00, e01, e11, e10]], center)
 	# JUG-102: una casa dañada lleva agujeros de verdad en los faldones y en el techo de debajo.
 	var holed: bool = not mono and layout.damage == HouseDamage.DAMAGED and _dressing != null and _dressing.perforated_roof(body,
-		[[e00, e10, r1, r0], [e11, e01, r0, r1]], [e00, e10, e11, e01], center, layout.roof_color, SOFFIT_COLOR)
+		[[e00, e10, r1, r0], [e11, e01, r0, r1]], [e00, e10, e11, e01], center, layout.roof_color, SOFFIT_COLOR, _roof_material())
 	if not holed:
+		if layout.roof_kind == "gable":
+			# JUG-306: el hastial va en la pared y el tejado sigue por fuera, con su cara de abajo a la vista.
+			var inner0 := x0 + ov
+			var inner1 := x1 - ov
+			ends = _faces([[Vector3(inner0, top, z1), Vector3(inner0, top, z0), Vector3(inner0, top + rise, zc)],
+				[Vector3(inner1, top, z0), Vector3(inner1, top, z1), Vector3(inner1, top + rise, zc)]], center)
+			soffit = _faces([[Vector3(inner0, top, z0), Vector3(inner0, top, z1), Vector3(inner1, top, z1), Vector3(inner1, top, z0)]], center)
+			for strip: Vector2 in [Vector2(x0, inner0), Vector2(inner1, x1)]:
+				for side_z: float in [z0, z1]:
+					_append_faces(soffit, _faces([[Vector3(strip.x, top - 0.02, side_z), Vector3(strip.y, top - 0.02, side_z),
+						Vector3(strip.y, top + rise - 0.02, zc), Vector3(strip.x, top + rise - 0.02, zc)]], Vector3(strip.x, top + 1000.0, zc)))
 		_mesh(body, "RoofSlopes", slopes, _roof_material())
 		_mesh(body, "RoofSoffit", soffit, SharedMeshes.color_material(SOFFIT_COLOR))
-	_mesh(body, "RoofEnds", ends, _roof_material() if layout.roof_kind == "hip" else SharedMeshes.color_material(layout.wall_color))
+	_mesh(body, "RoofEnds", ends, _roof_material() if layout.roof_kind == "hip" else _gable_material())
 	# JUG-173 (D378): el ala de la casa en L, a dos aguas con la cumbrera a lo largo de z, metida bajo el
 	# tejado del cuerpo hasta su cumbrera.
 	var wing := wing_roof_points(layout)
@@ -716,8 +771,13 @@ func _pitched_roof() -> StaticBody3D:
 		_hull(body, [a0, a1, b0, b1, w0, w1])
 		var wing_center := (a0 + a1 + b0 + b1) * 0.25 + Vector3.UP * (w0.y - a0.y) * 0.3
 		_mesh(body, "WingSlopes", _faces([[a0, b0, w1, w0], [a1, w0, w1, b1]], wing_center), _roof_material())
-		_mesh(body, "WingEnds", _faces([[a0, a1, w0]], wing_center), SharedMeshes.color_material(layout.wall_color))
-		_mesh(body, "WingSoffit", _faces([[a0, a1, b1, b0]], wing_center), SharedMeshes.color_material(SOFFIT_COLOR))
+		var back := Vector3(0, 0, ov)
+		_mesh(body, "WingEnds", _faces([[a0 + back, a1 + back, w0 + back]], wing_center), _gable_material())
+		var wing_soffit := _faces([[a0 + back, a1 + back, b1, b0]], wing_center)
+		var under := Vector3.DOWN * 0.02
+		for low: Vector3 in [a0, a1]:
+			_append_faces(wing_soffit, _faces([[low + under, low + back + under, w0 + back + under, w0 + under]], w0 + Vector3.UP * 1000.0))
+		_mesh(body, "WingSoffit", wing_soffit, SharedMeshes.color_material(SOFFIT_COLOR))
 	# Veranda: una agua, alta contra la casa (bajo el alero) y baja hacia fuera.
 	var quad := annex_roof_points(layout)
 	if not quad.is_empty():
@@ -726,7 +786,7 @@ func _pitched_roof() -> StaticBody3D:
 		_hull(body, points)
 		var annex_center: Vector3 = ((quad[0] as Vector3) + quad[1] + quad[2] + quad[3]) * 0.25 + lower * 0.5
 		var p: Array = points
-		_mesh(body, "AnnexRoof", _faces([[p[0], p[2], p[3], p[1]]], annex_center), SharedMeshes.color_material(layout.roof_color))
+		_mesh(body, "AnnexRoof", _faces([[p[0], p[2], p[3], p[1]]], annex_center), _roof_material())
 		_mesh(body, "AnnexRoofSides", _faces([[p[4], p[5], p[7], p[6]], [p[0], p[1], p[5], p[4]], [p[2], p[6], p[7], p[3]],
 			[p[0], p[4], p[6], p[2]], [p[1], p[3], p[7], p[5]]], annex_center), SharedMeshes.color_material(SOFFIT_COLOR))
 	if layout.chimney.is_finite():
@@ -742,7 +802,7 @@ func _pitched_roof() -> StaticBody3D:
 		mesh.name = "Chimney"
 		mesh.mesh = SharedMeshes.box(box.size)
 		mesh.position = box_center
-		mesh.material_override = SharedMeshes.color_material(CHIMNEY_COLOR)
+		mesh.material_override = surfaces.material("brick", CHIMNEY_COLOR) if surfaces != null else SharedMeshes.color_material(CHIMNEY_COLOR)
 		body.add_child(mesh)
 	return body
 
@@ -780,6 +840,14 @@ static func _faces(polygons: Array, center: Vector3) -> Dictionary:
 	return {"vertices": vertices, "normals": normals}
 
 
+## Suma los triángulos de `extra` a los de `faces`.
+static func _append_faces(faces: Dictionary, extra: Dictionary) -> void:
+	for key: String in ["vertices", "normals"]:
+		var joined: PackedVector3Array = faces[key]
+		joined.append_array(extra[key])
+		faces[key] = joined
+
+
 static func _mesh(body: StaticBody3D, mesh_name: String, faces: Dictionary, material: Material) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -811,8 +879,6 @@ func _build_furniture(furniture: HouseGenerator.FurnitureSpec) -> void:
 		color = _rubble_color()
 	elif id.begins_with("Shelf") or id.begins_with("Barrels"):
 		color = FURNITURE_COLOR.darkened(0.2)
-	elif id == "Vent":
-		color = CHIMNEY_COLOR.darkened(0.4)
 	var body := _house_box("Furniture%s" % id, furniture.level, center, furniture.size, SharedMeshes.color_material(color), true)
 	if id.begins_with("Rubble"):
 		body.rotation.y += deg_to_rad(float(id.hash() % 30) - 15.0)

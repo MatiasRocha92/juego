@@ -235,6 +235,8 @@ const APPROACH_OFFSET: float = 0.8
 ## Altura libre que necesita un sitio (m, de HEADROOM_FROM a HEADROOM sobre el suelo).
 const HEADROOM_FROM: float = 0.4
 const HEADROOM: float = 1.85
+## Hasta cuánto queda el navmesh por encima del suelo (m), con holgura.
+const NAVMESH_FLOAT: float = 0.6
 ## Los puntos de dominio cerca de la entrada quedan al menos a esto del borde del hueco, a lo largo
 ## de la pared (m): parado ante el hueco tapa la entrada a los demás.
 const FUNNEL_MARGIN: float = 0.45
@@ -1322,9 +1324,13 @@ func _connected(from: Vector3, point: Vector3) -> bool:
 ## JUG-073 (D258): se puede estar de pie en `point` (nada encima en la altura de un hombre: bajo la
 ## escalera no).
 func _standable(space: PhysicsDirectSpaceState3D, point: Vector3) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * HEADROOM_FROM, point + Vector3.UP * HEADROOM,
-		GrenadeService.WORLD_LAYER_MASK)
-	return space.intersect_ray(ray).is_empty()
+	# JUG-308: desde el suelo de verdad: el navmesh queda hasta NAVMESH_FLOAT por encima, y con un techo de 2,2 m «no cabía».
+	var from := point + Vector3.UP * HEADROOM_FROM
+	var below := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, point + Vector3.DOWN * NAVMESH_FLOAT,
+		GrenadeService.WORLD_LAYER_MASK))
+	var ground: Vector3 = below["position"] if not below.is_empty() else point
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, ground + Vector3.UP * HEADROOM,
+		GrenadeService.WORLD_LAYER_MASK)).is_empty()
 
 
 static func _near_any(spot: Vector3, others: Array[Vector3], distance: float) -> bool:

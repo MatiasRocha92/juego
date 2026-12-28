@@ -91,6 +91,14 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_split_clearing.gd",
 	"res://tests/suites/test_stairs_clearing.gd",
 	"res://tests/suites/test_house_generator.gd",
+	"res://tests/suites/test_house_models.gd",
+	"res://tests/suites/test_debris_look.gd",
+	"res://tests/suites/test_cellar_entrance.gd",
+	"res://tests/suites/test_cellar_damage.gd",
+	"res://tests/suites/test_cellar_floating.gd",
+	"res://tests/suites/test_cellar_pit.gd",
+	"res://tests/suites/test_debris_physics.gd",
+	"res://tests/suites/test_he_burst.gd",
 	"res://tests/suites/test_procedural_clearing.gd",
 	"res://tests/suites/test_floor_perception.gd",
 	"res://tests/suites/test_house_defense.gd",
@@ -154,6 +162,10 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_vehicle_btr.gd",
 	"res://tests/suites/test_vehicle_bmp.gd",
 	"res://tests/suites/test_bmis_hud.gd",
+	"res://tests/suites/test_day_cycle.gd",
+	"res://tests/suites/test_bmis_orders.gd",
+	"res://tests/suites/test_identity.gd",
+	"res://tests/suites/test_support_calls.gd",
 	"res://tests/suites/test_gunner_view.gd",
 	"res://tests/suites/test_vehicle_tires.gd",
 	"res://tests/suites/test_vehicle_wheel_wreck.gd",
@@ -167,6 +179,8 @@ func _initialize() -> void:
 func _run() -> void:
 	# JUG-176: las trincheras se rehacen en el mismo cuadro (las pruebas miden justo después).
 	TrenchService.async_builds = false
+	# JUG-309: sin las preferencias guardadas del usuario (ni pisarlas), cualquiera sea el orden de las suites.
+	HudSettings.persistent = false
 	# JUG-191: los tramos de camino rotos, también en el mismo cuadro.
 	RoadNetwork.async_damage = false
 	var catcher := ErrorCatcher.new()

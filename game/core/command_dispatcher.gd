@@ -35,6 +35,8 @@ var _care: CasualtyCare
 var _clearing: RoomClearing
 ## JUG-055 (D239): curación de un herido capaz (`set_buddy_aid`).
 var _buddy: BuddyAid
+## JUG-302: granadas por orden (`set_grenade_orders`).
+var _throws: GrenadeOrders
 var _map: RID
 ## Forma de las rutas (D143); se crea con el navmesh.
 var _routes: RouteShaper
@@ -80,6 +82,11 @@ func set_buddy_aid(aid: BuddyAid) -> void:
 func set_clearing(clearing: RoomClearing) -> void:
 	_clearing = clearing
 	clearing.member_finished.connect(_close_member)
+
+
+func set_grenade_orders(throws: GrenadeOrders) -> void:
+	_throws = throws
+	throws.member_finished.connect(_close_member)
 
 
 func set_navigation_map(map: RID) -> void:
@@ -164,6 +171,8 @@ func submit(command: Command) -> CommandResult:
 				_apply_aid(command, actors, result, CasualtyCare.Kind.TREAT)
 			Command.Kind.EVACUATE:
 				_apply_aid(command, actors, result, CasualtyCare.Kind.EVACUATE)
+			Command.Kind.THROW:
+				_apply_throw(command, actors, result)
 	return _record(result, command.is_quiet())
 
 
@@ -316,6 +325,7 @@ func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult
 		assignment = _routes.assign_slots(reachable, slots, target, facing)
 	var pending: Dictionary = {}
 	var precise: bool = command.parameters.get(Command.PRECISE_PARAMETER, false) == true
+	var urgent: bool = command.parameters.get(Command.URGENT_PARAMETER, false) == true
 	for unit in reachable:
 		if not assignment.has(unit):
 			result.reject(unit.entity_id, "no hay sitio libre junto al destino")
@@ -324,7 +334,7 @@ func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult
 		var depart := _routes.departure(unit, slot)
 		var leaving := _routes.at_post(unit)
 		var was_moving := unit.locomotion.is_moving or unit.locomotion.is_braking()
-		var form := _routes.form_up(reachable, unit, slot, target, facing) if reachable.size() > 1 and not precise \
+		var form := _routes.form_up(reachable, unit, slot, target, facing) if reachable.size() > 1 and not precise and not urgent \
 				else Vector3.INF
 		# F6-3 (D275): rodeando lo batido, cada uno por su ruta (sin formar columna al salir).
 		var flank := _flank_plan(command, unit, slot)
@@ -340,7 +350,7 @@ func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult
 		if flank != null and flank.is_detour():
 			unit.locomotion.add_waypoints(flank.waypoints)
 			notify(FLANK_TEXT % [unit.entity_id, flank.describe()])
-		if not precise and not was_moving:
+		if not precise and not urgent and not was_moving:
 			_take_turn(command, unit, leaving)
 		_order_by_actor[unit.entity_id] = command.command_id
 		pending[unit.entity_id] = true
@@ -691,6 +701,37 @@ func _apply_buddy_aid(command: Command, actors: Array[Soldier], result: CommandR
 			result.reject(unit.entity_id, BuddyAid.SINGLE_HELPER % best.entity_id)
 	if best != null:
 		_buddy.begin(command.command_id, best, patient)
+		pending[best.entity_id] = true
+		result.accepted_actor_ids.append(best.entity_id)
+	_open_order(command, pending)
+
+
+## JUG-302: una granada a `target_position`: la lanza el más cercano que puede (empate por ID); los demás quedan
+## con el motivo. GrenadeOrders cierra la orden.
+func _apply_throw(command: Command, actors: Array[Soldier], result: CommandResult) -> void:
+	var kind := GrenadeOrders.kind_of(command.parameters.get(Command.GRENADE_PARAMETER, GrenadeOrders.FRAG))
+	var best: Soldier = null
+	var best_distance := INF
+	var able: Array[Soldier] = []
+	for unit in actors:
+		var blocker := "este escenario no tiene granadas" if _throws == null else _throws.blocker(unit, command.target_position, kind)
+		if not blocker.is_empty():
+			result.reject(unit.entity_id, blocker)
+			continue
+		able.append(unit)
+		var distance := GroundMath.flat_distance(unit.global_position, command.target_position)
+		if distance < best_distance:
+			best = unit
+			best_distance = distance
+	var pending: Dictionary = {}
+	for unit in able:
+		if unit != best:
+			result.reject(unit.entity_id, GrenadeOrders.SINGLE_THROWER % best.entity_id)
+	if best != null:
+		best.locomotion.stop(OrderOutcome.Kind.SUPERSEDED)
+		best.fire_control.cancel(OrderOutcome.Kind.SUPERSEDED)
+		_throws.begin(command.command_id, best, command.target_position, kind)
+		_order_by_actor[best.entity_id] = command.command_id
 		pending[best.entity_id] = true
 		result.accepted_actor_ids.append(best.entity_id)
 	_open_order(command, pending)

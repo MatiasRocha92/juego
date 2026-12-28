@@ -20,6 +20,11 @@ uniform float snow = 0.0;
 // Fracción del ancho.
 uniform float jitter = 0.0;
 uniform vec2 smear = vec2(0.0);
+// JUG-314: cámara nocturna. Ganancia del tubo (1 en reposo) y encandilamientos: x, y (0–1), fuerza, semilla
+// (−1: un fuego, con halo que tiembla).
+uniform float tube_gain = 1.0;
+uniform vec4 flares[8];
+uniform vec3 tube_color = vec3(0.14, 1.0, 0.34);
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -80,10 +85,43 @@ void fragment() {
 		color = vec3(t + noise * grain * (1.6 + wash)) * vec3(0.97, 1.0, 0.98);
 	} else if (mode == 2) {
 		color = color * 0.6 + (look(at + along) + look(at - along)) * 0.2;
-		float luma = pow(dot(color, vec3(0.45, 0.5, 0.05)), 0.8);
+		float luma = dot(color, vec3(0.45, 0.5, 0.05));
+		// Lo que arde satura el tubo aunque sea naranja.
+		luma = max(luma, smoothstep(0.86, 1.0, color.r) * color.r);
 		luma = mix(luma, 0.45 + (luma - 0.4) * 0.35, wash * 0.7);
-		float glow = luma * 0.95 + noise * grain * 4.0 + streak * 0.05 * moving;
-		color = vec3(0.16, 1.0, 0.30) * glow + vec3(0.6, 0.35, 0.6) * smoothstep(0.75, 1.1, glow);
+		float aspect = px.y / px.x;
+		float haze = 0.0;
+		float lit = 0.0;
+		float dim = 0.0;
+		for (int i = 0; i < 8; i++) {
+			float power = flares[i].z;
+			if (power <= 0.002) {
+				continue;
+			}
+			vec2 from = (UV - flares[i].xy) * vec2(aspect, 1.0);
+			float r = length(from);
+			if (flares[i].w < 0.0) {
+				haze += min(power * 1.7, 0.48) * exp(-r * 3.6 / (0.12 + power)) + 0.10 * power * exp(-r * r * 3.0);
+				lit += 1.1 * power * exp(-length(from * vec2(0.7, 2.0)) * 2.6);
+				continue;
+			}
+			// Resplandor ancho sobre toda la imagen, corona cerca y luz sobre el terreno (más a lo ancho que a lo alto).
+			// JUG-315: el centro brilla más y lejos de él la imagen se oscurece (el tubo se cierra por ese brillo).
+			haze += power * (0.16 * exp(-r * r * 5.0) + 1.5 * exp(-r * 8.0 / (0.35 + power)));
+			lit += power * exp(-length(from * vec2(0.8, 2.6)) * 3.2);
+			dim = max(dim, min(power * 1.6, 1.0) * smoothstep(0.10 + 0.22 * power, 0.42 + 0.3 * power, r));
+			// Reflejo entre las lentes: una mancha redonda debajo, espejada.
+			vec2 ghost = vec2(0.47, 0.73) - (flares[i].xy - 0.5) * 0.6;
+			float g = length((UV - ghost) * vec2(aspect, 1.0)) / (0.045 + 0.02 * power);
+			haze += power * 0.4 * (1.0 - smoothstep(0.55, 1.35, g)) * (0.7 + 0.5 * exp(-g * g * 3.0));
+		}
+		luma = luma * (1.0 + 2.6 * lit) * (1.0 - 0.8 * dim * (1.0 - smoothstep(0.8, 1.0, luma))) + haze;
+		// El grano crece cuando el tubo se cierra: queda menos imagen.
+		float glow = luma + noise * grain * mix(3.4, 2.2, tube_gain) + streak * 0.05 * moving;
+		color = tube_color * min(glow, 1.0) + (vec3(1.0) - tube_color) * smoothstep(0.62, 1.05, glow);
+		// Borde redondo del tubo: oscurece las esquinas.
+		float rim = length((UV - 0.5) * vec2(aspect, 1.0));
+		color *= mix(1.0, 0.22, smoothstep(0.60, 0.82, rim));
 	} else {
 		color = color * 0.6 + (look(at + along) + look(at - along)) * 0.2;
 		color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 0.88) + noise * grain * 0.6;

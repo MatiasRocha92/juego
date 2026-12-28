@@ -197,6 +197,10 @@ class HouseLayout:
 	var roof_color: Color = Color(0.48, 0.27, 0.22)
 	## JUG-173 (D379): dibujo del tejado (SurfacePatterns, p. ej. "thatch" en la jata de paja), o liso.
 	var roof_pattern: String = ""
+	## JUG-306: superficie (HouseSurfaces) de la fachada, la veranda y el tejado; vacía, color liso.
+	var wall_surface: String = ""
+	var annex_surface: String = ""
+	var roof_surface: String = ""
 	var plinth_color: Color = Color(0.5, 0.5, 0.48)
 	var shutters: bool = false
 	## Chimenea (marco local, en planta), o INF.
@@ -218,6 +222,8 @@ class HouseLayout:
 
 	## JUG-102: alto de las paredes de la última planta (la caseta de la bodega), si no es el de siempre.
 	var top_wall_height: float = 0.0
+	## JUG-308: forma de la entrada de la bodega (null en los demás edificios).
+	var cellar: CellarSpec
 
 	func wall_height(level: int) -> float:
 		if top_wall_height > 0.0 and level == floors - 1:

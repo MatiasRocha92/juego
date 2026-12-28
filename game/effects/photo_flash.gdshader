@@ -6,6 +6,8 @@ shader_type spatial;
 // entorno la pone una OmniLight3D breve aparte.
 render_mode unshaded, blend_add, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 // Punto del destello (mundo), fuerza de este cuadro (0: apagado) y radio del halo (m).
 uniform vec3 flash_pos = vec3(0.0);
 uniform float strength = 0.0;
@@ -46,6 +48,6 @@ void fragment() {
 		core = exp(-q * 5.0);
 	}
 	vec3 color = flash_color * (veil + halo) + core_color * core * core_gain;
-	ALBEDO = color * strength;
+	ALBEDO = color * strength * max(night_gain * 0.5, 1.0);
 	ALPHA = 1.0;
 }

@@ -2,12 +2,15 @@ class_name BmisTopBar
 extends Control
 
 ## JUG-297: barra de arriba, sin marco: reloj táctico, coordenadas y rumbo de la cámara, sector y soldados en
-## condiciones, y debajo la brújula que gira con la cámara. El reloj es el de la simulación (se detiene con la
-## pausa). Las coordenadas salen de la posición de la cámara sobre el mapa, con el centro del mapa en ORIGIN.
+## condiciones, y debajo la brújula que gira con la cámara. El reloj es la hora del día (DayCycle, JUG-316): se detiene con la
+## pausa. Las coordenadas salen de la posición de la cámara sobre el mapa, con el centro del mapa en ORIGIN.
 
 ## Centro del mapa (latitud, longitud): este de Ucrania. Es ambientación: el mapa no es un lugar real.
 const ORIGIN: Vector2 = Vector2(48.5900, 38.0000)
 const METERS_PER_DEGREE: float = 111320.0
+const TOP: float = 30.0
+const FONT: float = 22.0
+const BAR_LINES: float = 1.75
 const START_SECONDS: int = 9 * 3600 + 40 * 60
 const COMPASS_SPAN: float = 150.0
 const WIND: Array[String] = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
@@ -30,6 +33,11 @@ func setup(lab: Lab) -> void:
 func set_unit(unit: float) -> void:
 	_unit = unit
 	queue_redraw()
+
+
+## Hasta dónde llega la barra: los avisos empiezan debajo.
+func bottom() -> float:
+	return TOP * _unit + BmisTheme.font_px(FONT, _unit) * BAR_LINES
 
 
 func _process(_delta: float) -> void:
@@ -65,7 +73,7 @@ func _draw() -> void:
 	if _lab == null or _lab.tactical_camera == null:
 		return
 	var u := _unit
-	var px := BmisTheme.font_px(22.0, u)
+	var px := BmisTheme.font_px(FONT, u)
 	var heading := heading_of(_lab.tactical_camera.rotation.y)
 	var ready := 0
 	var total := 0
@@ -73,7 +81,7 @@ func _draw() -> void:
 		if unit.faction_id == _lab.controlled_faction_id:
 			total += 1
 			ready += 1 if unit.is_capable() else 0
-	var parts := PackedStringArray([clock_text(_lab.clock.tick), "GPS %s" % gps_text(_lab.tactical_camera.position),
+	var parts := PackedStringArray([_lab.day.text() if _lab.day != null else clock_text(_lab.clock.tick), "GPS %s" % gps_text(_lab.tactical_camera.position),
 		"RUMBO %03d° %s" % [roundi(heading) % 360, WIND[roundi(heading / 45.0) % 8]], "SECTOR // %s" % sector])
 	var bars := 5
 	var bars_width := (bars * 9.0 + 12.0) * u
@@ -84,7 +92,7 @@ func _draw() -> void:
 	for part in parts:
 		width += face.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + gap * 2.0
 	width += bars_width + gap + face.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var bar := Rect2((size.x - width) * 0.5, 30.0 * u, width, px * 1.75)
+	var bar := Rect2((size.x - width) * 0.5, TOP * u, width, px * BAR_LINES)
 	draw_style_box(BmisTheme.plate(), bar)
 	var x := bar.position.x + gap
 	var y := bar.position.y + px * 0.22

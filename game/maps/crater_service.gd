@@ -58,6 +58,8 @@ var crater_count: int = 0
 ## JUG-147: (origen: Vector3, definición: ExplosiveDefinition) -> bool: true si la superficie aguanta y
 ## no hay que hacer cráter (la carpeta de asfalto entera ante una granada). Vacío: siempre cráter.
 var blocks_crater: Callable
+## JUG-309: () -> Array[CellarEarth].
+var earth_covers: Callable
 var _done: Dictionary = {}
 var _scorch_image: Image
 var _scorch_texture: ImageTexture
@@ -128,9 +130,28 @@ func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	if not (blocks_crater.is_valid() and bool(blocks_crater.call(report.origin, definition))):
 		made = make_crater(report.explosion_id, report.origin - Vector3.UP * ExplosionService.ORIGIN_LIFT, definition.crater_radius,
 			definition.crater_depth)
+	if _mark_earth(report.origin - Vector3.UP * ExplosionService.ORIGIN_LIFT, definition.crater_radius, made):
+		made = true
 	usec_total += Time.get_ticks_usec() - start
 	if not made:
 		crater_skipped.emit(report.explosion_id, report.origin, definition)
+
+
+## JUG-309 (D623): la tierra que cubre una bodega: un hundimiento de una sola profundidad (CellarEarth), la mancha y nada
+## más. Si el cráter ya cayó al lado, la tierra solo se acomoda a él.
+func _mark_earth(point: Vector3, radius: float, made: bool) -> bool:
+	var marked := false
+	for cover: CellarEarth in earth_covers.call() if earth_covers.is_valid() else []:
+		if made and cover.is_near(point, radius):
+			cover.add_crater(point, radius)
+		elif not made and cover.covers(point):
+			cover.add_crater(point, radius)
+			_scorch(point, radius, func() -> void:
+				_bury_grass(point, radius * EJECTA_REACH)
+				var grid := map.grid_of(point)
+				terrain.refresh_grass(_grow_area(Rect2i(floori(grid.x), floori(grid.y), 1, 1), point, radius * EJECTA_REACH)))
+			marked = true
+	return marked
 
 
 ## Cráter de la explosión `explosion_id` en `point`. Devuelve si cambió el terreno.
@@ -158,7 +179,7 @@ func make_crater(explosion_id: String, point: Vector3, radius: float, depth: flo
 		_bury_grass(point, radius * EJECTA_REACH)
 		terrain.refresh_grass(_grow_area(area, point, radius * EJECTA_REACH)))
 	# El pasto de esta zona se rehace al terminar la mancha.
-	terrain.refresh(area, false, false)
+	terrain.refresh(area, false, false, true)
 	crater_count += 1
 	crater_made.emit(explosion_id, point, radius, depth)
 	navigation_dirty.emit()
@@ -369,7 +390,7 @@ func mark_surfaces(origin: Vector3, radius: float) -> int:
 
 func _is_terrain(collider: Object) -> bool:
 	var node := collider as Node
-	return node != null and (node == terrain or terrain.is_ancestor_of(node))
+	return node != null and (node == terrain or terrain.is_ancestor_of(node) or node.has_node("Earth"))
 
 
 func _add_mark(point: Vector3, normal: Vector3, size: float) -> bool:

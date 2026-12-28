@@ -27,6 +27,8 @@ var _color := PackedColorArray()
 ## 0: vuela; 1: ya golpeó una vez (rebota); 2: parado.
 var _state := PackedByteArray()
 var _rest_age := PackedFloat32Array()
+## Tiempo (s) que le quedó sin avanzar por falta de presupuesto.
+var _late := PackedFloat32Array()
 
 
 func _init() -> void:
@@ -64,6 +66,7 @@ func add(at: Vector3, velocity: Vector3, size: float, color: Color, rng: RandomN
 	_color.append(color)
 	_state.append(0)
 	_rest_age.append(0.0)
+	_late.append(0.0)
 
 
 ## JUG-273: pedazos de barro mojado (malla abollada y con brillo) en vez de terrones secos.
@@ -79,24 +82,34 @@ func _process(delta: float) -> void:
 	global_transform = Transform3D.IDENTITY
 	var i := 0
 	while i < _position.size():
+		var step := delta + _late[i]
+		_late[i] = 0.0
 		if _state[i] == 2:
-			_rest_age[i] += delta
+			_rest_age[i] += step
 			if _rest_age[i] > REST_SECONDS + SINK_SECONDS:
 				_remove(i)
 				continue
 			i += 1
 			continue
-		_rest_age[i] += delta
+		_rest_age[i] += step
 		if _rest_age[i] > MAX_FLIGHT_SECONDS:
 			_remove(i)
 			continue
 		var v := _velocity[i]
-		v.y -= GRAVITY * delta
-		var move := v * delta
+		v.y -= GRAVITY * step
+		var move := v * step
 		var target := _position[i] + move
 		if solids != null:
+			# JUG-304: sin presupuesto para lo sólido, este terrón y los que siguen esperan al cuadro que viene.
+			solids.thrift(true)
 			target = solids.sweep(_position[i], move)
 			var normal := solids.hit_normal
+			if solids.thrift(false):
+				_rest_age[i] -= step
+				_late[i] = step
+				for k in range(i + 1, _position.size()):
+					_late[k] += delta
+				break
 			if normal != Vector3.ZERO:
 				if mud_sink.is_valid() and mud_sink.call(target, v, _size[i], _color[i]) and normal.y > 0.5:
 					_remove(i)
@@ -111,7 +124,7 @@ func _process(delta: float) -> void:
 					v = Vector3.ZERO
 		if _state[i] != 2:
 			var spin := _spin[i]
-			_basis[i] = Basis(spin.normalized(), spin.length() * delta) * _basis[i]
+			_basis[i] = Basis(spin.normalized(), spin.length() * step) * _basis[i]
 		_position[i] = target
 		_velocity[i] = v
 		i += 1
@@ -128,6 +141,7 @@ func _remove(i: int) -> void:
 	_color[i] = _color[last]
 	_state[i] = _state[last]
 	_rest_age[i] = _rest_age[last]
+	_late[i] = _late[last]
 	_position.resize(last)
 	_velocity.resize(last)
 	_spin.resize(last)
@@ -136,6 +150,7 @@ func _remove(i: int) -> void:
 	_color.resize(last)
 	_state.resize(last)
 	_rest_age.resize(last)
+	_late.resize(last)
 
 
 func _upload() -> void:

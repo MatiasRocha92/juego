@@ -103,6 +103,9 @@ class Portal:
 		return Vector3.UP.cross(normal)
 
 
+## Alto de la parte oculta (m): pasa de cualquier tejado.
+const HIDDEN_HEIGHT: float = 20.0
+
 @export var building_id: String = ""
 var revision: int = 0
 var _rooms: Dictionary = {} # room_id -> Room
@@ -121,6 +124,8 @@ var _roof_parts: Array = []
 var _level_bodies: Dictionary = {}
 var _view_level: int = 0
 var _top_level: int = 0
+## JUG-306: [planta o -1, nodo] de los adornos que se ocultan con su planta o con el techo.
+var _view_decor: Array[Array] = []
 
 
 func add_room(room_id: String, display_name: String, bounds: AABB, level: int = 0) -> void:
@@ -365,6 +370,43 @@ func contains(position: Vector3) -> bool:
 	return room_at(position) != OUTSIDE
 
 
+## JUG-309: partes de afuera que llevan adentro (la entrada y la loma de una bodega): señalarlas es señalar la habitación.
+## Cada una: [caja en el marco del edificio, habitación].
+var _entrances: Array[Array] = []
+
+
+func add_entrance(box: AABB, room_id: String) -> void:
+	_entrances.append([box, room_id])
+
+
+func clear_entrances() -> void:
+	_entrances.clear()
+
+
+## Habitación a la que lleva la entrada señalada en `position` (global), o OUTSIDE.
+func entrance_at(position: Vector3) -> String:
+	var local := to_local(position)
+	for entry in _entrances:
+		if (entry[0] as AABB).has_point(local):
+			return entry[1]
+	return OUTSIDE
+
+
+## Centro del suelo de una habitación (global).
+func room_floor(room_id: String) -> Vector3:
+	var bounds := room(room_id).bounds
+	return to_global(Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z))
+
+
+## A dónde va una orden dada en `position`: ahí mismo, o adentro si señala una entrada de `buildings`.
+static func order_point(buildings: Array[Building], position: Vector3) -> Vector3:
+	for building in buildings:
+		var room_id := building.entrance_at(position)
+		if room_id != OUTSIDE:
+			return building.room_floor(room_id)
+	return position
+
+
 ## Portales de una habitación; los de OUTSIDE son las entradas del edificio.
 func portals_of(room_id: String) -> Array[String]:
 	if room_id != OUTSIDE:
@@ -465,6 +507,21 @@ func remove_roof() -> StaticBody3D:
 	return roof
 
 
+## JUG-306: adornos (solo dibujo) de la planta `level`, o del tejado con -1: se ocultan con ella.
+func add_view_decor(level: int, node: Node3D) -> void:
+	_view_decor.append([level, node])
+	node.visible = _decor_shown(level)
+
+
+func _decor_shown(level: int) -> bool:
+	return level <= _view_level if level >= 0 else not (_roof_hidden or _view_level < _top_level)
+
+
+## Cuerpo de la hoja de una puerta (null si el portal no tiene).
+func door_leaf(portal_id: String) -> StaticBody3D:
+	return (_portals[portal_id] as Portal).leaf_body
+
+
 func roof_body() -> StaticBody3D:
 	return _roof
 
@@ -534,6 +591,9 @@ func _apply_view() -> void:
 	for part: Variant in _roof_parts:
 		if is_instance_valid(part):
 			_set_meshes_visible(part as Node, not roof_hidden)
+	for entry in _view_decor:
+		if is_instance_valid(entry[1]):
+			(entry[1] as Node3D).visible = _decor_shown(entry[0])
 	for level: int in _level_bodies:
 		for body: Variant in _level_bodies[level]:  # JUG-108: puede haber cuerpos ya liberados
 			if is_instance_valid(body):
@@ -548,6 +608,25 @@ static func _set_meshes_visible(node: Node, shown: bool) -> void:
 	for child in node.get_children():
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = shown
+
+
+## JUG-310: planta en metros (x, z) de lo que se oculta con las plantas altas, si sale de las habitaciones (la loma de una bodega).
+var hidden_outline := Rect2()
+
+
+## Parte del edificio que no se dibuja ahora (en su marco): de arriba de la planta que se ve hasta el techo. Vacía si se ve todo.
+func hidden_part() -> AABB:
+	if not is_roof_hidden():
+		return AABB()
+	var ceiling := 0.0
+	var outline := hidden_outline
+	for room_id in _room_order:
+		var room: Room = _rooms[room_id]
+		var flat := Rect2(room.bounds.position.x, room.bounds.position.z, room.bounds.size.x, room.bounds.size.z).grow(0.5)
+		outline = flat if outline.size == Vector2.ZERO else outline.merge(flat)
+		if room.level == _view_level:
+			ceiling = maxf(ceiling, room.bounds.end.y)
+	return AABB(Vector3(outline.position.x, ceiling - 0.05, outline.position.y), Vector3(outline.size.x, HIDDEN_HEIGHT, outline.size.y))
 
 
 func is_roof_hidden() -> bool:

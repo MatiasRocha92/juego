@@ -48,17 +48,17 @@ const METAL_RED: Color = Color(0.5, 0.22, 0.17)
 const METAL_BLUE: Color = Color(0.25, 0.36, 0.52)
 ## Paletas (doc 19): pared, veranda, molduras, zócalo y tejados posibles.
 const PALETTES: Array[Dictionary] = [
-	{"name": "encalada", "wall": Color(0.93, 0.92, 0.87), "annex": Color(0.9, 0.9, 0.86), "trim": Color(0.25, 0.42, 0.68),
+	{"name": "encalada", "surface": "limewash", "wall": Color(0.93, 0.92, 0.87), "annex": Color(0.9, 0.9, 0.86), "trim": Color(0.25, 0.42, 0.68),
 		"plinth": Color(0.3, 0.38, 0.55), "roofs": [SLATE, SLATE_DARK, METAL_GREEN]},
-	{"name": "enlucida azul", "wall": Color(0.62, 0.74, 0.84), "annex": Color(0.92, 0.92, 0.9), "trim": Color(0.95, 0.95, 0.93),
+	{"name": "enlucida azul", "surface": "plaster", "wall": Color(0.62, 0.74, 0.84), "annex": Color(0.92, 0.92, 0.9), "trim": Color(0.95, 0.95, 0.93),
 		"plinth": Color(0.42, 0.42, 0.42), "roofs": [SLATE, SLATE_DARK]},
-	{"name": "enlucida amarilla", "wall": Color(0.88, 0.78, 0.5), "annex": Color(0.95, 0.94, 0.9), "trim": Color(0.3, 0.52, 0.34),
+	{"name": "enlucida amarilla", "surface": "plaster", "wall": Color(0.88, 0.78, 0.5), "annex": Color(0.95, 0.94, 0.9), "trim": Color(0.3, 0.52, 0.34),
 		"plinth": Color(0.4, 0.36, 0.33), "roofs": [SLATE, METAL_GREEN]},
-	{"name": "ladrillo rojo", "wall": Color(0.6, 0.3, 0.22), "annex": Color(0.9, 0.9, 0.86), "trim": Color(0.93, 0.93, 0.9),
+	{"name": "ladrillo rojo", "surface": "brick", "wall": Color(0.6, 0.3, 0.22), "annex": Color(0.9, 0.9, 0.86), "trim": Color(0.93, 0.93, 0.9),
 		"plinth": Color(0.35, 0.3, 0.28), "roofs": [SLATE, METAL_GREEN, METAL_RED]},
-	{"name": "ladrillo silicocalcáreo", "wall": Color(0.85, 0.84, 0.8), "annex": Color(0.55, 0.68, 0.6), "trim": Color(0.3, 0.5, 0.42),
+	{"name": "ladrillo silicocalcáreo", "surface": "brick", "wall": Color(0.85, 0.84, 0.8), "annex": Color(0.55, 0.68, 0.6), "trim": Color(0.3, 0.5, 0.42),
 		"plinth": Color(0.45, 0.45, 0.44), "roofs": [SLATE, SLATE_DARK, METAL_RED]},
-	{"name": "madera pintada", "wall": Color(0.33, 0.45, 0.3), "annex": Color(0.9, 0.88, 0.82), "trim": Color(0.94, 0.93, 0.9),
+	{"name": "madera pintada", "surface": "boards", "wall": Color(0.33, 0.45, 0.3), "annex": Color(0.9, 0.88, 0.82), "trim": Color(0.94, 0.93, 0.9),
 		"plinth": Color(0.38, 0.33, 0.3), "roofs": [SLATE, METAL_RED, METAL_BLUE]},
 ]
 
@@ -79,7 +79,16 @@ static func create(house_seed: int, floors: int = 1, house_kind: String = "veran
 	var generator := UkrainianHouseGenerator.new()
 	generator._floors = clampi(floors, 1, 2)
 	generator._kind = resolve_type(house_kind, house_seed, generator._floors)
-	return generator._generate(house_seed)
+	var layout := generator._generate(house_seed)
+	# JUG-306: la veranda es de tablas (o de lo mismo que la casa si lleva su color) y el tejado, según su color.
+	layout.annex_surface = layout.wall_surface if layout.annex_color == layout.wall_color else "boards"
+	layout.roof_surface = "thatch" if layout.roof_pattern == "thatch" else roof_surface_of(layout.roof_color)
+	return layout
+
+
+## JUG-306: superficie de un tejado de ese color: pizarra ondulada o chapa.
+static func roof_surface_of(color: Color) -> String:
+	return "metal" if color in [METAL_GREEN, METAL_RED, METAL_BLUE] else "slate"
 
 
 ## Tipo efectivo: con dos plantas, "two_square" (cuadrada) o "two_storey"; el de la semilla con AUTO_TYPE;
@@ -130,6 +139,7 @@ func _try_layout(house_seed: int) -> HouseLayout:
 	layout.roof_overhang = ROOF_OVERHANG
 	var palette: Dictionary = PALETTES[_rng.randi_range(0, PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["annex"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]
@@ -585,15 +595,15 @@ const FRONT_DEPTH_RANGE: Vector2 = Vector2(5.5, 6.5)
 const FRONT_VERANDA_RANGE: Vector2 = Vector2(2.25, 2.75)
 ## Paletas de la jata (encalada con azul o verde) y de la casa cuadrada (ladrillo y enlucidos).
 const KHATA_PALETTES: Array[Dictionary] = [
-	{"wall": Color(0.95, 0.94, 0.9), "trim": Color(0.22, 0.4, 0.7), "plinth": Color(0.22, 0.3, 0.5)},
-	{"wall": Color(0.93, 0.93, 0.88), "trim": Color(0.25, 0.5, 0.35), "plinth": Color(0.35, 0.3, 0.26)},
-	{"wall": Color(0.86, 0.88, 0.92), "trim": Color(0.3, 0.42, 0.62), "plinth": Color(0.4, 0.4, 0.42)},
+	{"surface": "limewash", "wall": Color(0.95, 0.94, 0.9), "trim": Color(0.22, 0.4, 0.7), "plinth": Color(0.22, 0.3, 0.5)},
+	{"surface": "limewash", "wall": Color(0.93, 0.93, 0.88), "trim": Color(0.25, 0.5, 0.35), "plinth": Color(0.35, 0.3, 0.26)},
+	{"surface": "limewash", "wall": Color(0.86, 0.88, 0.92), "trim": Color(0.3, 0.42, 0.62), "plinth": Color(0.4, 0.4, 0.42)},
 ]
 const SQUARE_PALETTES: Array[Dictionary] = [
-	{"wall": Color(0.6, 0.3, 0.22), "trim": Color(0.94, 0.94, 0.9), "plinth": Color(0.35, 0.3, 0.28)},
-	{"wall": Color(0.86, 0.85, 0.8), "trim": Color(0.3, 0.45, 0.6), "plinth": Color(0.45, 0.45, 0.44)},
-	{"wall": Color(0.85, 0.75, 0.5), "trim": Color(0.95, 0.95, 0.92), "plinth": Color(0.42, 0.38, 0.33)},
-	{"wall": Color(0.7, 0.42, 0.3), "trim": Color(0.92, 0.88, 0.75), "plinth": Color(0.3, 0.28, 0.27)},
+	{"surface": "brick", "wall": Color(0.6, 0.3, 0.22), "trim": Color(0.94, 0.94, 0.9), "plinth": Color(0.35, 0.3, 0.28)},
+	{"surface": "brick", "wall": Color(0.86, 0.85, 0.8), "trim": Color(0.3, 0.45, 0.6), "plinth": Color(0.45, 0.45, 0.44)},
+	{"surface": "plaster", "wall": Color(0.85, 0.75, 0.5), "trim": Color(0.95, 0.95, 0.92), "plinth": Color(0.42, 0.38, 0.33)},
+	{"surface": "brick", "wall": Color(0.7, 0.42, 0.3), "trim": Color(0.92, 0.88, 0.75), "plinth": Color(0.3, 0.28, 0.27)},
 ]
 
 
@@ -634,6 +644,7 @@ func _khata() -> HouseLayout:
 	layout.roof_overhang = 0.6
 	var palette: Dictionary = KHATA_PALETTES[_rng.randi_range(0, KHATA_PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["wall"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]
@@ -708,6 +719,7 @@ func _square() -> HouseLayout:
 	layout.roof_overhang = 0.45
 	var palette: Dictionary = SQUARE_PALETTES[_rng.randi_range(0, SQUARE_PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["wall"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]
@@ -788,6 +800,7 @@ func _front_veranda() -> HouseLayout:
 	layout.roof_overhang = ROOF_OVERHANG
 	var palette: Dictionary = PALETTES[_rng.randi_range(0, PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["annex"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]
@@ -908,6 +921,7 @@ func _l_shape() -> HouseLayout:
 	layout.roof_overhang = ROOF_OVERHANG
 	var palette: Dictionary = PALETTES[_rng.randi_range(0, PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["wall"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]
@@ -1001,6 +1015,7 @@ func _square_two() -> HouseLayout:
 	layout.roof_overhang = 0.45
 	var palette: Dictionary = SQUARE_PALETTES[_rng.randi_range(0, SQUARE_PALETTES.size() - 1)]
 	layout.wall_color = palette["wall"]
+	layout.wall_surface = palette["surface"]
 	layout.annex_color = palette["wall"]
 	layout.trim_color = palette["trim"]
 	layout.plinth_color = palette["plinth"]

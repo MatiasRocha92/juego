@@ -776,7 +776,22 @@ func _check_styles() -> void:
 	var extras := butterfly.style_extras()
 	extras["column_m"] = 15.0
 	extras["style"] = SmokeFluid.STYLE_FAN
+	# JUG-315: hongo de fuego y hollín de la artillería, que sin el dato no sale.
+	var plain := extras.duplicate()
+	plain["mushroom"] = 0.0
+	fluid.add_blast(Vector3(10, 0.3, 10), ARTILLERY_155.visual_kg(), butterfly.jet_velocities, 1.0, SmokeFluid.DEFAULT_DUST, plain)
+	var without := fluid._emitters.size()
+	check(ARTILLERY_155.fire_mushroom > 0.0 and extras["mushroom"] == ARTILLERY_155.fire_mushroom and fluid.fire_broken == 0.0,
+		"HONGO: la artillería lo pide en sus datos y sin él el fuego es solo el destello")
+	fluid._emitters.clear()
 	fluid.add_blast(Vector3(10, 0.3, 10), ARTILLERY_155.visual_kg(), butterfly.jet_velocities, 1.0, SmokeFluid.DEFAULT_DUST, extras)
+	var burning := 0
+	for e in fluid._emitters:
+		burning += 1 if e.size() > 18 and e[18] > 0.4 and e[4] > 0.0 and e[16] > 1.0 else 0
+	check(fluid._emitters.size() > without and burning >= 5 and fluid.fire_broken == 1.0,
+		"HONGO: suben bulbos en llamas que largan hollín (%d)" % burning)
+	fluid._emitters.clear()
+	fluid.add_blast(Vector3(10, 0.3, 10), ARTILLERY_155.visual_kg(), butterfly.jet_velocities, 1.0, SmokeFluid.DEFAULT_DUST, plain)
 	var plumes := 0
 	var column_index := -1
 	var straight := 0

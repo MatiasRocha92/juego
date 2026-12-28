@@ -41,6 +41,10 @@ extends Node3D
 ##   reciclado); algunos arden con llama y estela de humo, y los grandes empujan y arrastran el humo como cuerpos
 ##   del fluido (SmokeVolumes.add_frame_body).
 
+## JUG-314: un vehículo estalla (la cámara nocturna se encandila con la bola de fuego, que pesa más que la carga).
+signal vehicle_exploded(point: Vector3, charge_kg: float)
+const FLASH_KG_MIN: float = 8.0
+
 const FLASH_SHADER: Shader = preload("res://game/effects/impact_flash.gdshader")
 const FLAME_SHADER: Shader = preload("res://game/effects/vehicle_flame.gdshader")
 const BURNT_SHADER: Shader = preload("res://game/effects/vehicle_burnt.gdshader")
@@ -875,7 +879,7 @@ func _make_light(node_name: String, color: Color, light_range: float) -> OmniLig
 # - 12,7 (API): chispa chica naranja blanca (la mezcla incendiaria de la nariz), decenas de chispas, polvillo;
 # - 25/30 mm perforante (APDS, AP): chispazo blanco azulado chico y corto, chorro de cientos de chispas en el cono
 #   del rebote o de la salida, casi sin fuego, una nube de polvo de metal leve;
-# - 25 mm HEI: bola naranja con lóbulos, chispas incendiarias que caen, esquirlas oscuras y bocanada gris clara;
+# - 25/30 mm HE: fogonazo blanco y chispas de HeBurstFx, glóbulos que arden, esquirlas oscuras y bocanada gris;
 # - rebote: abanico rasante hacia la salida y el trazador que sigue volando con su color;
 # - RPG (heat_jet): bola grande, metal fundido, chispas y humo negro gris.
 # Sin el tipo (`ammo_kind` -1), se deduce: quemadura (marca 2) de ≥ 20 mm = HEI; < 10 mm bala común; < 20 mm API;
@@ -927,12 +931,13 @@ class ImpactLook:
 	var puff_smoke: float = 0.0
 	var puff_soot: float = 0.0
 	var puff_opens: bool = false
-	## JUG-233: glóbulos de metal fundido o carga incendiaria (como fósforo blanco) y lenguas de fuego de la bola.
+	## JUG-233: glóbulos de metal fundido o carga incendiaria (como fósforo blanco).
 	var globs: int = 0
-	var tongues: int = 0
 
 
 var _impact_fx: ArmorImpactFx
+## JUG-313: fogonazo y chispas de los HE de 25 y 30 mm contra la chapa.
+var he_burst := HeBurstFx.new()
 var _impact_ray := PhysicsRayQueryParameters3D.new()
 ## Último estilo dibujado (pruebas).
 var impact_style_last: int = -1
@@ -949,6 +954,7 @@ func _impact_nodes() -> ArmorImpactFx:
 		_impact_fx = ArmorImpactFx.new()
 		_impact_fx.trail_sink = _glob_trail
 		add_child(_impact_fx)
+		add_child(he_burst)
 	return _impact_fx
 
 
@@ -1022,31 +1028,24 @@ static func impact_look(style: int, caliber_mm: float) -> ImpactLook:
 			look.puff_soot = 0.01
 			look.puff_opens = true
 		ImpactStyle.HEI:
-			# Explosivo incendiario: bola naranja con lóbulos, pedacitos incendiarios, esquirlas y bocanada gris clara.
-			# JUG-233: contra metal casi no hay humo (ni tierra ni polvo): algo de humo claro del explosivo, chico y breve;
-			# más fuego (bola naranja con lenguas, más duradera), más chispas y glóbulos fundidos.
-			# JUG-239 (video real, logs/jug237/referencia_video): destello más corto (1–3 cuadros de video y una cola),
-			# muchas más chispas finas doradas (polvo de oro), menos pedacitos gruesos, y una bocanada gris oscura chica
-			# que queda unos segundos (no humo claro).
-			# JUG-240 (de nuevo con el video, vista de dron): la bola es de 3–5 m (medio BMP), alumbra la nieve varios
-			# metros, las chispas cubren un área del tamaño del vehículo, quedan pedacitos ardiendo y el humo oscuro se
-			# junta en una estela: bola 2,2 → 3,6 m, más luz, chispas más rápidas y gruesas, más pedacitos y más hollín.
-			look.ball_m = 3.6 * sqrt(s)
-			look.ball_s = 0.18
-			look.warmth = 1.0
-			look.fine = 260
-			look.coarse = 55
+			# JUG-313: el fogonazo, las chispas y la luz los pone HeBurstFx. Contra la chapa casi no hay humo (JUG-233): una
+			# bocanada gris oscura chica que queda unos segundos (JUG-239) y glóbulos que arden.
 			look.frags = 18
-			look.speed = 40.0
-			look.light = 32.0
 			look.photo = photo_strength(caliber_mm) * 1.6
+			# Solo para el rebote (no estalla: chispazo y abanico rasante) y la salida de esquirlas.
+			look.ball_m = 1.1 * sqrt(s)
+			look.ball_s = 0.06
+			look.warmth = 0.5
+			look.fine = 120
+			look.coarse = 8
+			look.speed = 34.0
+			look.light = 6.0
 			look.puff_m = 0.95
 			look.puff_smoke = 0.06
 			look.puff_soot = 2.2
 			# Cerca de la cámara abre un volumen: las estelas de los glóbulos se dibujan en él.
 			look.puff_opens = true
 			look.globs = 12
-			look.tongues = 3
 		_:
 			look.ball_m = 3.8
 			look.ball_s = 0.11
@@ -1119,7 +1118,7 @@ func penetration(point: Vector3, normal: Vector3, dir: Vector3, caliber_mm: floa
 	var fx := _impact_nodes()
 	var floor_y := _impact_floor(point)
 	if style == ImpactStyle.HEI:
-		_hei_burst(point, n, d, look, floor_y)
+		_hei_burst(point, n, d, look, floor_y, caliber_mm)
 	else:
 		fx.fireball(point + n * 0.08, look.ball_m, look.ball_s, look.warmth, 1.1, _rng.randf_range(0.0, 100.0))
 		_photo_flash(point + n * 0.3, look.photo, 1.0, _impact_photo_color(look), IMPACT_PHOTO_CORE, false, IMPACT_PHOTO_CORE_COLOR)
@@ -1158,7 +1157,7 @@ func impact(point: Vector3, normal: Vector3, dir: Vector3, caliber_mm: float, am
 	var look := impact_look(style, caliber_mm)
 	var floor_y := _impact_floor(point)
 	if style == ImpactStyle.HEI:
-		_hei_burst(point, n, d, look, floor_y)
+		_hei_burst(point, n, d, look, floor_y, caliber_mm)
 		return
 	var fx := _impact_nodes()
 	fx.fireball(point + n * 0.08, look.ball_m, look.ball_s, look.warmth, 1.0, _rng.randf_range(0.0, 100.0))
@@ -1292,41 +1291,16 @@ func heat_jet(point: Vector3, normal: Vector3, dir: Vector3, standoff_m: float, 
 			fluid.add_hot_smoke(at + n * 0.5 + out * 0.8, 0.7, 0.3, 1.0, 1.2, out * 5.0)
 
 
-## JUG-231: estallido de un HEI de 25 mm contra la chapa (los dibujos/impactos-en-blindado.PNG, cuadros 1–3 en chico):
-## bola naranja con lóbulos y una segunda que sube un poco, chispas finas en media esfera, pedacitos incendiarios que
-## caen en arcos y rebotan, esquirlas oscuras rápidas y una bocanada gris clara que queda flotando (la lleva el viento).
-func _hei_burst(point: Vector3, n: Vector3, d: Vector3, look: ImpactLook, floor_y: float) -> void:
-	var fx := _impact_nodes()
+## Estallido de un HE de 25 o 30 mm contra la chapa.
+## JUG-313 (dibujos/explosion-25mm-30mm-HE.png): el fogonazo y las chispas blancas son los de HeBurstFx (los mismos que en
+## el suelo, con las formas de la chapa); quedan los glóbulos que arden, las esquirlas y la bocanada.
+func _hei_burst(point: Vector3, n: Vector3, d: Vector3, look: ImpactLook, floor_y: float, caliber_mm: float) -> void:
 	var at := point + n * 0.12
-	fx.fireball(at, look.ball_m, look.ball_s, 1.0, 1.1, _rng.randf_range(0.0, 100.0))
-	fx.fireball(at + n * look.ball_m * 0.25 + Vector3.UP * 0.2, look.ball_m * 0.8, look.ball_s * 1.8, 0.9, 0.6,
-		_rng.randf_range(0.0, 100.0), 0.03)
+	he_burst.play(point, n, HeBurstFx.Surface.METAL, d, floor_y, clampf(sqrt(caliber_mm / 25.0), 0.8, 1.3))
 	_photo_flash(at + n * 0.3, look.photo, 1.0, PHOTO_COLOR, IMPACT_PHOTO_CORE, false, IMPACT_PHOTO_CORE_COLOR)
-	_impact_light(at + n * 0.6, look.light)
-	var axis := (n * 0.8 + d.bounce(n) * 0.2).normalized()
-	_impact_sparks(at, n, axis, 1.0, 0.0, look.fine, look.speed, floor_y)
-	# Pedacitos de la carga incendiaria: más lentos, gruesos y duraderos, suben un poco y caen.
-	_impact_embers(at, n, (n + Vector3.UP * 0.3).normalized(), 0.95, look.coarse, 18.0, floor_y, 1.6)
-	_impact_frags(at, n, axis, 0.8, look.frags, floor_y)
-	# JUG-240: nube de chispas doradas gruesas (las finas de 1–2 px se pierden de lejos; en el video la lluvia de
-	# puntos dorados cubre un área del tamaño del vehículo y se sigue viendo medio segundo).
-	_impact_gold(at, n, axis, roundi(look.fine * 0.8), look.speed * 0.55, floor_y)
-	_impact_tongues(at, n, look)
+	_impact_frags(at, n, (n * 0.8 + d.bounce(n) * 0.2).normalized(), 0.8, look.frags, floor_y)
 	_impact_globs(point, n, look.globs, floor_y)
 	_impact_puff(point, n, look, 1.0)
-
-
-## JUG-233: lenguas de fuego de la bola del HEI: bolas más chicas que salen hacia afuera de la chapa en distintas
-## direcciones, un poco después y duran algo más (la bola no es redonda: tiene brazos).
-func _impact_tongues(at: Vector3, n: Vector3, look: ImpactLook) -> void:
-	var fx := _impact_nodes()
-	for k in look.tongues:
-		var out := (n * 0.7 + _random_unit()).normalized()
-		if out.dot(n) < 0.1:
-			out = (out + n * 0.6).normalized()
-		var reach := look.ball_m * _rng.randf_range(0.18, 0.32)
-		fx.fireball(at + out * reach, look.ball_m * _rng.randf_range(0.5, 0.7), look.ball_s * _rng.randf_range(1.1, 1.6),
-			1.0, 0.9, _rng.randf_range(0.0, 100.0), _rng.randf_range(0.01, 0.05))
 
 
 ## JUG-233: glóbulos de metal fundido y de carga incendiaria (como pedazos de fósforo blanco): la mayoría salen en
@@ -1399,20 +1373,6 @@ func _impact_embers(at: Vector3, n: Vector3, axis: Vector3, spread: float, count
 		var life := _rng.randf_range(0.5, 1.3) * heat_scale * (2.5 if _rng.randf() < 0.25 else 1.0)
 		fx.coarse.add(at, d * speed * _rng.randf_range(0.3, 1.0), life, _rng.randf_range(0.018, 0.034),
 			IMPACT_EMBER_COLOR, life * 0.9, floor_y)
-
-
-## JUG-240: chispas doradas gruesas y visibles de lejos: `count` en media esfera alrededor de `axis`, rapidez
-## repartida (muchas lentas que forman la nube y unas rápidas que se alejan), vida de 0,3 a 1,1 s.
-func _impact_gold(at: Vector3, n: Vector3, axis: Vector3, count: int, speed: float, floor_y: float) -> void:
-	var fx := _impact_nodes()
-	for k in count:
-		var d := (axis + _random_unit() * 1.1).normalized()
-		if d.dot(n) < 0.05:
-			d = (d + n * 0.5).normalized()
-		var f := _rng.randf()
-		var life := _rng.randf_range(0.35, 1.3)
-		fx.coarse.add(at + _random_unit() * 0.15, d * speed * lerpf(0.2, 1.7, f * f), life,
-			_rng.randf_range(0.016, 0.03), IMPACT_SPARK_COLOR, life, floor_y)
 
 
 ## Esquirlas oscuras rápidas (cuerpo del proyectil explosivo): trazos grises que salen y caen.
@@ -1908,6 +1868,19 @@ func stop_fire(id: int) -> void:
 		fire.stopping = true
 
 
+## JUG-314: lo que arde ahora, para la cámara nocturna: (x, y, z, fuerza 0–1,5).
+func hot_spots() -> Array[Vector4]:
+	var list: Array[Vector4] = []
+	for fire in _fires:
+		if fire.level > 0.05:
+			list.append(Vector4(fire.last_at.x, fire.last_at.y + 0.6, fire.last_at.z, fire.level))
+	for jet in _cookoffs:
+		if is_instance_valid(jet.vehicle) and jet.age < jet.seconds:
+			var at := jet.vehicle.global_position + Vector3.UP * 3.0
+			list.append(Vector4(at.x, at.y, at.z, 1.5))
+	return list
+
+
 ## Fuegos vivos (pruebas).
 func fire_count() -> int:
 	return _fires.size()
@@ -1995,6 +1968,7 @@ func vehicle_explosion(vehicle: Node3D, local_point: Vector3, charge_kg: float) 
 		vdb_variant_last = b.vdb_variant
 		b.life = float(_vdb_frame_counts[b.vdb_variant] - 1) * VDB_FRAME_STEP / VDB_FPS / VDB_SPEED
 	_blasts.append(b)
+	vehicle_exploded.emit(center + Vector3.UP * 2.0, maxf(charge_kg, FLASH_KG_MIN))
 	fireball_diameter_last = b.radius * 2.0
 	# (0) Destello: velo de pantalla, destello del punto y la luz grande que aclara el suelo alrededor.
 	_flash(center, b.radius * 1.4, 0.1)
@@ -2867,7 +2841,7 @@ func _flash_light(at: Vector3, energy: float, light_range: float = 7.0) -> void:
 	_flash_light_age[_next_flash_light] = 0.0
 	_next_flash_light = (_next_flash_light + 1) % MAX_FLASH_LIGHTS
 	light.global_position = at
-	light.light_energy = energy
+	light.light_energy = energy * DayCycle.eye
 	light.set_meta("energy", energy)
 	light.visible = true
 
@@ -2882,7 +2856,7 @@ func _step_flash_lights(delta: float) -> void:
 			_flash_light_age[i] = INF
 			_flash_lights[i].visible = false
 		else:
-			_flash_lights[i].light_energy = float(_flash_lights[i].get_meta("energy", FLASH_LIGHT_ENERGY)) * (1.0 - t) * (1.0 - t)
+			_flash_lights[i].light_energy = float(_flash_lights[i].get_meta("energy", FLASH_LIGHT_ENERGY)) * DayCycle.eye * (1.0 - t) * (1.0 - t)
 
 
 ## Reparte las MAX_FIRE_LIGHTS luces entre los pedidos más fuertes (por cercanía a la cámara).
@@ -2896,7 +2870,7 @@ func _assign_fire_lights() -> void:
 		var light := _fire_lights[i]
 		if i < _light_requests.size() and float(_light_requests[i][1]) > 0.01:
 			light.global_position = _light_requests[i][0]
-			light.light_energy = float(_light_requests[i][1])
+			light.light_energy = float(_light_requests[i][1]) * DayCycle.eye
 			light.visible = true
 		else:
 			light.visible = false
@@ -3063,7 +3037,7 @@ func _step_explosion_extras(delta: float) -> void:
 		else:
 			var flash := 2.5 * (1.0 - smoothstep(0.0, 0.15, _boom_age))
 			var flicker := 0.85 + 0.15 * sin(_now * 31.0) * sin(_now * 11.0)
-			_boom_light.light_energy = EXPLOSION_LIGHT_ENERGY * ((1.0 - t) * (1.0 - t) * flicker + flash)
+			_boom_light.light_energy = EXPLOSION_LIGHT_ENERGY * DayCycle.eye * ((1.0 - t) * (1.0 - t) * flicker + flash)
 			_boom_light.global_position = _boom_at + Vector3.UP * FIREBALL_RISE_M * 0.6 * t
 	for f in _wreck.flights:
 		if f.resting or not f.tossed or f.copy == null or not is_instance_valid(f.copy):

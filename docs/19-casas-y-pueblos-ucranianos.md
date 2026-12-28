@@ -2,6 +2,8 @@
 
 Pedido del usuario (18/11/2026): cambiar el estilo de las casas por el de las casas rurales ucranianas y el de sus pueblos, después de investigarlo bien. Este documento resume lo encontrado y fija las reglas que sigue `UkrainianHouseGenerator` (JUG-100, D288).
 
+Los edificios soviéticos y el plan para mejorar todos los modelos están en el doc 26.
+
 ## 1. Qué se investigó
 
 ### La casa tradicional (jata)
@@ -109,11 +111,17 @@ Pedido del usuario (18/11/2026): cambiar el estilo de las casas por el de las ca
 - Arriba: rellano y dos o tres dormitorios con baño, con ventanas a todas las fachadas.
 - Techo de cuatro o dos aguas sobre la planta alta.
 
-**Bodega enterrada (pogreb, льох; JUG-102, D291).** El sótano típico del campo ucraniano: una bóveda de ladrillo encalado bajo tierra, con una caseta pequeña encima (tejado a dos aguas y puerta) de la que baja una escalera. En la guerra hace de refugio para civiles y soldados.
+**Bodega enterrada (pogreb, льох; JUG-102, D291).** El sótano típico del campo ucraniano: una bóveda encalada bajo tierra a la que se baja por una escalera. En la guerra hace de refugio para civiles y soldados.
 
 - Dentro: estantes a un lado y barriles al fondo.
-- Bóveda de unos 2,9 m bajo el terreno, con la tierra a ras encima.
-- El juego la trata como una casa de dos plantas: la IA baja, la despeja y la ocupa.
+- Entrada (JUG-308, D622), de dos tipos: un cuello angosto con el techo que baja hacia atrás hasta el suelo, o un frente con hombros que sostiene un montículo largo. Remate de losa, frontón, arco o recto; puerta de tablas y caño de ventilación.
+- Bóveda de unos 2,9 m bajo el terreno, con un montículo de tierra y pasto encima.
+- En una ladera, la puerta queda a ras del suelo de delante.
+- El juego la trata como una casa de dos plantas: la IA baja, la despeja y la ocupa. Se entra con clic derecho en la puerta, el techo de la entrada o el montículo.
+- Destrucción (JUG-309, D623): la entrada y las paredes se rompen. La tierra de encima se marca con un solo cráter. El techo aguanta 8 impactos directos de 152 mm y después cae; queda un pozo por el que se baja y se sube.
+- Apoyo (JUG-310, D624): lo que se queda sin nada debajo cae, y los cascotes bajan por la escalera.
+- Casas y escalera (JUG-311, D625): el apoyo vale también para las casas; la escalera de la bodega se rompe por peldaños y queda la rampa de tierra.
+- Peso y apoyo (JUG-312, D626): los escombros caen, se vuelcan o se quiebran según su apoyo; un cabio sin cumbrera cae; la escalera de la bodega es una losa hueca por debajo, sin rampa de tierra.
 
 **Casa y terreno (D291).** La casa no sigue al terreno. Se puede apoyar tierra contra una pared o cavar al lado sin que la casa suba ni se hunda. Los escalones de la puerta salvan lo que baje el terreno delante.
 
@@ -141,6 +149,10 @@ Pedido del usuario (18/11/2026): cambiar el estilo de las casas por el de las ca
 - una herramienta de «parcela» (valla, casa y anexos de una vez);
 - adornos de ladrillo (rombos, esquinas);
 - la destrucción en partida (doc 17).
+
+## 5. Aspecto (JUG-306, D620)
+
+Paredes, tejados y carpintería tienen texturas y piezas propias desde el 27/12/2026. Las medidas y las plantas de las secciones 2 y 4 no cambian. Detalle en `docs/tareas/JUG-306.md`; el plan de los demás edificios está en el doc 26.
 
 ## Fuentes
 

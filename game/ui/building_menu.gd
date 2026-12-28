@@ -42,7 +42,10 @@ func open_at(building: Building, point: Vector3, screen_pos: Vector2) -> void:
 	_building = building
 	_point = point
 	clear()
-	add_separator(building.display_name_of(building.room_at(point)) if building.contains(point) else "Casa")
+	var room_id := building.entrance_at(point)
+	if room_id == Building.OUTSIDE:
+		room_id = building.room_at(point)
+	add_separator(building.display_name_of(room_id) if room_id != Building.OUTSIDE else "Casa")
 	if _selection.selected_ids().is_empty():
 		add_item(NO_SELECTION_TEXT, ENTRIES.size())
 		set_item_disabled(item_count - 1, true)

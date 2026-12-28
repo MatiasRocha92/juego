@@ -338,6 +338,9 @@ static func material_key(material: Material) -> String:
 	if _keys.has(id):
 		return _keys[id]
 	var key := ""
+	# JUG-306: las superficies de la casa se proyectan en el marco de la casa: fundidas se ven igual.
+	if HouseSurfaces.is_fixed(material):
+		key = "m%d" % id
 	var base := material as BaseMaterial3D
 	if base != null and not base.vertex_color_use_as_albedo and material.next_pass == null 			and base.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED and not base.fixed_size and not base.use_point_size 			and base.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED:
 		var textured := false
@@ -388,12 +391,38 @@ static func surface_arrays(mesh: Mesh, s: int) -> Array:
 	var cached: Array = mesh.get_meta(ARRAYS_META, [])
 	if s < cached.size() and cached[s] is Array:
 		return cached[s]
-	var arrays := mesh.surface_get_arrays(s)
+	var arrays := without_indices(mesh.surface_get_arrays(s))
 	if cached.size() <= s:
 		cached.resize(s + 1)
 	cached[s] = arrays
 	mesh.set_meta(ARRAYS_META, cached)
 	return arrays
+
+
+## JUG-306: los triángulos sin índices, una sola vez por malla: hacerlo en cada fundido de una casa con carpintería del
+## kit costaba 8 ms por casa dañada.
+static func without_indices(arrays: Array) -> Array:
+	if arrays.size() <= Mesh.ARRAY_INDEX or arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_INDEX] == null:
+		return arrays
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if indices.is_empty():
+		return arrays
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var flat_v := PackedVector3Array()
+	var flat_n := PackedVector3Array()
+	flat_v.resize(indices.size())
+	flat_n.resize(indices.size())
+	flat_n.fill(Vector3.UP)
+	for k in indices.size():
+		flat_v[k] = vertices[indices[k]]
+		if normals.size() == vertices.size():
+			flat_n[k] = normals[indices[k]]
+	var result := []
+	result.resize(Mesh.ARRAY_MAX)
+	result[Mesh.ARRAY_VERTEX] = flat_v
+	result[Mesh.ARRAY_NORMAL] = flat_n
+	return result
 
 
 ## Guarda en `mesh` los datos de su superficie 0 (quien arma una ArrayMesh en el juego: así el sustituto no

@@ -6,6 +6,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, unshad
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 uniform float soft_distance = 0.8;
+// JUG-316: luz del cielo y del sol a esta hora (DayCycle; 1 = de día).
+global uniform vec3 day_light;
 // JUG-122: luz del sol (mundo) sobre la bocanada como si fuera una esfera: lado claro y lado en sombra.
 uniform vec3 light_direction = vec3(0.35, 1.0, 0.25);
 uniform float shadow_level = 0.42;
@@ -73,7 +75,7 @@ void fragment() {
 	vec3 normal_view = normalize(sphere + vec3(-nx, ny, 0.0) * 6.0);
 	vec3 light_view = normalize((VIEW_MATRIX * vec4(normalize(light_direction), 0.0)).xyz);
 	float lambert = clamp(dot(normal_view, light_view) * 0.6 + 0.4, 0.0, 1.0);
-	vec3 color = tint * mix(shadow_level, lit_level, lambert) * mix(1.0, 0.85, n * core);
+	vec3 color = tint * day_light * mix(shadow_level, lit_level, lambert) * mix(1.0, 0.85, n * core);
 	float depth = texture(depth_texture, SCREEN_UV).r;
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	view.xyz /= view.w;

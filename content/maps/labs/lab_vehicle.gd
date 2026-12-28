@@ -187,6 +187,9 @@ var with_sound: bool = true
 ## Si la cámara la coloca otro (capturas): el laboratorio no la mueve.
 var camera_locked: bool = false
 var sound: SoundService
+## JUG-316: la hora del día y su panel (O).
+var day: DayCycle
+var day_panel: DayPanel
 ## Proyectiles del arma y vainas (compartidos por los vehículos del laboratorio).
 var projectiles := VehicleProjectiles.new()
 var cases := CaseEjector.new()
@@ -362,6 +365,8 @@ func _ready() -> void:
 	_build_tactical_camera()
 	_build_aim_marker()
 	_build_hud()
+	day = DayCycle.attach(self, clock, scene_file_path)
+	day_panel = DayPanel.attach(self, day)
 	if manual_control:
 		var first: Array[TrackedVehicle] = [vehicle]
 		select_vehicles(first)
@@ -548,7 +553,7 @@ func test_shot(from: Vector3, to: Vector3, weapon_index: int = -1) -> Dictionary
 		# JUG-239: fuera del vehículo (suelo, árbol) el destello y las chispas los dibuja ShellImpactEffect, como con
 		# un tiro del cañón (VehicleProjectiles).
 		if target == null and projectiles != null and projectiles.impact_effect != null:
-			projectiles.impact_effect.play(point, hit["normal"])
+			projectiles.impact_effect.play(point, hit["normal"], direction, HeBurstFx.surface_of(hit["collider"], point, explosions))
 	return last_test_shot
 
 
@@ -1183,6 +1188,8 @@ static func _make_ground_mesh() -> ArrayMesh:
 			var y := ground_height(x, z)
 			tool.set_color(_ground_weights(x, z, y))
 			tool.set_uv(Vector2(x, z) * 0.25)
+			# JUG-316: como MapTerrain; el relieve del suelo necesita la tangente.
+			tool.set_tangent(Plane(1.0, 0.0, 0.0, -1.0))
 			tool.add_vertex(Vector3(x, y, z))
 	for j in cells:
 		for i in cells:
@@ -1222,6 +1229,7 @@ static func _make_skirt_mesh() -> ArrayMesh:
 			for p in corners:
 				tool.set_color(_ground_weights(p.x, p.z, 0.0))
 				tool.set_normal(Vector3.UP)
+				tool.set_tangent(Plane(1.0, 0.0, 0.0, -1.0))
 				tool.add_vertex(p)
 	var mesh := tool.commit()
 	mesh.surface_set_material(0, _ground_material())
@@ -1246,6 +1254,8 @@ static func _ground_material() -> ShaderMaterial:
 		material.set_shader_parameter("albedo%d" % k, load(folder + "_diff.png"))
 		material.set_shader_parameter("normal%d" % k, load(folder + "_nor_gl.png"))
 		material.set_shader_parameter("rough%d" % k, load(folder + "_rough.png"))
+	# JUG-316: sin esta textura el sombreador leía una pendiente fuerte y constante: manchas negras con el sol en otro lado.
+	material.set_shader_parameter("relief_map", MapTerrain.RELIEF_MAP)
 	material.set_shader_parameter("tile_m", 4.0)
 	material.set_shader_parameter("layer_tile", tiles)
 	material.set_shader_parameter("layer_angle", angles)

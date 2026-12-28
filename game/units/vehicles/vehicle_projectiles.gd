@@ -236,7 +236,8 @@ func _impact(i: int, hit: Dictionary, direction: Vector3) -> void:
 	if impact_effect != null and definition.impact_explosive != null and not drawn_by_vehicle:
 		if explosions != null and impact_effect.solids == null:
 			impact_effect.solids = explosions.solids
-		impact_effect.play(point, normal)
+		impact_effect.play(point, normal, direction, HeBurstFx.surface_of(hit["collider"], point, explosions),
+			HeBurstFx.size_of(definition.impact_explosive))
 	if definition.impact_explosive == null:
 		_solid_impact(i, hit, direction, target != null)
 	if explosions != null and definition.impact_explosive != null:

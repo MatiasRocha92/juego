@@ -16,6 +16,8 @@ render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, blend_p
 
 uniform sampler3D noise_tex : filter_linear, repeat_enable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform int max_steps = 26;
 uniform float brightness = 5.0;
 uniform vec3 deep_color = vec3(0.45, 0.04, 0.0);
@@ -260,6 +262,6 @@ void fragment() {
 	if (alpha < 0.004) {
 		discard;
 	}
-	ALBEDO = color;
+	ALBEDO = color * max(night_gain * 0.9, 1.0);
 	ALPHA = alpha;
 }

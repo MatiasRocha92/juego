@@ -1,7 +1,7 @@
 class_name FragmentField
 extends MultiMeshInstance3D
 
-## F8-2 (JUG-107): fragmentos pequeños de las explosiones contra edificios (cascotes de 4–20 cm).
+## F8-2 (JUG-107): fragmentos pequeños de las explosiones contra edificios (cascotes).
 ## Solo presentación: vuelo balístico con gravedad y algo de rozamiento con el aire, giran, y se
 ## quedan como cascotes sueltos donde caen. Todos en un MultiMesh: como mucho MAX_FRAGMENTS; pasado eso
 ## se reutilizan los más viejos.
@@ -26,12 +26,16 @@ const SOLDIER_LAYER: int = 2
 const REST_NORMAL_Y: float = 0.55
 const BOUNCE: float = 0.3
 const MAX_BOUNCES: int = 5
+## Pasos resbalando contra algo después de los que se da por encajado.
+const WEDGED: int = 240
 ## F8-3 (JUG-114): un cascote que da a un soldado (quien lo escuche decide si le hace daño: masa por la
 ## densidad y el tamaño, `scale`).
 signal soldier_hit(soldier: Node, point: Vector3, velocity: Vector3, scale: Vector3)
-## Floats por instancia en el búfer del MultiMesh: transformación 3×4 y color.
-const STRIDE: int = 16
+## Floats por instancia en el búfer del MultiMesh: transformación 3×4, color y material (DebrisLook).
+const STRIDE: int = DebrisLook.STRIDE
 
+## Lo que sigue cayendo por debajo del suelo calculado, si ahí no hay nada, antes de darlo por posado (m).
+const MAX_BELOW_FLOOR_M: float = 3.4
 ## Si no se dice dónde está el suelo, en y = 0.
 var ground_height: Callable = func(_point: Vector3) -> float: return 0.0
 
@@ -43,6 +47,10 @@ var _spin := PackedFloat32Array()
 var _scale := PackedVector3Array()
 var _moving := PackedByteArray()
 var _checked := PackedVector3Array()
+## JUG-304: suelo bajo cada cascote la última vez que se miró. Preguntarlo en cada paso era caro: más arriba de NEAR_FLOOR_M
+## alcanza con mirarlo cuando le toca su rayo, y subiendo no hace falta.
+var _floor := PackedFloat32Array()
+const NEAR_FLOOR_M: float = 1.5
 var _bounces := PackedByteArray()
 var _buffer := PackedFloat32Array()
 ## Índices de los que vuelan.
@@ -60,17 +68,7 @@ var last_usec: int = 0
 
 func _ready() -> void:
 	name = "Fragments"
-	multimesh = MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	box.material = material
-	multimesh.mesh = box
-	multimesh.instance_count = MAX_FRAGMENTS
+	multimesh = DebrisLook.multimesh(false, MAX_FRAGMENTS)
 	multimesh.visible_instance_count = 0
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Los arreglos empaquetados se copian por valor: cada uno con su resize.
@@ -82,12 +80,14 @@ func _ready() -> void:
 	_spin.resize(MAX_FRAGMENTS)
 	_moving.resize(MAX_FRAGMENTS)
 	_checked.resize(MAX_FRAGMENTS)
+	_floor.resize(MAX_FRAGMENTS)
 	_bounces.resize(MAX_FRAGMENTS)
 	_buffer.resize(MAX_FRAGMENTS * STRIDE)
 
 
-## Lanza un fragmento de `size` m desde `point` a `velocity` m/s.
-func spawn(point: Vector3, velocity: Vector3, size: float, color: Color) -> void:
+## Lanza un fragmento de unos `size` m desde `point` a `velocity` m/s. JUG-307: `look` le da el tamaño y el material de lo que
+## se rompió (un ladrillo, un pedazo de tabla…); sin él, un terrón liso de `color`.
+func spawn(point: Vector3, velocity: Vector3, size: float, color: Color, look: DebrisLook = null) -> void:
 	if multimesh == null or _active.size() >= MAX_FLYING:
 		return
 	var k := _next
@@ -100,16 +100,13 @@ func spawn(point: Vector3, velocity: Vector3, size: float, color: Color) -> void
 	_axis[k] = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	_angle[k] = randf() * TAU
 	_spin[k] = randf_range(4.0, 18.0)
-	_scale[k] = Vector3(size, size * randf_range(0.4, 0.8), size * randf_range(0.6, 1.0))
+	var made := look.fragment() if look != null else DebrisLook.plain(color)
+	_scale[k] = made.piece(size)
 	_moving[k] = 1
 	_checked[k] = point
+	_floor[k] = INF
 	_bounces[k] = 0
-	var tinted := color.darkened(randf_range(0.0, 0.3))
-	var base := k * STRIDE
-	_buffer[base + 12] = tinted.r
-	_buffer[base + 13] = tinted.g
-	_buffer[base + 14] = tinted.b
-	_buffer[base + 15] = 1.0
+	made.write(_buffer, k * STRIDE + 12, false, randf_range(0.0, 0.12))
 	_write(k)
 
 
@@ -156,8 +153,17 @@ func capture_resting() -> PackedFloat32Array:
 	return data
 
 
-## JUG-112: vuelve a poner los cascotes guardados (posados).
-func restore_resting(data: PackedFloat32Array) -> void:
+## JUG-307: el material de esos mismos cascotes (clase y color de dentro: 4 números cada uno), en el mismo orden.
+func capture_looks() -> PackedFloat32Array:
+	var data := PackedFloat32Array()
+	for k in _count:
+		if _moving[k] == 0:
+			data.append_array(_buffer.slice(k * STRIDE + 16, k * STRIDE + 20))
+	return data
+
+
+## JUG-112: vuelve a poner los cascotes guardados (posados). `looks`: capture_looks (vacío en los mapas de antes: lisos).
+func restore_resting(data: PackedFloat32Array, looks: PackedFloat32Array = PackedFloat32Array()) -> void:
 	if multimesh == null:
 		return
 	for n in range(0, data.size() - 12, 13):
@@ -175,11 +181,17 @@ func restore_resting(data: PackedFloat32Array) -> void:
 		_velocity[k] = Vector3.ZERO
 		_moving[k] = 0
 		_checked[k] = _position[k]
+		_floor[k] = INF
 		var base := k * STRIDE
 		_buffer[base + 12] = data[n + 10]
 		_buffer[base + 13] = data[n + 11]
 		_buffer[base + 14] = data[n + 12]
-		_buffer[base + 15] = 1.0
+		_buffer[base + 15] = randf()
+		var at := n / 13 * 4
+		var known := at + 3 < looks.size()
+		_buffer[base + 16] = looks[at] if known else 0.0
+		for c in 3:
+			_buffer[base + 17 + c] = looks[at + 1 + c] if known else data[n + 10 + c]
 		_write(k)
 
 
@@ -191,6 +203,7 @@ func wake_in(box: AABB) -> int:
 			_moving[k] = 1
 			_velocity[k] = Vector3.ZERO
 			_checked[k] = _position[k]
+			_floor[k] = INF
 			_bounces[k] = 0
 			_active.append(k)
 			woken += 1
@@ -249,6 +262,9 @@ func _fly(delta: float) -> void:
 					velocity.y = minf(velocity.y, 0.0)
 					velocity = Vector3(velocity.x * 0.5, velocity.y, velocity.z * 0.5) + normal * 0.3
 					point = (hit["position"] as Vector3) + normal * (half + 0.02)
+					# JUG-312: metido en una rendija (entre un cabio y la chapa) resbalaba sin fin.
+					_bounces[k] = mini(_bounces[k] + 1, 255)
+					landed = _bounces[k] >= WEDGED
 				else:
 					# Rebote: refleja la velocidad en la superficie y pierde casi toda la energía.
 					velocity = velocity.bounce(normal) * BOUNCE
@@ -263,11 +279,20 @@ func _fly(delta: float) -> void:
 					point = (hit["position"] as Vector3) + normal * (half + 0.02)
 					_bounces[k] = mini(_bounces[k] + 1, 255)
 			_checked[k] = point
-		if not landed:
+		if not landed and velocity.y < 0.0 and (point.y < _floor[k] + half + NEAR_FLOOR_M or (k + _tick) % every == 0):
 			var floor_y: float = ground_height.call(point)
-			if point.y <= floor_y + half and velocity.y < 0.0:
-				point = Vector3(point.x, floor_y + half, point.z)
-				landed = true
+			_floor[k] = floor_y
+			if point.y <= floor_y + half:
+				# JUG-310: el suelo calculado puede no ser el dibujado (una malla de tierra, un techo que ya no está): se posa en
+				# lo que haya de verdad y, si no hay nada, sigue cayendo.
+				var real := _real_floor(space, query, _checked[k], point, half)
+				if not is_nan(real):
+					point = Vector3(point.x, real + half, point.z)
+					landed = true
+				elif space == null or point.y < floor_y - MAX_BELOW_FLOOR_M:
+					point = Vector3(point.x, floor_y + half, point.z)
+					landed = true
+				_checked[k] = point
 		if landed:
 			_moving[k] = 0
 			_position[k] = point
@@ -283,6 +308,20 @@ func _fly(delta: float) -> void:
 		_angle[k] += _spin[k] * delta
 		_write(k)
 		n += 1
+
+
+## Alto de lo que hay bajo un cascote que llegó al suelo calculado; NAN si no hay nada.
+func _real_floor(space: PhysicsDirectSpaceState3D, query: PhysicsRayQueryParameters3D, from: Vector3, point: Vector3, half: float) -> float:
+	if space == null:
+		return NAN
+	for start: Vector3 in [from, Vector3(point.x, point.y + 0.2, point.z)]:
+		query.from = start
+		query.to = Vector3(point.x, point.y - half - 0.05, point.z)
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty() and (hit["normal"] as Vector3).y >= REST_NORMAL_Y and not hit["collider"] is RigidBody3D \
+				and ((hit["collider"] as CollisionObject3D).collision_layer & SOLDIER_LAYER) == 0:
+			return (hit["position"] as Vector3).y
+	return NAN
 
 
 func _write(k: int) -> void:

@@ -6,6 +6,8 @@ shader_type spatial;
 // strength: 0–1 (se apaga al alejarse), condensation: 0–1.
 render_mode unshaded, cull_back, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
 
+global uniform vec3 day_light;
+
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
 uniform float strength = 0.0;
 uniform float condensation = 0.0;
@@ -22,6 +24,6 @@ void fragment() {
 	vec3 behind = textureLod(screen_texture, SCREEN_UV - offset, 0.0).rgb;
 	// Velo de condensación: blanco grisáceo, más en el borde.
 	float veil = condensation * ring * 0.12;
-	ALBEDO = mix(behind, vec3(0.92, 0.93, 0.95), veil);
+	ALBEDO = mix(behind, vec3(0.92, 0.93, 0.95) * day_light, veil);
 	ALPHA = clamp(max(ring * strength, veil), 0.0, 1.0);
 }

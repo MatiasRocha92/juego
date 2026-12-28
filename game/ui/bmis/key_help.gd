@@ -2,7 +2,7 @@ class_name KeyHelp
 extends RefCounted
 
 ## JUG-297: las teclas del juego por tema, para el menú de Esc. Si cambia una tecla, se cambia acá.
-## F1–F5 son del panel de comandante (etapa 5 del HUD); las de prueba van desde F6.
+## F1–F5 son del panel de comandante; las de prueba van desde F6.
 
 const SECTIONS: Array[Array] = [
 	["Selección", [
@@ -29,6 +29,11 @@ const SECTIONS: Array[Array] = [
 		["Espacio", "Detener"],
 		["H", "Alto el fuego / fuego a discreción"],
 		["Z", "Cuerpo a tierra (corriendo, se lanza)"],
+		["G / Mayús + G", "Granada de mano / de humo; después, clic en el lugar"],
+		["C", "Cubrirse donde están"],
+		["F", "Apoyo: cubrir con fuego a los que avanzan"],
+		["B", "Repliegue: correr a un sitio seguro"],
+		["X", "Atender al herido más urgente"],
 		["T / Supr", "Trazar una trinchera / cancelarla o borrarla"],
 	]],
 	["Vehículos", [
@@ -43,6 +48,12 @@ const SECTIONS: Array[Array] = [
 		["X", "Evacuación médica: juntar a los heridos cercanos y atenderlos a bordo (Bradley)"],
 		["P", "Abandonar el vehículo"],
 		["Espacio", "Detener"],
+	]],
+	["Comandante", [
+		["F1", "Artillería; después, clic en el blanco (Esc cancela)"],
+		["F4", "Morteros"],
+		["F5", "Cortina de humo"],
+		["F2 / F3", "Drones: todavía no están"],
 	]],
 	["Vista del artillero", [
 		["Ratón", "Mover la mira (la torreta la sigue a su velocidad)"],
@@ -59,6 +70,8 @@ const SECTIONS: Array[Array] = [
 	["Pruebas", [
 		["F6", "Explosión en el cursor"],
 		["F7 / Mayús + F7", "Mortero o artillería en el cursor / cuál"],
+		["O", "Hora del día: abrir o cerrar el panel"],
+		[", / .", "Mantener: atrasar o adelantar la hora (con Mayús, más despacio)"],
 		["F8", "Contenido gráfico sí o no"],
 		["F9", "Gran calibre a los elegidos"],
 		["F10", "Por qué deciden los elegidos"],

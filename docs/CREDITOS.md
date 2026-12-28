@@ -16,6 +16,10 @@ Ninguna de las dos permite repartir las capturas sueltas, ni siquiera convertida
 
 Licencia dudosa: solo prototipo local, no distribuir (D146/D148). Ver `assets/characters/README.md`.
 
+## Casas (JUG-306)
+
+Texturas y piezas propias: `tools/build_house_surfaces.py` y `tools/build_house_kit.py`. No usan los modelos de ejemplo.
+
 ## Vehículos
 
 - **BTR-82A** (JUG-292): «russian btr» de mamont nikita (https://sketchfab.com/3d-models/russian-btr-e1d23aec3127469084e8f8b7ead252b4), CC BY 4.0, modificado para el juego. Detalle en `assets/vehicles/red/btr_82a/origen.cfg`.
@@ -26,4 +30,4 @@ Licencia dudosa: solo prototipo local, no distribuir (D146/D148). Ver `assets/ch
 ## HUD
 
 - **JetBrains Mono** 2.304 (`assets/fonts/jetbrains_mono`): The JetBrains Mono Project Authors, licencia SIL OFL 1.1 (`OFL.txt` incluido). Se puede vender dentro del juego.
-- **Imágenes de la consola** (`assets/ui/bmis`): recortadas con `tools/cut_bmis_hud.py` y `tools/cut_bmis_icons.py` (los iconos, de `MAS-ICONOS.jpeg`; nueve armados o dibujados en su estilo) y `tools/cut_gunner_frame.py` (marco de la vista del artillero) de las láminas que entregó el usuario en `HUD-nuevo/`. Falta que confirme su origen antes de vender.
+- **Imágenes de la consola** (`assets/ui/bmis`): recortadas con `tools/cut_bmis_hud.py` y `tools/cut_bmis_icons.py` (los iconos, de `MAS-ICONOS.jpeg`; nueve armados o dibujados en su estilo) y `tools/cut_gunner_frame.py` (marco de la vista del artillero) de las láminas que entregó el usuario en `HUD-nuevo/`. Origen: todas hechas por el usuario con ayuda de una IA generadora de imágenes (confirmado por él el 27/12/2026). Falta anotar qué herramienta usó, para revisar que sus condiciones permitan el uso comercial.

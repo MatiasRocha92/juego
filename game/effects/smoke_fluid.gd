@@ -219,8 +219,27 @@ var phosphorus: bool = false
 ## con FIRE_SECONDS. false: la explosión de JUG-127 tal cual.
 static var fire_enabled: bool = true
 const FIRE_SECONDS: float = 0.35
-## Cuánto tiempo (s) de su vuelo un chorro lleva fuego dentro.
-const FIRE_JET_SECONDS: float = 0.42
+## Cuánto tiempo (s) de su vuelo un chorro lleva fuego dentro. JUG-313 (el usuario: «el fuego de la artillería debe ser
+## más rápido y corto, como un flash»): 0,42 → 0,07, también para los lóbulos de cada forma.
+const FIRE_JET_SECONDS: float = 0.07
+## JUG-313: el fuego de estas explosiones es más intenso y se apaga en BLAST_FIRE_FADE en vez de FIRE_SECONDS. Vale para
+## todo el volumen durante BLAST_FIRE_HOLD (los fuegos de vehículos se vuelven a soltar en cada paso: apenas lo notan).
+const BLAST_FIRE_FADE: float = 0.045
+const BLAST_FIRE_HOLD: float = 0.4
+const BLAST_FIRE_GAIN: float = 1.8
+var _blast_fire: float = 0.0
+var _blast_fade: float = BLAST_FIRE_FADE
+## JUG-315 (D629; dibujos/explosiones/explosion-nueva0…4.jpg; el usuario: «el hongo de fuego mezclado con el humo negro»):
+## tras el destello de la artillería y los morteros sube un hongo en llamas que el hollín se come a manchas, y queda la
+## columna negra. Segundos que arde, y cuánto tarda en apagarse una celda. `fire_broken`: el volumen dibuja su fuego a
+## manchas con hollín en el medio (0: parejo, como los misiles y los vehículos).
+const MUSHROOM_SECONDS: float = 1.0
+const MUSHROOM_FADE: float = 0.13
+## Cuántas veces más tarda su hollín en aclararse a gris.
+const MUSHROOM_BLACK: float = 3.0
+## Tamaño del hongo según la forma de la explosión (en el orden de ExplosionEffect.Style).
+const MUSHROOM_BY_STYLE: PackedFloat32Array = [1.0, 0.85, 1.1, 1.05, 0.85, 0.8, 0.9, 1.2, 0.85, 0.75]
+var fire_broken: float = 0.0
 var _light_texture: Texture3DRD
 ## Dirección hacia el sol y extinciones (las del dibujo) para precalcular la luz.
 var _sun_dir := Vector3(0.3, 0.8, 0.5).normalized()
@@ -413,6 +432,7 @@ func place(center: Vector3, shift: float = 0.18) -> void:
 	# JUG-218: un volumen para un bote ya sopla como con botes (el aire empieza con ese viento).
 	_since_sources = 0.0 if shift == PLUME_SHIFT else INF
 	phosphorus = false
+	fire_broken = 0.0
 	_update_wind()
 	active = true
 	age = 0.0
@@ -488,7 +508,9 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 	_inject(at + Vector3.UP * 0.5, radius * 0.6, 0.0, 1.0, 8.0, 0.0, Vector3.ZERO, 2.5 * soot)
 	if fire_enabled:
 		# Fuego en el corazón de la bola (más chico que el polvo que lo envuelve).
-		_inject(at + Vector3.UP * 0.4, radius * 0.9 * sqrt(spread), 0.0, 2.0 * fire, 22.0 * sqrt(root), 0.0, Vector3.ZERO, 0.4)
+		_blast_fire = BLAST_FIRE_HOLD
+		_blast_fade = BLAST_FIRE_FADE
+		_inject(at + Vector3.UP * 0.4, radius * 0.9 * sqrt(spread), 0.0, 1.0 + (2.0 * fire - 1.0) * BLAST_FIRE_GAIN, 22.0 * sqrt(root), 0.0, Vector3.ZERO, 0.4)
 	# Chorros: terrones que vuelan (con gravedad, chocan con lo sólido) y van soltando polvo detrás. Una
 	# mancha pequeña lanzada en la rejilla se diluye enseguida; una estela se ve como en las fotos.
 	var jrng := RandomNumberGenerator.new()
@@ -534,6 +556,7 @@ func add_blast(at: Vector3, charge_kg: float, jets: Array[Vector3], spread: floa
 const MISSILE_SOOT: float = 3.2
 func add_missile_blast(at: Vector3, charge_kg: float, incoming: Vector3, passes_through: bool, dust_color: Color) -> void:
 	age = 0.0
+	_blast_fire = 0.0
 	_dust_color = dust_color
 	var root := pow(maxf(charge_kg, 0.05), 1.0 / 3.0)
 	var r2 := sqrt(root)
@@ -582,6 +605,7 @@ func _add_blast_style(at: Vector3, root: float, radius: float, dust_color: Color
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(at) + 91
 	var r2 := sqrt(root)
+	var first := _emitters.size()
 	# JUG-263 (el usuario: «el polvo es demasiado blanco, es polvo de tierra, tiene que ser marrón»): apenas más claro.
 	var pale := dust_color.lightened(PALE_LIGHTEN)
 	match style:
@@ -648,6 +672,49 @@ func _add_blast_style(at: Vector3, root: float, radius: float, dust_color: Color
 					0.7, 0.05, 1.6, 0.8, 0.8, 0.25, 0.7, 1.3)
 	if column_m > 0.5:
 		_add_column(at, column_m, radius, root, pale, style == STYLE_COLUMN)
+	# JUG-313: el fuego de los lóbulos, tan corto como el de los chorros.
+	for i in range(first, _emitters.size()):
+		var e := _emitters[i]
+		e[18] = minf(e[18], FIRE_JET_SECONDS)
+		_emitters[i] = e
+	var mushroom: float = extras.get("mushroom", 0.0)
+	if mushroom > 0.0:
+		_add_fire_mushroom(at, root, radius, mushroom * MUSHROOM_BY_STYLE[style], dust_color, extras.get("fire", 1.0), extras.get("soot", 1.0))
+
+
+## JUG-315: copa de bulbos en llamas que suben y se abren, tallo que los sigue y, al ras (`grounded`), dedos cortos de fuego
+## hacia los costados. Todo larga hollín negro. `size`: 1, el de su carga.
+func _add_fire_mushroom(at: Vector3, root: float, radius: float, size: float, color: Color, fire: float, soot: float,
+		grounded: bool = true) -> void:
+	if not fire_enabled:
+		return
+	fire_broken = 1.0
+	_blast_fire = MUSHROOM_SECONDS + 0.4
+	_blast_fade = MUSHROOM_FADE
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(at) + 315
+	var push := sqrt(root) * sqrt(size)
+	var wide := radius * size
+	var turn := rng.randf() * TAU
+	var climb := 1.0 if grounded else 0.45
+	for k in 6:
+		var yaw := turn + TAU * k / 5.0 + rng.randf_range(-0.35, 0.35)
+		var out := Vector3(cos(yaw), 0.0, sin(yaw)) * (0.0 if k == 0 else 1.0)
+		var up := (rng.randf_range(10.0, 12.0) if k == 0 else rng.randf_range(6.5, 10.0)) * climb
+		_add_plume(at + Vector3.UP * 0.6 + out * wide * 0.3, (Vector3.UP * up + out * rng.randf_range(2.0, 4.2)) * push,
+			MUSHROOM_SECONDS + rng.randf_range(0.7, 0.95), wide * (0.5 if k == 0 else rng.randf_range(0.34, 0.48)), color,
+			0.0, 0.02, 1.7 * soot, 2.4 * soot, 1.7 * fire, MUSHROOM_SECONDS * rng.randf_range(0.65, 1.0), 0.7, 1.3, 0.02)
+	if not grounded:
+		return
+	for k in 3:
+		var lean := Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(2.5, 5.0), rng.randf_range(-0.8, 0.8))
+		_add_plume(at + Vector3.UP * 0.4, lean * push, MUSHROOM_SECONDS + 0.8, wide * 0.34, color,
+			0.05, 0.02, 1.8 * soot, 2.2 * soot, 1.5 * fire, MUSHROOM_SECONDS * rng.randf_range(0.4, 0.7), 0.4, 1.2, 0.05)
+	for k in 9:
+		var yaw := turn + TAU * (k + rng.randf_range(-0.35, 0.35)) / 9.0
+		var way := Vector3(cos(yaw), rng.randf_range(0.12, 0.6), sin(yaw)).normalized()
+		_add_plume(at + Vector3.UP * 0.3, way * rng.randf_range(8.0, 14.0) * push, rng.randf_range(0.9, 1.3), wide * rng.randf_range(0.16, 0.26), color,
+			0.25, 0.02, 1.8 * soot, 0.8 * soot, 1.6 * fire, rng.randf_range(0.18, 0.4), 0.5, 1.7, 0.25)
 
 
 ## JUG-259: la columna fina que sube derecha del medio de la explosión (alto `height_m`).
@@ -1149,14 +1216,17 @@ func _step_returns() -> void:
 ## de humo negro redonda en alto (se abre parejo, no la aplasta la tierra), polvo donde pegó la metralla (`hits`, de la
 ## simulación) y la onda que llega al suelo y corre (add_shock_front, más chica que la de un estallido en el suelo).
 const AIRBURST_SHOCK_SHARE: float = 0.7
-func add_airburst(at: Vector3, ground: Vector3, charge_kg: float, dust_color: Color, hits: PackedVector3Array) -> void:
+func add_airburst(at: Vector3, ground: Vector3, charge_kg: float, dust_color: Color, hits: PackedVector3Array,
+		mushroom: float = 0.0) -> void:
 	var root := pow(maxf(charge_kg, 0.05), 1.0 / 3.0)
 	var r2 := sqrt(root)
 	age = 0.0
 	var radius := clampf(1.5 * root, 0.9, 4.0)
 	_dust_color = DEFAULT_DUST
 	if fire_enabled:
-		_inject(at, radius * 0.8, 0.0, 2.0, 18.0 * r2, 0.0, Vector3.ZERO, 0.4)
+		_blast_fire = BLAST_FIRE_HOLD
+		_blast_fade = BLAST_FIRE_FADE
+		_inject(at, radius * 0.8, 0.0, 1.0 + BLAST_FIRE_GAIN, 18.0 * r2, 0.0, Vector3.ZERO, 0.4)
 	_inject(at, radius, 0.5, 1.0, 14.0 * r2, 0.0, Vector3.ZERO, 3.2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(at) + 33
@@ -1165,6 +1235,8 @@ func add_airburst(at: Vector3, ground: Vector3, charge_kg: float, dust_color: Co
 		var dir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.7, 0.8), rng.randf_range(-1.0, 1.0)).normalized()
 		_inject(at + dir * radius * 0.7, radius * rng.randf_range(0.5, 0.75), 0.3, 0.6, -1.0, 0.0,
 			dir * rng.randf_range(6.0, 10.0) * r2, rng.randf_range(2.0, 3.0))
+	if mushroom > 0.0:
+		_add_fire_mushroom(at - Vector3.UP * 0.6, root, radius, mushroom, dust_color, 1.0, 1.2, false)
 	# La metralla levanta polvo donde pega.
 	for p in hits:
 		_dust_color = dust_color
@@ -1262,7 +1334,15 @@ func _step_emitters() -> void:
 		vel.y -= EMITTER_GRAVITY * (e[13] if plume else 1.0) * dt
 		var to := pos + vel * dt
 		if solids != null:
+			# JUG-304: sin presupuesto para lo sólido, este chorro espera un paso donde está.
+			solids.thrift(true)
 			to = solids.sweep(pos, vel * dt)
+			if solids.thrift(false):
+				e[7] -= dt
+				e[9] -= STEP_SECONDS
+				_emitters[i] = e
+				i += 1
+				continue
 			if solids.hit_normal != Vector3.ZERO:
 				vel = vel.bounce(solids.hit_normal) * 0.2
 		var fade := 1.0 - e[7] / e[6]
@@ -1363,7 +1443,7 @@ func _take_chunks() -> Array:
 	if _chunk_frame != Engine.get_process_frames():
 		_chunk_frame = Engine.get_process_frames()
 		_chunk_spent = 0
-	var left := CHUNK_BUDGET_USEC - _chunk_spent
+	var left := int(CHUNK_BUDGET_USEC * SolidField.effort()) - _chunk_spent
 	while Time.get_ticks_usec() - t0 < left:
 		var c: Vector3i
 		if not _urgent_chunks.is_empty():
@@ -1453,6 +1533,7 @@ func _process_volume(delta: float) -> void:
 	if flat_wind.length() > 0.01:
 		_material.set_shader_parameter("wind_dir", flat_wind.normalized())
 	_material.set_shader_parameter("phosphorus", 1.0 if phosphorus else 0.0)
+	_material.set_shader_parameter("fire_broken", fire_broken)
 	# Mechones del fósforo: cuelgan de las estelas y el viento los inclina.
 	_material.set_shader_parameter("fiber_dir", (flat_wind * 0.4 + Vector3.UP).normalized())
 	_material.set_shader_parameter("tint", _tint_textures[_parity.y])
@@ -1533,7 +1614,8 @@ func _simulate(n: int, clear: bool, clear_buffer: bool, uploads: Array, injects:
 		_dispatch(cl, Mode.PROJECT)
 		_parity.x ^= 1
 		_dispatch(cl, Mode.ADVECT_SCA, Vector4(COOL_SECONDS, SMOKE_LIFE, DUST_FALL, DUST_LIFE),
-			Vector4(dense, DENSE_FROM, DENSE_FULL, FIRE_SECONDS))
+			Vector4(dense, DENSE_FROM, DENSE_FULL, _blast_fade if _blast_fire > 0.0 else FIRE_SECONDS))
+		_blast_fire -= STEP_SECONDS
 		_parity.y ^= 1
 	# La luz, una vez por tanda de pasos (sobre el humo ya movido).
 	_dispatch(cl, Mode.LIGHT, Vector4(_sun_dir.x, _sun_dir.y, _sun_dir.z, 0.0),
@@ -1552,7 +1634,7 @@ func keep_soot_black() -> void:
 func soot_grey_rate() -> float:
 	if not soot_greying or _sim_time - _vehicle_soot_at < SOOT_HOLD_SECONDS:
 		return 0.0
-	return 1.0 / SOOT_GREY_SECONDS
+	return 1.0 / (SOOT_GREY_SECONDS * (MUSHROOM_BLACK if fire_broken > 0.0 else 1.0))
 
 
 ## JUG-288: presión en el lugar (siempre en _prs[0]), media rejilla por pasada.

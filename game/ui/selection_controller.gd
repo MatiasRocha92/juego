@@ -124,7 +124,7 @@ static func building_at_hit(candidates: Array[Building], hit: Dictionary) -> Bui
 		return null
 	var probe: Vector3 = hit["position"] - (hit["normal"] as Vector3) * WALL_PROBE
 	for building in candidates:
-		if building.contains(hit["position"]) or building.contains(probe):
+		if building.contains(hit["position"]) or building.contains(probe) or building.entrance_at(hit["position"]) != Building.OUTSIDE:
 			return building
 	return null
 

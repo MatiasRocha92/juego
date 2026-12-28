@@ -4,6 +4,22 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## Artillería sobre casas y nombres (JUG-304 y 305, 27/12/2026)
+
+1. En un mapa con casas, F1 y clic sobre una: tiene que caer sin que el juego se trabe.
+2. Elige un escuadrón: el único nombre es el del líder; la lista dice «Líder», «Soldado 2»…
+3. Elige un soldado solo: sale su nombre. Nadie lo repite.
+
+## HUD: unidad, infantería y comandante (JUG-301 a 303, 27/12/2026)
+
+1. Elige un escuadrón: arriba a la derecha de la ficha salen distintivo, jerarquía y nombre del jefe (solo el suyo, JUG-305).
+2. Elige el Bradley: se ve en alambre. Pégale con las teclas de prueba y mira cómo cambian de color las piezas.
+3. MARCHA, SIGILO y clic en el campo: van en sigilo y la tecla lo sigue diciendo.
+4. G y clic a menos de 30 m: uno solo lanza. Lejos, el círculo se pone rojo y dice por qué. Esc cancela.
+5. Pon un escuadrón en APOYO (F) mirando al enemigo y haz avanzar a otro: suprime solo mientras el otro se mueve.
+6. Bajo fuego, B: salen todos corriendo hacia atrás.
+7. F1, F4 y F5, y clic: artillería, morteros y humo. Pausa el juego: la barra de espera se detiene.
+
 ## Municiones e imagen de la mira (JUG-300, 27/12/2026)
 
 1. Elige el Bradley, V. Teclas 1 a 5: HE, AP, SABOT, COAX y TOW. Cada una descuenta lo suyo.
@@ -803,6 +819,76 @@ Los conos medidos se registran en la prueba `test_weapon_stability`: andar táct
 
 Captura reproducible `logs/jug010/capture/carry_pace.png`: encarar desde 3,5 m/s y esprintar desde encare. Etiquetas son datos de simulación. Sin nuevos clips, mandos de guardia ni posición recogida; el pulido de apoyo de pies durante subida del arma queda para F2.
 
+## JUG-306 — Casas rurales nuevas (27/12/2026)
 
+1. Abrir el creador, poner varias casas de cada tipo y cambiar la semilla: cambian paredes, tejado, ventanas y molduras.
+2. Bajar de planta en una de dos pisos: se ocultan sus ventanas, el tejado y los canalones.
+3. Probar el mapa y tirar artillería (F1) a una casa: las molduras y los canalones caen con la pared que los sostiene.
 
+## JUG-308 — Entradas de las bodegas (27/12/2026)
 
+1. En el creador, poner varias «Bodega (pogreb)» y cambiar la semilla: salen cuellos angostos y frentes con montículo, con distintos materiales.
+2. Ponerlas en una ladera con distintos giros: la puerta queda a ras del suelo.
+3. Probar el mapa y mandar un soldado adentro: abre la puerta, baja y despeja. Mandar otro arriba del montículo: sube.
+
+## JUG-309 — Bodegas jugables y destructibles (27/12/2026)
+
+1. Con un escuadrón elegido, clic derecho en la puerta, el techo de la entrada o el montículo: bajan y despejan. Con Ctrl + clic derecho en el montículo, se quedan arriba.
+2. Tirar artillería (F1) a la entrada: se rompen paredes, techo y puerta.
+3. Tirar varias veces al montículo: queda un cráter que no se hace más hondo. Al octavo impacto directo de 152 mm cae el techo.
+4. Mandar soldados al pozo: bajan y suben por la rampa del fondo.
+5. Volver a tirar dentro del pozo: se rompen las paredes y se ve la tierra de atrás.
+
+## JUG-315 — Hongo de fuego, destello nocturno y fósforo (28/12/2026)
+
+1. Pide artillería y morteros de día: destello, hongo de fuego que el humo negro se va comiendo y columna negra.
+2. Lo mismo desde un vehículo con V y N hasta NOCHE: bola blanca, el resto de la pantalla casi negro, y se recupera en unos segundos.
+3. En NOCHE, tira las granadas de humo del Bradley: los pedazos de fósforo brillan y titilan, y la cortina se ilumina desde abajo.
+4. De día, el fósforo se ve como siempre.
+
+## JUG-314 — Cámara nocturna del artillero (28/12/2026)
+
+1. Elige un vehículo, entra con V y pulsa N hasta NOCHE: la imagen es verde oscura y se distinguen casas, vehículos y soldados.
+2. Tira HE al suelo y a un vehículo: fogonazo blanco que encandila, reflejo debajo y chispas con disco que titilan.
+3. Pide artillería delante: la imagen se vela, después queda más oscura y se recupera en unos segundos.
+4. Mira un vehículo ardiendo: llama blanca con un halo que tiembla.
+5. Pulsa N para pasar a día y a térmica, y sal con V: el mapa se ve como siempre.
+
+## JUG-313 — Artillería como flash y chispas de los HE (28/12/2026)
+
+1. Pide artillería (F1) sobre campo abierto: tiene que verse un fogonazo blanco muy corto y después solo tierra y humo.
+2. Con un Bradley (munición HEI), un BTR o un BMP, tira al pasto, a un camino de hormigón, al barro, a una pared y a otro vehículo. Cada impacto suelta chispas blancas, con otra forma según el lugar.
+3. Tira una ráfaga al mismo punto: dos impactos seguidos no tienen la misma forma y la cantidad de chispas se mantiene.
+4. Mira la ráfaga desde la vista del artillero (V) y desde arriba: no debe haber tirones.
+
+## JUG-312 — Escombros con peso y apoyo (28/12/2026)
+
+1. Pon una «Bodega (pogreb)» y derrúmbala con artillería de 152 mm (F1). Sigue tirando alrededor del pozo: los escombros del borde caen adentro, sin quedar en fila en el aire.
+2. Antes de derrumbarla, rompe la entrada y mira la escalera desde adentro: por debajo está hueca y ahí también caen cascotes.
+3. Tira varias veces sobre el tejado de una casa: los cabios que pierden la cumbrera caen y el faldón se hunde.
+4. Tira cerca de escombros ya posados: se levantan y los más cercanos se parten.
+5. Deja un vehículo pegado a la casa mientras se derrumba: los escombros no lo vuelcan.
+
+## JUG-311 — Casas sin pedazos en el aire y escalera de la bodega (27/12/2026)
+
+1. Tira artillería (F1) sobre una casa, varias veces. Cuando se asienta, no debe quedar ningún trozo de viga, techo, marco ni puerta en el aire.
+2. Haz un agujero en una pared baja: la pared de encima se sostiene si el agujero es angosto.
+3. Tira dos o tres veces sobre la entrada de una bodega y otra más dentro del hueco: los peldaños y el pasamanos se rompen y queda tierra debajo.
+4. Manda un soldado abajo: tiene que poder bajar por la parte rota, si no la tapan los escombros.
+
+## JUG-310 — Nada flota en las bodegas rotas (27/12/2026)
+
+1. Tirar artillería (F1) a la entrada de una bodega: los cascotes bajan por el hueco y quedan en los peldaños.
+2. Mandar un soldado abajo para ver la bóveda: no se ven cascotes en el aire sobre la escalera.
+3. Tirar al montículo hasta que caiga el techo: la pared del cuello de ese lado cae al pozo y no queda tierra ni losa en el aire.
+4. Tirar al pozo: los cascotes que estaban sobre las losas vuelven a caer.
+
+## JUG-316 — La hora del día (28/12/2026)
+
+1. En un mapa, aprieta O. Mueve la barra y prueba los botones: cambian el sol, las sombras, el cielo y el reloj de arriba.
+2. Cierra el panel y mantén «.» o «,»; con Mayús va más despacio. Repite en pausa y desde la mira del artillero (V).
+3. Botón «Noche»: se distinguen soldados, casas y caminos; las marcas de selección no encandilan. Prueba «Luz de la luna» en cero.
+4. De noche, F7 y F1: la explosión alumbra el suelo. Mira también la cámara de día, la térmica y la nocturna (N).
+5. «El tiempo pasa»: 10 minutos por segundo. El sol recorre el cielo sin tirones ni saltos de sombra.
+6. Mayús + F12: la hora elegida se conserva.
+7. Laboratorio de vehículos: lo mismo; el suelo no tiene manchas negras a ninguna hora.

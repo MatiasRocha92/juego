@@ -13,7 +13,6 @@ var _hud: BmisHud
 
 
 func run() -> void:
-	HudSettings.persistent = false
 	var map := MapData.create(128, "bmis_prueba")
 	map.display_name = "Prueba"
 	map.add_road("dirt", 4.0, PackedVector2Array([Vector2(-60, 20), Vector2(60, 24)]))
@@ -36,7 +35,6 @@ func run() -> void:
 	await _h.close_lab()
 	await _h.dispose()
 	check(not tree.paused, "cerrar la partida no deja el juego en pausa")
-	HudSettings.persistent = true
 
 
 func _check_layout() -> void:
@@ -52,10 +50,10 @@ func _check_layout() -> void:
 		"monitor: MAPA encendida; ARTILLERO y DRONE sin señal, apagadas")
 	check(not _hud.state.select_source(BmisState.Source.DRONE) and _hud.state.source == BmisState.Source.MAP, "no se puede elegir una señal que no existe")
 	check(BmisActionMatrix.PAGES.values().all(func(page: Array) -> bool: return page.size() == 12) and _visible_keys() == 12,
-		"cada página de la matriz tiene 12 teclas y se ve una sola")
+		"cada página de la matriz tiene 12 lugares y se ve una sola")
 	var without_icon := PackedStringArray()
 	for id in _hud.matrix.keys:
-		if _hud.matrix.keys[id].icon == null and id != "vehicle_back":
+		if _hud.matrix.keys[id].icon == null and not id.ends_with("_back"):
 			without_icon.append(id)
 	check(without_icon.is_empty(), "todas las teclas tienen icono (%s)" % without_icon)
 
@@ -93,6 +91,14 @@ func _check_soldiers() -> void:
 	await _frames(2)
 	check(panel.readout.members.size() == 3 and is_equal_approx(panel.readout.integrity, 1.0) and panel.readout.title.contains("3 SOLDADOS"),
 		"escuadrón elegido: %s, %d renglones" % [panel.readout.title, panel.readout.members.size()])
+	# JUG-305: del escuadrón se ve un solo nombre, el del líder; con un soldado solo, el suyo.
+	var leader := _lab.squads.leader_of(_lab.squads.squad_of(_lab.player_units[0].entity_id))
+	var rows := panel.readout.members.map(func(row: Array) -> String: return str(row[0]) + ("" if row[4] else str(row[5])))
+	var named := _lab.player_units.any(func(unit: Soldier) -> bool: return rows.any(func(row: String) -> bool: return row.contains(unit.identity.last_name)))
+	check(" ".join(panel.readout.name_lines) == leader.identity.full_name() and not named, "en la ficha, solo el nombre del líder: %s %s" % [leader.identity.full_name(), rows])
+	var other: Soldier = _lab.player_units.filter(func(unit: Soldier) -> bool: return unit != leader)[0]
+	var alone := UnitReadout._of_soldiers([other] as Array[Soldier], _lab.cover, _lab.squads)
+	check(" ".join(alone.name_lines) == other.identity.full_name() and alone.name_label == "SOLDADO", "un soldado elegido solo: el suyo (%s)" % other.identity.full_name())
 	_press(_hud.matrix.keys["hold_fire"])
 	await _frames(2)
 	check(_lab.player_units[0].fire_stance == Soldier.FireStance.HOLD_FIRE and _hud.matrix.keys["hold_fire"].lit and not _hud.matrix.keys["fire_at_will"].lit,
@@ -100,7 +106,7 @@ func _check_soldiers() -> void:
 	_h.key(KEY_H)
 	await _frames(20)
 	check(_hud.matrix.keys["fire_at_will"].lit and not _hud.matrix.keys["hold_fire"].lit, "la tecla H y la matriz muestran lo mismo")
-	check(_hud.matrix.keys["cqb"].disabled and _hud.matrix.keys["cqb"].tooltip_text.contains("todavía"), "lo que no está conectado se ve apagado y lo dice")
+	check(_hud.matrix.keys.values().all(func(key: BmisKey) -> bool: return not key.tooltip_text.contains(BmisActionMatrix.NOT_YET)), "no queda ninguna tecla sin conectar")
 
 
 func _check_vehicle() -> void:
@@ -108,7 +114,7 @@ func _check_vehicle() -> void:
 	_lab.selection._apply([] as Array[Soldier], [v] as Array[TrackedVehicle])
 	await _frames(2)
 	var panel := _hud.unit_panel
-	check(panel.readout.vehicle == v and panel.schematic.visible and panel.readout.status == "OPERATIVO", "vehículo elegido: su dibujo y «OPERATIVO»")
+	check(panel.readout.vehicle == v and panel.wireframe.visible and panel.readout.status == "OPERATIVO", "vehículo elegido: su dibujo y «OPERATIVO»")
 	check(is_equal_approx(panel.readout.integrity, 1.0), "sano: integridad 100 %%")
 	v.damage_model._damage_component_raw("transmission", 9999.0)
 	panel.refresh()
@@ -168,9 +174,13 @@ func _check_vehicle() -> void:
 	check(_lab.selection.selected_vehicles().is_empty() and matrix.page == BmisActionMatrix.INFANTRY, "con solo el vehículo, < BACK lo suelta")
 	_press(keys["squads"])
 	await _frames(12)
-	check(_lab.squad_panel.visible and keys["squads"].lit, "ESCUADRONES abre la lista")
-	_press(keys["squads"])
+	check(matrix.page == BmisActionMatrix.SQUADS and not keys["squads_list"].disabled, "ESCUADRONES abre su página")
+	_press(keys["squads_list"])
+	await _frames(2)
+	check(_lab.squad_panel.visible and keys["squads_list"].lit, "LISTA abre la lista")
+	_press(keys["squads_list"])
 	check(not _lab.squad_panel.visible, "y la cierra")
+	_press(keys["squads_back"])
 	_lab.selection._apply([] as Array[Soldier], [v] as Array[TrackedVehicle])
 	await _frames(2)
 
@@ -185,12 +195,13 @@ func _check_dock_blocks_clicks() -> void:
 
 func _check_keys_and_menu() -> void:
 	var menu := _lab.game_menu
-	var children := _lab.get_child_count()
 	for key: Key in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5]:
 		_h.key(key)
 	await _frames(2)
-	check(is_instance_valid(_lab) and not _lab.sight_debug.show_all and not _lab.cover_debug.visible and _lab.get_child_count() == children,
-		"F1–F5 ya no hacen nada de prueba (quedan para el comandante)")
+	check(is_instance_valid(_lab) and not _lab.sight_debug.show_all and not _lab.cover_debug.visible and _lab.target_picker.is_armed("support_smoke_screen"),
+		"F1–F5 son del comandante: la última deja lista la cortina de humo")
+	_h.key(KEY_ESCAPE)
+	check(_lab.target_picker.request == null and not _lab.selection.selected_vehicles().is_empty(), "Esc la cancela sin soltar la selección")
 	_h.key(KEY_F11, true)
 	check(_lab.cover_debug.visible and not _lab.threat_map_view.visible, "Mayús + F11: coberturas, sin tocar la vista de F11")
 	_h.key(KEY_F11, true)
@@ -236,7 +247,8 @@ func _loose_buttons() -> PackedStringArray:
 	var out := PackedStringArray()
 	for node in _lab.find_children("*", "BaseButton", true, false):
 		var button := node as BaseButton
-		if button.is_visible_in_tree() and not _hud.dock.is_ancestor_of(button) and button != _hud.tools_button:
+		if button.is_visible_in_tree() and not _hud.dock.is_ancestor_of(button) and button != _hud.tools_button \
+				and not _hud.commander.is_ancestor_of(button):
 			out.append(str(button.get_path()).right(60))
 	return out
 

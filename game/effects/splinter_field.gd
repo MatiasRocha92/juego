@@ -134,9 +134,7 @@ static func _color_of(mesh_node: MeshInstance3D) -> Color:
 	var material := mesh_node.material_override
 	if material == null and mesh_node.mesh != null:
 		material = mesh_node.mesh.surface_get_material(0)
-	if material is StandardMaterial3D:
-		return (material as StandardMaterial3D).albedo_color
-	return Color(0.45, 0.35, 0.25)
+	return HouseSurfaces.color_of(material, Color(0.45, 0.35, 0.25))
 
 
 func count() -> int:

@@ -51,6 +51,10 @@ extends Resource
 @export var devastation_face_chance: float = 0.5
 @export var devastation_torso_chance: float = 0.6
 
+## JUG-315 (D629): hongo de fuego y humo negro que queda tras el destello, como parte del tamaño que le toca por su carga
+## visual (1: artillería). 0: solo destello.
+@export var fire_mushroom: float = 0.0
+
 ## JUG-105 (D295, F8-7): cráter que deja en el terreno de un mapa (CraterService, TerrainCrater):
 ## cuenco de `crater_radius` m que baja `crater_depth` m en el centro, con borde levantado. 0: sin
 ## cráter. Valores de juego aproximados a los reales (suelo blando), a ajustar en el laboratorio.
@@ -75,6 +79,9 @@ extends Resource
 ## JUG-287: solo aspecto. Explosión de misil (MissileBurst): fuego, chispas y humo oscuro en vez de tierra lanzada; lo que
 ## sale sigue la inercia del misil.
 @export var missile_blast: bool = false
+## JUG-313: proyectil HE de cañón automático o lanzagranadas de vehículo: en vez de la explosión de tierra se ven el
+## fogonazo y las chispas (HeBurstFx, los pone quien dispara), tierra que salta y un humo chico.
+@export var shell_burst: bool = false
 
 ## JUG-262: espoleta de proximidad (estallido en el aire): a cuántos metros sobre el suelo revienta. 0: al tocar.
 ## En el aire no hay cráter (CraterService deja una marca de esquirlas en el suelo) y la metralla sale sobre todo

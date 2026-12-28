@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SupportCallDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/combat/support_call_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/definitions/weapons/explosive_mortar_82.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+call_id = "mortars"
+title = "MORTEROS"
+icon = "mortars"
+help = "Ocho granadas de 82 mm repartidas en la zona. Llegan antes que la artillería y se repiten más seguido."
+hotkey = 4194335
+kind = 0
+explosive = ExtResource("2")
+rounds = 8
+spread_m = 14.0
+interval_s = 0.8
+cooldown_s = 75.0
+delay_s = 0.0
+lasts_s = 60.0

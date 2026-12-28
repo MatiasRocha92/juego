@@ -15,6 +15,8 @@ render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, blend_p
 uniform sampler3D vdb_tex : filter_linear, repeat_disable;
 uniform sampler3D noise_tex : filter_linear, repeat_enable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform float frames = 32.0;
 uniform float layers = 64.0;
 // JUG-244: 112 → 168 pasos (menos grano).
@@ -22,6 +24,7 @@ uniform int max_steps = 168;
 uniform vec3 sun_direction = vec3(0.3, 0.8, 0.5);
 uniform vec3 sun_color = vec3(1.0, 0.96, 0.9);
 uniform vec3 sky_color = vec3(0.32, 0.36, 0.42);
+global uniform vec3 day_ambient;
 // Fracción de la luz que devuelve el humo (hollín: poca).
 // JUG-245: 0,2 → 0,06: al explotar el humo de la bola se veía gris claro al sol; el usuario lo quiere negro.
 uniform float smoke_albedo = 0.06;
@@ -153,7 +156,7 @@ void fragment() {
 			// Solo lo que arde bien brilla fuerte: donde hay humo y pocas llamas queda hollín oscuro (los bolsones negros
 			// de las fotos); con todo brillando parejo la bola era un bollo naranja.
 			float burn = smoothstep(0.3, 0.78, temp);
-			vec3 emit = fire_color(temp) * flame_emission * fire_gain * (0.15 + 1.85 * min(temp, 1.0) * min(temp, 1.0)
+			vec3 emit = fire_color(temp) * flame_emission * fire_gain * max(night_gain, 1.0) * (0.15 + 1.85 * min(temp, 1.0) * min(temp, 1.0)
 				+ 1.5 * max(temp - 1.0, 0.0)) * burn;
 			float sigma_f = fl * flame_sigma * 4.0;
 			float sigma_s = dens * smoke_sigma;
@@ -162,9 +165,9 @@ void fragment() {
 			// teñido de naranja (lo ilumina el fuego desde adentro).
 			float sun = sigma_s > 0.02 ? sun_transmit(p01, box_m) : 1.0;
 			float glow = clamp(vdb(p01 - vec3(0.0, 0.04, 0.0)).y * 3.0, 0.0, 1.0) * fade;
-			vec3 ambient = sky_color * mix(0.35, 1.0, smoothstep(0.0, 0.7, p01.y));
+			vec3 ambient = sky_color * day_ambient * mix(0.35, 1.0, smoothstep(0.0, 0.7, p01.y));
 			vec3 smoke = soot_color + smoke_albedo * (sun_color * sun * 0.55 + ambient) * mix(0.25, 1.0, smoothstep(0.05, 0.6, p01.y))
-				+ fire_color(0.4) * glow * 0.6 * fire_gain;
+				+ fire_color(0.4) * glow * 0.6 * fire_gain * max(night_gain, 1.0);
 			vec3 lit = (emit * sigma_f + smoke * sigma_s) / max(sigma, 0.0001);
 			float absorb = 1.0 - exp(-sigma * step_len);
 			color += transmittance * absorb * lit;

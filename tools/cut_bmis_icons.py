@@ -14,10 +14,10 @@ TILE_Y = [267, 741, 1214, 1689]
 INSET, SIDE = 9, 140
 # Por fila de la lámina: columna → icono.
 SHEET = {
-    0: {0: "fast_march", 1: "hold_fire", 2: "fire_at_will", 3: "cqb", 4: "heal", 5: "retreat", 6: "cover", 7: "support", 8: "suppress"},
+    0: {0: "fast_march", 1: "hold_fire", 2: "fire_at_will", 3: "cqb", 4: "heal", 5: "retreat", 6: "cover", 7: "support", 8: "suppress", 9: "march_stealth"},
     1: {3: "weapon", 4: "smoke_salvo", 5: "repair", 8: "escort", 9: "dismount"},
-    2: {6: "missile"},
-    3: {4: "smoke"},
+    2: {0: "artillery", 2: "strike_drone", 5: "mortars", 6: "missile"},
+    3: {0: "recon_drone", 4: "smoke", 9: "merge"},
 }
 GREEN, ORANGE, RED = np.array([164, 199, 132.0]), np.array([242, 158, 66.0]), np.array([226, 78, 58.0])
 
@@ -216,6 +216,22 @@ def main():
     paste(icon, shape(ring(50), RED), 0, 0)
     paste(icon, shape([(46, 46), (94, 46), (94, 94), (46, 94)], np.array([236, 232, 224.0])), 0, 0)
     store("stop", icon)
+
+    # Marcha normal: el del repliegue, solo. Apuntando: el de adelante del asalto.
+    store("march_normal", part(tile(src, 5, 0), 70, 18, 132, 128))
+    store("march_aim", part(tile(src, 7, 0), 46, 48, 134, 132))
+
+    # Rescate: la cruz y el que corre.
+    icon = blank_canvas()
+    paste(icon, cross_full, 0, 0, 0.72)
+    paste(icon, tint(runner, GREEN), 66, 26, 1.0, 3.5)
+    store("rescue", icon)
+
+    # Entrada agresiva: la puerta con un estallido.
+    icon = shape([(66, 134), (66, 8), (134, 8), (134, 134), (126, 134), (126, 16), (74, 16), (74, 134)], ORANGE)
+    burst = part(tile(src, 6, 3), 24, 10, 122, 76)
+    paste(icon, tint(burst, RED), 28, 36, 1.0, 3.0)
+    store("breach", icon)
 
     # Escuadrones: tres en fila, el del repliegue.
     walker = part(tile(src, 5, 0), 70, 18, 132, 128)

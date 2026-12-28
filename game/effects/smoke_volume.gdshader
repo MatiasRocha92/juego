@@ -19,10 +19,14 @@ uniform sampler3D light : filter_linear, repeat_disable;
 // suelo de cada explosión, mezclado por el fluido. Sin color, el de siempre.
 // JUG-138 (D332): a = parte blanca del humo claro (granada de humo) premultiplicada por el humo (canal r).
 uniform sampler3D tint : filter_linear, repeat_disable;
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform vec3 volume_size = vec3(32.0, 24.0, 32.0);
 uniform vec3 sun_direction = vec3(0.3, 0.8, 0.5);
 uniform vec3 sun_color = vec3(1.0, 0.96, 0.9);
 uniform vec3 sky_color = vec3(0.55, 0.62, 0.72);
+// JUG-316: luz del cielo a esta hora (DayCycle; 1 = de día).
+global uniform vec3 day_ambient;
 uniform vec3 smoke_albedo = vec3(0.5, 0.48, 0.45);
 // JUG-138: humo de la granada de humo (blanco, muy denso).
 // JUG-218: gris beige cálido (dibujos/humo-de-frente.jpg, humo-desplegado.webp; antes 0,8/0,8/0,78), con
@@ -73,6 +77,9 @@ uniform vec3 fire_color = vec3(1.0, 0.32, 0.03);
 uniform float fire_strength = 6.0;
 uniform float fire_glow = 7.0;
 uniform vec3 fire_hot_color = vec3(1.0, 0.66, 0.24);
+// JUG-315: 1 en el volumen con un hongo de fuego: las llamas se rompen en manchas, con hollín negro entre medio, y se
+// apagan de a pedazos.
+uniform float fire_broken = 0.0;
 uniform float detail = 0.32;
 uniform int max_steps = 96;
 // JUG-260: el polvo y el hollín de las explosiones también en rulos con sombra propia (antes, lisos: «parece líquido,
@@ -288,6 +295,17 @@ void fragment() {
 			lumps = mix(lumps, mix(0.32, 1.25, smoothstep(0.3, 0.72, rolls)), blast);
 			this_step = detail_step;
 		}
+		float flames = 0.0;
+		if (fire_broken > 0.0 && f.y > 1.0) {
+			vec3 pf = p + vec3(0.0, -TIME * 1.6, 0.0);
+			float n = noise_t(pf * 0.55) * 0.5 + noise_t(pf * 1.35 + 4.7) * 0.32 + noise_t(pf * 3.3 + 9.1) * 0.18;
+			n = clamp((n - 0.5) * 2.0 + 0.5, 0.0, 1.0);
+			float heat = clamp(f.y - 1.0, 0.0, 1.6);
+			// Cuanto menos calor queda, menos crestas siguen ardiendo.
+			float left = 1.0 - clamp(heat * 0.66, 0.0, 0.7);
+			flames = smoothstep(left - 0.12, left + 0.22, n) * clamp(0.45 + heat * 0.6, 0.0, 1.0);
+			f.a += (1.0 - flames) * min(heat, 1.0) * fire_broken * 1.4;
+		}
 		float s_smoke = f.r * smoke_extinction * mix(1.0, mix(white_extinction, 1.0, phosphorus), billow);
 		float s_soot = f.a * soot_extinction;
 		float s_dust = f.b * dust_extinction;
@@ -315,15 +333,15 @@ void fragment() {
 			// JUG-263: los colores del polvo son de pantalla (sRGB, como las texturas del suelo); la luz se suma en lineal.
 			// Usados tal cual el polvo salía casi blanco al sol.
 			vec3 dust_albedo = pow(dust_dry, vec3(dust_gamma)) * dust_gain * mix(1.0, dust_wet_factor, wet);
-			vec3 albedo = (smoke_color * s_smoke + soot_albedo * s_soot + dust_albedo * s_dust) / sigma;
+			vec3 albedo = (smoke_color * s_smoke * mix(1.0, 0.45, fire_broken * s_soot / sigma) + soot_albedo * mix(1.0, 0.45, fire_broken) * s_soot + dust_albedo * s_dust) / sigma;
 			// JUG-218: el humo blanco tapado por encima queda oscuro y cálido (luz del suelo), no gris azulado.
 			vec3 ambient = mix(sky_color * (0.35 + 0.45 * sky_light),
 				mix(white_bounce, sky_color, sky_light) * (mix(white_ambient_min, 0.55, phosphorus) + 0.7 * sky_light), white * s_smoke / sigma);
-			vec3 lit = albedo * (sun_color * sun_light * 1.15 * sun_k * sun_phase + ambient * sky_k);
+			vec3 lit = albedo * (sun_color * sun_light * 1.15 * sun_k * sun_phase + ambient * day_ambient * sky_k);
 			// JUG-128: el fuego de dentro ilumina el polvo y el hollín que lo envuelven (naranja).
 			float glow = clamp(lit_amount.b, 0.0, 1.5);
 			vec3 glow_rgb = mix(fire_color, fire_hot_color, smoothstep(0.6, 1.4, glow));
-			lit += glow_rgb * glow * fire_glow * (0.3 + 0.7 * albedo.r / 0.5);
+			lit += glow_rgb * glow * fire_glow * max(night_gain * 0.6, 1.0) * (0.3 + 0.7 * albedo.r / 0.5);
 			float absorb = 1.0 - exp(-sigma * this_step);
 			color += transmittance * absorb * lit;
 			transmittance *= 1.0 - absorb;
@@ -332,12 +350,19 @@ void fragment() {
 		// se ve a través del polvo que tiene delante (lo atenúa la transmitancia), roto en bolsones por un
 		// ruido: el corazón amarillo claro, los bordes naranja y rojo oscuro.
 		if (f.y > 1.0) {
+			if (fire_broken > 0.0) {
+				vec3 broken_rgb = mix(vec3(0.5, 0.05, 0.005), fire_color, smoothstep(0.05, 0.5, flames));
+				broken_rgb = mix(broken_rgb, fire_hot_color, smoothstep(0.6, 1.0, flames));
+				color += transmittance * broken_rgb * flames * flames * fire_strength * max(night_gain, 1.0) * this_step;
+				t += this_step;
+				continue;
+			}
 			float n_fire = noise_t(p * 1.1 + vec3(0.0, -TIME * 2.0, 0.0));
 			float fire = clamp((f.y - 1.0) * (0.55 + 0.9 * n_fire), 0.0, 1.0);
 			vec3 fire_rgb = mix(vec3(0.55, 0.07, 0.01), fire_color, smoothstep(0.0, 0.45, fire));
 			fire_rgb = mix(fire_rgb, fire_hot_color, smoothstep(0.6, 1.0, fire));
 			// La raíz de la transmitancia: el fuego se adivina a través del polvo fino que tiene delante.
-			color += sqrt(transmittance) * fire_rgb * fire * fire * fire_strength * this_step;
+			color += sqrt(transmittance) * fire_rgb * fire * fire * fire_strength * max(night_gain, 1.0) * this_step;
 		}
 		t += this_step;
 	}

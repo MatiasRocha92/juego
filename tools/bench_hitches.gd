@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## JUG-288: tirones (cuadros lentos) al bombardear un monte y al pegar con el TOW, con ventana y tiempo real.
-##   Godot --path . --script res://tools/bench_hitches.gd -- bosque|tow [detalle]
+##   Godot --path . --script res://tools/bench_hitches.gd -- bosque|tow|casa|pueblo|bodega [detalle]
 ## Imprime los cuadros más lentos, la mediana y, con `detalle`, cuánto tarda cada sistema que oye la explosión.
 
 const SHELL_155: ExplosiveDefinition = preload("res://content/definitions/weapons/explosive_artillery_155.tres")
@@ -85,6 +85,8 @@ func _call_all(which: Dictionary, method: String, delta: float) -> void:
 		var key: String = "%s %s" % [which[id][1], method]
 		sums[key] = int(sums.get(key, 0)) + Time.get_ticks_usec() - t0
 	for key: String in sums:
+		if int(sums[key]) > 1500:
+			_marks[key] = int(_marks.get(key, 0)) + int(sums[key])
 		if not _by_script.has(key):
 			_by_script[key] = [0, 0, 0]
 		var e: Array = _by_script[key]
@@ -109,6 +111,16 @@ func _run() -> void:
 			for z in range(-50, 11, 7):
 				map.add_object(kinds[n % kinds.size()], Vector3(x + (n * 7 % 5) - 2, 0, z + (n * 3 % 5) - 2), 37.0 * n)
 				n += 1
+	if mode == "casa":
+		map = (load("res://tools/capture_bmis_hud.gd") as GDScript).build_map()
+	if mode == "bodega":
+		for spot: Vector3 in [Vector3(-8, 0, -14), Vector3(6, 0, -18)]:
+			var item := map.add_object("cellar", spot, 0.0, {"seed": int(spot.x > 0.0)})
+			item.y = MapObjectBuilder.auto_base_height(map, item)
+	if mode == "pueblo":
+		for spot: Vector3 in [Vector3(-14, 0, -8), Vector3(10, 0, -20), Vector3(14, 0, 6)]:
+			map.add_object("house", spot, 0.0, {"seed": int(spot.x) + 100})
+		map.add_road("asphalt", 6.0, PackedVector2Array([Vector2(-94, 4), Vector2(94, -2)]))
 	MapLab.pending_map = map
 	_play = (load("res://content/maps/play/map_play.tscn") as PackedScene).instantiate() as MapLab
 	root.add_child(_play)
@@ -124,6 +136,8 @@ func _run() -> void:
 		await process_frame
 	print("[tirones] %s: %d árboles" % [mode, n])
 	# Para aislar costos: sin humo volumétrico, sin quebrar árboles, sin chispas y tierra.
+	if args.has("sinhud"):
+		_play.bmis.visible = false
 	if args.has("sinhumo"):
 		_play.explosions.smoke = null
 	if args.has("sinquebrar"):
@@ -154,6 +168,150 @@ func bosque() -> void:
 		_marks["155 #%d" % shot] = Time.get_ticks_usec() - t0
 		await create_timer(0.7).timeout
 	await create_timer(3.0).timeout
+
+
+## JUG-309: dos bodegas; ocho de 152 en el techo de cada una, hasta que se derrumban.
+func bodega() -> void:
+	var heavy: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_artillery_152.tres")
+	var vaults: Array = _play.structures.structures.filter(func(s: DestructibleStructure) -> bool: return s.vault != null)
+	_play.structures.vault_collapsed.connect(func(_b: Building) -> void: _marks["derrumbe"] = 0)
+	await create_timer(0.5).timeout
+	_frames.clear()
+	for shot in 16:
+		await physics_frame
+		var vault: CellarVault = vaults[shot % 2].vault
+		var x := vault.earth.spec.half.x - 1.1
+		var at := vault.building.to_global(Vector3(x, 3.0 + vault.earth.height_at(x, 0.6), 0.6))
+		var t0 := Time.get_ticks_usec()
+		_play.explosions.detonate(heavy, at, "", false, Vector3(60, -250, -120))
+		_marks["152 #%d" % shot] = Time.get_ticks_usec() - t0
+		_marks["tierra"] = vault.earth.last_start_usec + vault.earth.last_apply_usec
+		await create_timer(0.8).timeout
+	await create_timer(3.0).timeout
+	print("[tirones] derrumbadas: %d" % vaults.filter(func(s: DestructibleStructure) -> bool: return s.vault.is_collapsed).size())
+
+
+## JUG-303: el apoyo de artillería del comandante sobre tres casas y un camino.
+func pueblo() -> void:
+	_play.explosions.exploded.connect(func(_r: ExplosionService.ExplosionReport) -> void: _marks["cae"] = 0)
+	# Para ver qué tirones no son del bombardeo.
+	if OS.get_cmdline_user_args().has("sintiro"):
+		await create_timer(8.0).timeout
+		return
+	_play.support_calls.request(SupportCallService.call_by_id("artillery"), _play.map.on_ground(Vector3(4, 0, -12)), "A", Vector3.FORWARD)
+	await create_timer(22.0).timeout
+
+
+## Lo que más cuesta: ocho proyectiles de 155 en las casas de un pueblo con dos escuadrones y vehículo.
+func casa() -> void:
+	var service := _play.structures
+	_exact = true
+	_stamps()
+	var seen := [service.blast_usec_total, service.solver_usec, _play.nav_rebakes, _compiled()]
+	physics_frame.connect(func() -> void:
+		_marks["pasos"] = int(_marks.get("pasos", 0)) + 1
+		_marks["casas"] = int(_marks.get("casas", 0)) + service.last_physics_usec
+		if service.blast_usec_total != seen[0]:
+			_marks["onda"] = service.blast_usec_total - int(seen[0])
+			seen[0] = service.blast_usec_total
+		if service.solver_usec != seen[1]:
+			_marks["solver"] = int(_marks.get("solver", 0)) + service.solver_usec - int(seen[1])
+			seen[1] = service.solver_usec
+		if _play.nav_rebakes != seen[2]:
+			_marks["horneado"] = _play.last_bake_call_usec
+			seen[2] = _play.nav_rebakes)
+	process_frame.connect(func() -> void:
+		var compiled := _compiled()
+		if compiled != seen[3]:
+			_marks["compila"] = compiled - int(seen[3])
+			seen[3] = compiled
+		for proxy: HouseFarProxy in _proxies:
+			if is_instance_valid(proxy) and proxy.rebuilds != int(_proxies[proxy]):
+				_proxies[proxy] = proxy.rebuilds
+				_marks["lejano"] = proxy.last_rebuild_usec)
+	for proxy in root.find_children("FarProxy", "", true, false):
+		_proxies[proxy] = (proxy as HouseFarProxy).rebuilds
+	var houses := service.structures.filter(func(h: DestructibleStructure) -> bool: return h.building != null)
+	# Que el armado de esta prueba no cuente como tirón.
+	await create_timer(0.5).timeout
+	_frames.clear()
+	var shots := 8
+	for shot in shots:
+		await physics_frame
+		var house: DestructibleStructure = houses[shot % mini(houses.size(), 3)]
+		var box := service._bounds(house)
+		var side := Vector3(-2.0 + 4.0 * (shot % 2), 0.0, box.size.z * (0.3 if shot % 3 == 0 else 0.6))
+		var at := _play.map.on_ground(house.global_transform * (box.get_center() + side))
+		var t0 := Time.get_ticks_usec()
+		_play.explosions.detonate(SHELL_155, at, "", false, Vector3(60, -250, -120))
+		_marks["155 #%d" % shot] = Time.get_ticks_usec() - t0
+		await create_timer(1.4).timeout
+	await create_timer(3.0).timeout
+
+
+## Reparte el cuadro: guiones por paso y por cuadro, motor de física (y navegación) y dibujo.
+class Stamp extends Node:
+	var bench: SceneTree
+	var last: bool = false
+	var other: Stamp
+	var at_physics: int = 0
+	var at_process: int = 0
+
+	func _ready() -> void:
+		process_priority = 100000 if last else -100000
+		process_physics_priority = process_priority
+
+	func _physics_process(_delta: float) -> void:
+		var now := Time.get_ticks_usec()
+		if last:
+			_add("fis_guiones", now - other.at_physics)
+		else:
+			_close(now)
+		at_physics = now
+
+	func _process(_delta: float) -> void:
+		var now := Time.get_ticks_usec()
+		if last:
+			_add("cuadro_guiones", now - other.at_process)
+		else:
+			_close(now)
+		at_process = now
+
+	## El paso anterior terminó: lo que pasó desde su último guion es del motor.
+	func _close(now: int) -> void:
+		if other.at_physics > other.at_process:
+			_add("fis_motor", now - other.at_physics)
+			_add("fis_motor_max", maxi(now - other.at_physics - int(bench._marks.get("fis_motor_max", 0)), 0))
+			other.at_physics = 0
+		elif other.at_process > 0:
+			_add("dibujo", now - other.at_process)
+			other.at_process = 0
+
+	func _add(what: String, usec: int) -> void:
+		bench._marks[what] = int(bench._marks.get(what, 0)) + usec
+
+
+func _stamps() -> void:
+	var first := Stamp.new()
+	var last := Stamp.new()
+	first.bench = self
+	last.bench = self
+	last.last = true
+	first.other = last
+	last.other = first
+	root.add_child(first)
+	root.add_child(last)
+
+
+func _compiled() -> int:
+	var total := 0
+	for kind in 5:
+		total += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS + kind)
+	return total
+
+
+var _proxies: Dictionary = {}
+var _exact: bool = false
 
 
 ## Cuatro misiles contra otro Bradley.
@@ -229,9 +387,12 @@ func _report() -> void:
 	order.sort_custom(func(a: int, b: int) -> bool: return _frames[a][0] > _frames[b][0])
 	for i: int in order.slice(0, 16):
 		var near := {}
-		for k in range(maxi(i - 2, 0), mini(i + 2, _frames.size())):
+		for k in ([i] if _exact else range(maxi(i - 2, 0), mini(i + 2, _frames.size()))):
 			near.merge(_frames[k][3])
-		print("  cuadro %d: %.1f ms (cálculo %.1f, física %.1f) %s" % [i, _frames[i][0] / 1000.0, _frames[i][1], _frames[i][2], near if not near.is_empty() else ""])
+		var at_ms := 0
+		for k in i:
+			at_ms += _frames[k][0]
+		print("  a los %.1f s, cuadro %d: %.1f ms (cálculo %.1f, física %.1f, placa %.1f, dibujo %.1f) %s" % [at_ms / 1000000.0, i, _frames[i][0] / 1000.0, _frames[i][1], _frames[i][2], _frames[i][4], _frames[i][5], near if not near.is_empty() else ""])
 	var ids := _by_script.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool: return _by_script[a][0] > _by_script[b][0])
 	for key: String in ids.slice(0, 22):

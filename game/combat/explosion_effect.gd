@@ -3,8 +3,8 @@ extends Node3D
 
 ## Lo que se ve de una explosión (RTS-025; JUG-120, D314). Solo presentación: el daño ya lo resolvió
 ## ExplosionService y el cráter físico lo pone CraterService (JUG-105).
-## - Destello: una luz muy breve y un núcleo blanco anaranjado (una explosión en tierra casi no tiene
-##   bola de fuego: es tierra y polvo lanzados).
+## - Destello: una luz muy breve y un fogonazo blanco anaranjado (burst_flash.gdshader, JUG-313: el fuego es un flash;
+##   una explosión en tierra casi no tiene bola de fuego: es tierra y polvo lanzados).
 ## - La onda expansiva dibujada (JUG-120) se quitó en JUG-124: costaba rendimiento.
 ## - Chorros de tierra: con GPU los hace el humo volumétrico (SmokeVolumes, `jet_velocities`); sin GPU,
 ##   lenguas de bocanadas con gravedad (JUG-122). Siempre: trocitos estirados por la velocidad
@@ -19,7 +19,14 @@ const DUST_COLOR: Color = Color(0.52, 0.47, 0.4)
 const SOUND_SPEED: float = 343.0
 ## Sacudida de cámara por kg^(1/3) a 10 m; cae con la distancia.
 const SHAKE_PER_ROOT_KG: float = 0.25
-const FIRE_LIGHT_SECONDS: float = 0.45
+## JUG-313: 0,45 → 0,14 (lo que dura ahora el fuego).
+const FIRE_LIGHT_SECONDS: float = 0.14
+const FLASH_SHADER: Shader = preload("res://game/effects/burst_flash.gdshader")
+## Fogonazo: ancho (m por kg^(1/3)), duración (s, más algo por tamaño) y alto respecto del ancho por forma (en el orden de
+## Style).
+const FLASH_M_PER_ROOT: float = 3.6
+const FLASH_CORE_SECONDS: float = 0.1
+const FLASH_TALL: PackedFloat32Array = [1.2, 0.85, 1.7, 1.1, 1.0, 1.1, 1.1, 1.5, 1.4, 0.8]
 const FIRE_LIGHT_COLOR: Color = Color(1.0, 0.45, 0.12)
 ## Luces con sombra: solo desde estos kilos (visuales), y como mucho MAX_SHADOWED explosiones a la vez.
 const SHADOW_MIN_KG: float = 0.3
@@ -102,6 +109,11 @@ var visual_kg: float = 0.0
 var soot: float = 1.0
 var fire: float = 1.0
 var tone: float = 1.0
+## JUG-315: ExplosiveDefinition.fire_mushroom, y dónde está la luz de su fuego (sube con él).
+var mushroom: float = 0.0
+var _fire_seconds: float = FIRE_LIGHT_SECONDS
+var _fire_climb: float = 0.0
+var _fire_from: float = 0.0
 ## JUG-260: hacia dónde venía el proyectil (cero: sin dirección). La mariposa revienta a los costados de la trayectoria
 ## (la vaina se abre de lado) y la tierra sale algo más hacia adelante (FORWARD_BIAS).
 var incoming: Vector3 = Vector3.ZERO
@@ -167,6 +179,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 		fire = own.randf_range(VARY_FIRE.x, VARY_FIRE.y)
 		tone = own.randf_range(VARY_TONE.x, VARY_TONE.y)
 	visual_kg = charge
+	mushroom = definition.fire_mushroom
 	var root := pow(charge, 1.0 / 3.0)
 	# El origen, apenas sobre el suelo y fuera de lo sólido (si el cráter lo dejó dentro).
 	var start := origin + Vector3.UP * 0.3
@@ -181,7 +194,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	flash.light_color = FLASH_COLOR
 	flash.omni_range = 6.0 + 9.0 * root
 	_flash_energy = 4.0 + 4.0 * root
-	flash.light_energy = _flash_energy
+	flash.light_energy = _flash_energy * DayCycle.eye
 	# JUG-132 (D326): el destello y el fuego proyectan sombras de lo que está cerca (paredes, árboles,
 	# soldados), desde un poco más arriba que el estallido para que las sombras caigan hacia fuera.
 	# Solo las explosiones medianas y grandes, y pocas a la vez (cada luz con sombra es cara).
@@ -193,17 +206,20 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	fire_light.light_color = FIRE_LIGHT_COLOR
 	fire_light.omni_range = 5.0 + 6.0 * root
 	_fire_energy = 2.0 + 2.5 * root
-	fire_light.light_energy = _fire_energy
+	fire_light.light_energy = _fire_energy * DayCycle.eye
 	fire_light.shadow_enabled = shadowed
 	add_child(fire_light)
 	fire_light.global_position = start + Vector3.UP * (1.0 + 0.6 * root)
+	if mushroom > 0.0:
+		_fire_seconds = SmokeFluid.MUSHROOM_SECONDS
+		_fire_climb = 2.2 * root * mushroom
+		_fire_from = fire_light.global_position.y
 	if shadowed:
 		_shadowed_lights += 1
 		_holds_shadow = true
-	core = _core_mesh(0.6 + 1.1 * root)
-	core.scale = Vector3(spread, 1.0, spread)
+	core = _core_mesh(FLASH_M_PER_ROOT * root * sqrt(spread), FLASH_CORE_SECONDS + 0.015 * root, float(rng.seed % 1000) * 0.1)
 	add_child(core)
-	core.global_position = start + Vector3.UP * 0.3
+	core.global_position = start + Vector3.UP * 0.75 * root
 	jets = DustPuffs.new()
 	jets.solids = solids
 	jets.top_level = true
@@ -229,17 +245,19 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	start_point = start
 	if airburst:
 		# La bola de un estallido en el aire es redonda y más grande que la de suelo (no la aplasta la tierra).
-		core.scale = Vector3.ONE * 1.4
+		_flash_material.set_shader_parameter("solo_look", FLASH_LOOK)
 		spread = 1.4
 		_spray_airburst(start, root, rng)
 		_shake_camera(origin, root * 0.8)
 		return
 	if definition.missile_blast:
 		burst = MissileBurst.new()
+		_flash_material.set_shader_parameter("solo_look", Vector4(-1.1, FLASH_LOOK.y, FLASH_LOOK.z, FLASH_LOOK.w))
 		burst.build(self, start, root, incoming, carry, rng)
 		_shake_camera(origin, root)
 		return
 	_choose_style(definition.visual_kg(), root, rng)
+	_flash_material.set_shader_parameter("solo_look", Vector4(-FLASH_TALL[style], FLASH_LOOK.y, FLASH_LOOK.z, FLASH_LOOK.w))
 	_throw_dirt(start, root, rng)
 	_shake_camera(origin, root)
 
@@ -441,7 +459,8 @@ func _choose_style(charge: float, root: float, rng: RandomNumberGenerator) -> vo
 
 ## Lo que el fluido de humo necesita para dibujar la forma (SmokeVolumes.add_blast).
 func style_extras() -> Dictionary:
-	return {"style": style, "axis": axis, "column_m": column_m, "forward": forward, "soot": soot, "fire": fire, "tone": tone}
+	return {"style": style, "axis": axis, "column_m": column_m, "forward": forward, "soot": soot, "fire": fire, "tone": tone,
+		"mushroom": mushroom}
 
 
 func style_name() -> String:
@@ -464,20 +483,29 @@ func _widen(dir: Vector3) -> Vector3:
 	return Vector3(flat.x, dir.y, flat.z)
 
 
-func _core_mesh(size: float) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = size * 0.5
-	mesh.height = size
-	mesh.radial_segments = 16
-	mesh.rings = 8
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(1.0, 0.9, 0.7, 1.0)
+## Alto respecto del ancho (negativo sobre el suelo), calidez, brillo y resplandor (burst_flash.gdshader).
+const FLASH_LOOK := Vector4(1.0, 0.45, 1.0, 1.0)
+var _flash_material: ShaderMaterial
+var _core_seconds: float = 0.0
+
+
+## `look_seed`: su variación; no sale del azar de la tierra lanzada, que cambiaría con él.
+func _core_mesh(width: float, seconds: float, look_seed: float) -> MeshInstance3D:
+	_core_seconds = seconds
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	_flash_material = ShaderMaterial.new()
+	_flash_material.shader = FLASH_SHADER
+	_flash_material.set_shader_parameter("solo", true)
+	_flash_material.set_shader_parameter("solo_data", Vector4(0.0, absf(look_seed), width, seconds))
+	_flash_material.set_shader_parameter("solo_look", FLASH_LOOK)
 	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = material
+	instance.mesh = quad
+	instance.material_override = _flash_material
+	# El sombreador lo agranda y lo gira hacia la cámara.
+	instance.custom_aabb = AABB(Vector3.ONE * -width * 1.5, Vector3.ONE * width * 3.0)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.sorting_offset = HeBurstFx.SORT_AHEAD_M
 	return instance
 
 
@@ -503,20 +531,21 @@ func _process(delta: float) -> void:
 		burst.step(delta)
 	var t := clampf(_age / FLASH_SECONDS, 0.0, 1.0)
 	if flash != null:
-		flash.light_energy = _flash_energy * (1.0 - t) * (1.0 - t)
+		flash.light_energy = _flash_energy * DayCycle.eye * (1.0 - t) * (1.0 - t)
 		flash.visible = t < 1.0
 	if fire_light != null:
-		var ft := clampf(_age / FIRE_LIGHT_SECONDS, 0.0, 1.0)
+		var ft := clampf(_age / _fire_seconds, 0.0, 1.0)
+		if _fire_climb > 0.0:
+			fire_light.global_position.y = _fire_from + _fire_climb * ft
 		# Titila un poco mientras se apaga.
-		fire_light.light_energy = _fire_energy * (1.0 - ft) * (0.8 + 0.2 * sin(_age * 70.0))
+		fire_light.light_energy = _fire_energy * DayCycle.eye * (1.0 - ft) * (0.8 + 0.2 * sin(_age * 70.0))
 		fire_light.visible = ft < 1.0
 		if ft >= 1.0:
 			_release_shadow()
 	if core != null:
-		core.visible = t < 1.0
-		core.scale = Vector3(spread, 1.0, spread) * lerpf(0.6, 1.3, t)
-		(core.material_override as StandardMaterial3D).albedo_color.a = 1.0 - t
-	if t >= 1.0 and _age >= FIRE_LIGHT_SECONDS and jets.count() == 0 and streaks.count() == 0 \
+		core.visible = _age < _core_seconds
+		_flash_material.set_shader_parameter("now", _age)
+	if t >= 1.0 and _age >= _fire_seconds and jets.count() == 0 and streaks.count() == 0 \
 			and clods.count() == 0 and impacts.count() == 0:
 		queue_free()
 

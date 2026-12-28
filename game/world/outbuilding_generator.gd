@@ -27,10 +27,10 @@ const WOODPILE: Vector3 = Vector3(0.6, 1.3, 1.8)
 const CRATES: Vector3 = Vector3(0.8, 0.7, 0.8)
 
 const KITCHEN_PALETTES: Array[Dictionary] = [
-	{"wall": Color(0.93, 0.92, 0.87), "trim": Color(0.25, 0.42, 0.68), "plinth": Color(0.3, 0.38, 0.55)},
-	{"wall": Color(0.88, 0.8, 0.55), "trim": Color(0.3, 0.52, 0.34), "plinth": Color(0.4, 0.36, 0.33)},
-	{"wall": Color(0.6, 0.3, 0.22), "trim": Color(0.93, 0.93, 0.9), "plinth": Color(0.35, 0.3, 0.28)},
-	{"wall": Color(0.85, 0.84, 0.8), "trim": Color(0.55, 0.3, 0.25), "plinth": Color(0.45, 0.45, 0.44)},
+	{"surface": "limewash", "wall": Color(0.93, 0.92, 0.87), "trim": Color(0.25, 0.42, 0.68), "plinth": Color(0.3, 0.38, 0.55)},
+	{"surface": "plaster", "wall": Color(0.88, 0.8, 0.55), "trim": Color(0.3, 0.52, 0.34), "plinth": Color(0.4, 0.36, 0.33)},
+	{"surface": "brick", "wall": Color(0.6, 0.3, 0.22), "trim": Color(0.93, 0.93, 0.9), "plinth": Color(0.35, 0.3, 0.28)},
+	{"surface": "brick", "wall": Color(0.85, 0.84, 0.8), "trim": Color(0.55, 0.3, 0.25), "plinth": Color(0.45, 0.45, 0.44)},
 ]
 const KITCHEN_ROOFS: Array[Color] = [Color(0.58, 0.6, 0.57), Color(0.44, 0.46, 0.45), Color(0.24, 0.42, 0.3), Color(0.5, 0.22, 0.17)]
 ## Tablas: gris de madera vieja, parda, verde gastada; ladrillo.
@@ -68,6 +68,7 @@ func _try_layout(outbuilding_seed: int) -> HouseLayout:
 	if kitchen:
 		var palette: Dictionary = KITCHEN_PALETTES[_rng.randi_range(0, KITCHEN_PALETTES.size() - 1)]
 		layout.wall_color = palette["wall"]
+		layout.wall_surface = palette["surface"]
 		layout.trim_color = palette["trim"]
 		layout.plinth_color = palette["plinth"]
 		layout.roof_color = KITCHEN_ROOFS[_rng.randi_range(0, KITCHEN_ROOFS.size() - 1)]
@@ -78,6 +79,7 @@ func _try_layout(outbuilding_seed: int) -> HouseLayout:
 	else:
 		wooden = _rng.randf() < 0.7
 		layout.wall_color = SHED_WOODS[_rng.randi_range(0, SHED_WOODS.size() - 1)] if wooden else SHED_BRICK
+		layout.wall_surface = "planks" if wooden else "brick"
 		layout.trim_color = layout.wall_color.darkened(0.3)
 		layout.plinth_color = layout.wall_color.darkened(0.35)
 		layout.roof_color = SHED_ROOFS[_rng.randi_range(0, SHED_ROOFS.size() - 1)]
@@ -87,6 +89,9 @@ func _try_layout(outbuilding_seed: int) -> HouseLayout:
 		layout.roof_pitch_degrees = roundf(_rng.randf_range(SHED_PITCH.x, SHED_PITCH.y))
 		layout.floor_raise = 0.05
 	layout.annex_color = layout.wall_color
+	layout.annex_surface = layout.wall_surface
+	# JUG-306: rojos y verdes, chapa; grises, pizarra ondulada.
+	layout.roof_surface = "metal" if layout.roof_color.s > 0.25 else "slate"
 	var hx := layout.half_x
 	var hz := layout.half_z
 	layout.main_rect = Rect2(-hx, -hz, 2 * hx, 2 * hz)

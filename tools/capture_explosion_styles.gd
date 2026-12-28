@@ -72,7 +72,7 @@ func _sequence(lab: MapLab, point: Vector3, out: String, label: String, camera: 
 	var age := 0.0
 	var args := OS.get_cmdline_user_args()
 	SmokeFluid.soot_greying = not args.has("nogrey")
-	var moments: Array[float] = LATE_MOMENTS if args.has("late") else ([0.1, 0.4, 1.2, 3.0] as Array[float] if args.has("corto") else MOMENTS)
+	var moments: Array[float] = LATE_MOMENTS if args.has("late") else ([0.05, 0.2, 0.45, 0.8, 1.3, 3.0] as Array[float] if args.has("corto") else MOMENTS)
 	for moment in moments:
 		Engine.time_scale = 0.05 if moment < 0.6 else (0.5 if moment < 4.5 else 1.0)
 		while age < moment:

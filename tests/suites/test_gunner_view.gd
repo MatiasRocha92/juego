@@ -324,13 +324,60 @@ func _check_thermal() -> void:
 	check(_view.state.black_hot, "FILTRO: lo caliente en negro")
 	_key(KEY_N, true)
 	await _frames(2)
-	check(_view.state.vision == GunnerState.Vision.NIGHT and not _view.thermal.active and not skin.material_override is ShaderMaterial and _view.camera.environment == null,
-		"MODO: noche; los materiales vuelven a los suyos")
+	check(_view.state.vision == GunnerState.Vision.NIGHT and not _view.thermal.active and not skin.material_override is ShaderMaterial
+		and _view.night.active and _view.camera.environment == _view.night.environment, "MODO: noche; los materiales vuelven a los suyos y la escena se oscurece")
+	await _check_night()
 	check(_view.keys["Filter"].disabled, "FILTRO solo sirve en la térmica")
 	_key(KEY_N, true)
+	check(not _view.night.active and _view.camera.environment == null, "MODO: de día, la nocturna se apaga")
 	_key(KEY_N, true)
 	check(_view.state.vision == GunnerState.Vision.THERMAL, "MODO da la vuelta: día y térmica")
 	_key(KEY_F, true)
+
+
+## JUG-314: en la nocturna una explosión encandila, el tubo se cierra y se recupera, y el fuego tiene halo. No toca la
+## simulación ni el ambiente del mapa.
+func _check_night() -> void:
+	var night := _view.night
+	var day := _view.camera.get_world_3d().environment
+	var exposure := day.tonemap_exposure
+	var ahead := -_view.camera.global_basis.z
+	var point := _view.camera.global_position + ahead * 30.0
+	check(is_equal_approx(night.gain, 1.0) and night.flares.is_empty(), "NOCHE: en reposo, sin encandilamiento")
+	night.flash_at(point, 0.06, _view.camera, 1.0)
+	var small: float = night.flares[-1][1] if not night.flares.is_empty() else 0.0
+	night.flash_at(point, 8.0, _view.camera, 1.0)
+	var large: float = night.flares[-1][1]
+	night.flash_at(_view.camera.global_position - ahead * 30.0, 0.06, _view.camera, 1.0)
+	check(small > 0.0 and large > small * 2.0 and night.flares.size() == 2,
+		"NOCHE: un 155 encandila más que un 30 mm (%.2f contra %.2f) y lo que estalla detrás no se ve" % [large, small])
+	for i in 12:
+		night.step(1.0 / 60.0)
+	var low := night.gain
+	check(NightVision.brightness(0.5, 1.0) > NightVision.brightness(0.5) * 1.5 and NightVision.brightness(1.3, 1.0) < 0.05,
+		"NOCHE: el hongo de la artillería sigue encandilando mientras arde y después no")
+	for i in 360:
+		night.step(1.0 / 60.0)
+	check(low < 0.75 and night.gain > 0.95 and night.flares.is_empty(), "NOCHE: el tubo se cierra (%.2f) y a los 6 s se recuperó (%.2f)" % [low, night.gain])
+	var own := _view.vehicle
+	if own.fire_smoke_grenades(0):
+		var most := 0.0
+		for i in 60:
+			await _frames(5)
+			for spot in own.smoke_launcher.hot_spots():
+				most = maxf(most, spot.w)
+			if most > 0.0 and not night.flares.is_empty():
+				break
+		check(most > 0.5 and not night.flares.is_empty(), "NOCHE: el fósforo que vuela brilla y su estallido encandila (%.2f)" % most)
+	var enemy := _lab.vehicle_force.vehicles[1]
+	var fires := _lab.vehicle_force.damage_effects
+	var id := fires.start_fire(enemy, Vector3(0.0, 1.8, 0.3), 1.2)
+	await _frames(420)
+	var spots := fires.hot_spots()
+	fires.stop_fire(id)
+	check(spots.size() == 1 and spots[0].w > 0.1, "NOCHE: un vehículo que arde se anuncia como foco (%d)" % spots.size())
+	check(_view.camera.get_world_3d().environment == day and is_equal_approx(day.tonemap_exposure, exposure), "NOCHE: el ambiente del mapa no cambia")
+	check(night.flare_data(_view.camera, Rect2(0, 0, 100, 100)).size() == NightVision.MAX_FLARES + NightVision.MAX_FIRES, "NOCHE: datos completos para la pantalla")
 
 
 func _check_missile() -> void:

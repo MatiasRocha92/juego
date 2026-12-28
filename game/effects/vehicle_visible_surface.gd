@@ -253,7 +253,8 @@ func _grid_for(m: MeshInstance3D) -> MeshGrid:
 func queue_warm() -> void:
 	var meshes: Array[Mesh] = []
 	for m in _meshes:
-		meshes.append(m.mesh)
+		if is_instance_valid(m) and m.mesh != null:
+			meshes.append(m.mesh)
 	for track in _tracks:
 		meshes.append(track.multimesh.mesh)
 	for mesh in meshes:
@@ -287,7 +288,8 @@ func crossings(from: Vector3, to: Vector3) -> Array[Dictionary]:
 	var dir := (to - from).normalized()
 	var length := from.distance_to(to)
 	for m in _meshes:
-		if not is_instance_valid(m) or not m.is_visible_in_tree():
+		# JUG-315: una pieza arrancada entera se queda sin malla.
+		if not is_instance_valid(m) or m.mesh == null or not m.is_visible_in_tree():
 			continue
 		var xf := m.global_transform
 		if not (xf * m.get_aabb()).intersects(segment):

@@ -65,6 +65,8 @@ var kinds: PackedInt32Array = PackedInt32Array()
 var levels: PackedInt32Array = PackedInt32Array()
 var materials: Array[StructureMaterial] = []
 var masses: PackedFloat32Array = PackedFloat32Array()
+## JUG-312: kilos de escombros posados sobre cada pieza ({pieza: kg}).
+var loads: Dictionary = {}
 var alive: PackedByteArray = PackedByteArray()
 var grounded: PackedByteArray = PackedByteArray()
 var names: PackedStringArray = PackedStringArray()
@@ -112,6 +114,18 @@ var ground_cells: Array[PackedInt32Array] = []
 ## que caen enteras). Esas celdas ya no están en el elemento.
 var last_detached: Dictionary = {}
 var _adjacent: Array[PackedInt32Array] = []
+## JUG-309 (D623): piezas enterradas que una explosión de afuera de `shield_box` no daña (true: tampoco una de adentro).
+var shielded: Dictionary[int, bool] = {}
+var shield_box := AABB()
+## Paredes por las que no se pasa aunque se rompan: detrás hay tierra o un pozo (BreachFinder).
+var no_breach: Dictionary[int, bool] = {}
+
+## JUG-310 (D624): apoyo celda a celda: lo que queda sin nada debajo cae aunque siga pegado de costado. Se pide antes de
+## calibrate(), con el edificio entero. JUG-311: lo calcula SupportCheck en otro hilo (StructureService) y las celdas que sobran
+## llegan en `pending_drop` ({pieza: celdas}); caen en la siguiente pasada.
+var strict_support: bool = false
+var support: SupportCheck
+var pending_drop: Dictionary = {}
 
 ## Resultado de la última pasada, por elemento: distancia al suelo (-1: sin apoyo) y carga total.
 var support_distance: PackedInt32Array = PackedInt32Array()
@@ -375,6 +389,8 @@ func calibrate() -> void:
 		link_floor[link] = link_load[link] * AS_BUILT_SAFETY
 		link_floor_child[link] = link_load_child[link]
 	prepare_contacts()
+	if strict_support:
+		support = SupportCheck.new(self)
 
 
 ## JUG-111: celdas de contacto de cada enlace y de cada elemento con el suelo (con las celdas que hay
@@ -476,8 +492,9 @@ func apply_blast(center: Vector3, charge_kg: float) -> PackedInt32Array:
 		return destroyed
 	var root := pow(charge_kg, 1.0 / 3.0)
 	var house_center := center
+	var from_outside := not shield_box.has_point(center)
 	for i in boxes.size():
-		if alive[i] == 0:
+		if alive[i] == 0 or (shielded.has(i) and (from_outside or shielded[i])):
 			continue
 		var material := materials[i]
 		var reach := 2.0 * material.blast_z * root
@@ -716,7 +733,7 @@ func step(breaks: bool = true) -> Dictionary:
 			return support_distance[a] > support_distance[b]
 		return seated[a] < seated[b])
 	for i in count:
-		carried[i] = masses[i] if alive[i] == 1 else 0.0
+		carried[i] = masses[i] + _extra_load(i) if alive[i] == 1 else 0.0
 	var broken := PackedInt32Array()
 	for element: int in order:
 		var distance := support_distance[element]
@@ -765,6 +782,8 @@ func step(breaks: bool = true) -> Dictionary:
 			link_broken[link] = 1
 			broken.append(link)
 	var destroyed := PackedInt32Array()
+	if breaks and torn.is_empty() and not pending_drop.is_empty():
+		torn = _drop_pending()
 	if not torn.is_empty():
 		last_torn = torn.size()
 		destroyed = _settle_removed()
@@ -772,6 +791,70 @@ func step(breaks: bool = true) -> Dictionary:
 			if not fallen.has(i):
 				fallen.append(i)
 	return {"broken": broken, "fallen": fallen, "torn": torn}
+
+
+func add_load(i: int, mass: float) -> void:
+	loads[i] = maxf(float(loads.get(i, 0.0)) + mass, 0.0)
+
+
+## Lo que cargan los escombros por encima de lo que un piso o un techo aguanta de más.
+func _extra_load(i: int) -> float:
+	if not loads.has(i):
+		return 0.0
+	var size := world_box(i).size
+	return maxf(float(loads[i]) - float(DebrisPhysics.LIVE_LOAD.get(kinds[i], 0.0)) * size.x * size.z, 0.0)
+
+
+## Celdas y enlaces que quedan: si no cambió, no hace falta mirar el apoyo otra vez.
+func support_signature() -> Vector2i:
+	return Vector2i(cells.count(1), link_broken.count(1))
+
+
+## El apoyo, calculado en el momento (pruebas y grafos sueltos). Devuelve si hay algo que tenga que caer.
+func check_support() -> bool:
+	pending_drop = support.run(cells, alive, link_broken, shielded) if support != null else {}
+	return not pending_drop.is_empty()
+
+
+## Suelta lo que quedó sin sostén (`last_detached`, o `last_removed` los pedazos chicos). Devuelve las piezas tocadas.
+func _drop_pending() -> PackedInt32Array:
+	var touched := PackedInt32Array()
+	var drop := pending_drop
+	pending_drop = {}
+	for i: int in drop:
+		if alive[i] == 0 or shielded.has(i):
+			continue
+		var start := cell_start[i]
+		var loose := {}
+		for c: int in drop[i]:
+			if cells[start + c] == 1:
+				loose[c] = true
+		if loose.is_empty():
+			continue
+		touched.append(i)
+		var nu := cell_nu[i]
+		while not loose.is_empty():
+			var first: int = loose.keys()[0]
+			var group := PackedInt32Array()
+			var stack: Array[int] = [first]
+			loose.erase(first)
+			while not stack.is_empty():
+				var c: int = stack.pop_back()
+				group.append(c)
+				cells[start + c] = 0
+				for next: int in [c + 1 if (c + 1) % nu != 0 else -1, c - 1 if c % nu != 0 else -1, c + nu, c - nu]:
+					if loose.has(next):
+						loose.erase(next)
+						stack.append(next)
+			if group.size() >= DETACH_MIN_CELLS:
+				if not last_detached.has(i):
+					last_detached[i] = []
+				(last_detached[i] as Array).append(group)
+			else:
+				var removed: PackedInt32Array = last_removed.get(i, PackedInt32Array())
+				removed.append_array(group)
+				last_removed[i] = removed
+	return touched
 
 
 ## JUG-113: quiebra el techo o forjado `parent` alrededor de las celdas con que toca lo que cuelga de él

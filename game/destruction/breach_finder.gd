@@ -25,7 +25,7 @@ static func breaches(graph: StructureGraph) -> Array[Dictionary]:
 	# Clave de línea -> {thin, plane, floor, normal, level, height, spans: [[a, b], ...]}
 	var lines: Dictionary = {}
 	for i in graph.element_count():
-		if graph.kinds[i] != StructureGraph.Kind.WALL or graph.oriented[i] == 1:
+		if graph.kinds[i] != StructureGraph.Kind.WALL or graph.oriented[i] == 1 or graph.no_breach.has(i):
 			continue
 		var box := graph.boxes[i]
 		if box.size.y < MIN_WALL_HEIGHT:

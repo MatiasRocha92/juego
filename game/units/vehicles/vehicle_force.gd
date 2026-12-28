@@ -15,6 +15,8 @@ signal message(text: String)
 ## Un clic a menos de esto (px) del vehículo en pantalla, o dentro de su silueta, lo señala.
 const PICK_MIN_RADIUS_PX: float = 18.0
 
+## JUG-301: de dónde sale la jerarquía de cada vehículo (null: sin jerarquías).
+var identities: IdentityService
 ## JUG-266: deja las huellas de los vehículos (lo pone quien arma la partida; puede faltar).
 var track_marker: VehicleTrackMarker
 var vehicles: Array[TrackedVehicle] = []
@@ -127,6 +129,8 @@ func spawn(definition: VehicleDefinition, ground_point: Vector3, yaw: float, id:
 	if sound != null:
 		sound.register_vehicle(v)
 	faction_by_vehicle[v] = faction_id
+	if identities != null:
+		v.veterancy = identities.vehicle_veterancy(faction_id)
 	navigation.vehicles.append(v)
 	# La navegación es de todos: cuenta con voltear un árbol solo si todos pueden.
 	navigation.pushable = func(body: Node) -> bool: return tree_pusher.breaker != null and vehicles.all(func(each: TrackedVehicle) -> bool: return not is_instance_valid(each) or TreeBreaker.is_pushable(body, each.definition))

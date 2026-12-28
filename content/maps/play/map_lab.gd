@@ -55,6 +55,8 @@ var clearing := RoomClearing.new()
 var craters := CraterService.new()
 ## JUG-266: huellas en el suelo blando (se guardan con el campo).
 var ground_marks := GroundMarks.new()
+## JUG-313: suelo con menos blandura que esto (GroundMarks) es duro: las chispas de un HE rebotan a ras.
+const HARD_GROUND: float = 0.3
 var grass_trample := GrassTrample.new()
 ## JUG-268: surcos de las orugas.
 var terrain_ruts := TerrainRuts.new()
@@ -252,6 +254,8 @@ func _start_battle() -> void:
 	explosions.mud_splats = mud_splats
 	explosions.ground_mud = func(point: Vector3) -> float:
 		return 0.0 if roads.on_intact_asphalt(point) or point.y - map.height_at(point) > CraterService.GROUND_TOLERANCE else rut_patches.mud_at(point)
+	explosions.ground_hard = func(point: Vector3) -> bool:
+		return roads.on_intact_asphalt(point) or ground_marks.softness_at(point) < HARD_GROUND
 	craters.crater_made.connect(func(_id: String, center: Vector3, radius: float, _depth: float) -> void:
 		mud_splats.erase_circle(center, radius * MudSplats.CRATER_REACH)
 		puddles.add(center, radius))
@@ -321,14 +325,27 @@ func _start_battle() -> void:
 	# (antes, el terreno: se quedaban en el aire sobre el hueco).
 	structures.setup(explosions, navigation_region, func(point: Vector3) -> float: return trenches.ground_height(map, point))
 	structures.structure_changed.connect(func(structure: DestructibleStructure) -> void:
-		_mark_splats(AABB(structure.global_position - Vector3(16, 4, 16), Vector3(32, 20, 32))))
+		_mark_splats(structure.last_change.grow(1.0)))
 	field_props.changed.connect(_mark_splats)
+	# JUG-309: la tierra de las bodegas y su derrumbe.
+	craters.earth_covers = structures.earth_covers
+	structures.earth_moved.connect(func(box: AABB) -> void:
+		var near := box.grow(0.5)
+		for unit in units:
+			if is_instance_valid(unit) and near.has_point(unit.global_position):
+				unit.ground_changed())
+	structures.vault_collapsed.connect(func(house: Building) -> void:
+		house.set_roof_hidden(false)
+		house.set_view_level(house.top_level())
+		dispatcher.buildings.erase(house)
+		_update_cutaways()
+		hud.add_log("[EDIF] se derrumbó el techo de la bodega %s" % house.name))
 	structures.breach_opened.connect(func(structure: DestructibleStructure, portal_id: String) -> void:
 		hud.add_log("[EDIF] brecha transitable en %s: portal %s" % [structure.name, portal_id]))
 	navigation_region.bake_finished.connect(cover.navigation_changed)
 	# JUG-122: solo la zona de la casa que cambió (invalidarlo todo rehacía miles de trozos por derrumbe).
 	structures.structure_changed.connect(func(structure: DestructibleStructure) -> void:
-		solids.invalidate(AABB(structure.global_position - Vector3(16, 4, 16), Vector3(32, 20, 32))))
+		solids.invalidate(structure.last_change.grow(0.5)))
 	if nav_tiles != null:
 		structures.structure_changed.connect(func(structure: DestructibleStructure) -> void:
 			nav_tiles.mark_dirty(AABB(structure.global_position - Vector3.ONE * STRUCTURE_NAV_REACH, Vector3.ONE * STRUCTURE_NAV_REACH * 2.0)))
@@ -498,6 +515,7 @@ func _spawn_vehicles() -> void:
 	vehicle_force.name = "Vehicles"
 	$World.add_child(vehicle_force)
 	vehicle_force.controlled_faction_id = controlled_faction_id
+	vehicle_force.identities = identities
 	vehicle_force.smoke = smoke
 	vehicle_force.smoke_volumes = smoke_volumes
 	vehicle_force.solids = solids
@@ -621,6 +639,10 @@ func _man_vehicle(v: TrackedVehicle, faction: String = FACTION_ID, passengers: i
 	_refresh_presentation()
 
 
+func day_key() -> String:
+	return map.map_id if map != null else super.day_key()
+
+
 func set_controlled_faction(faction_id: String) -> void:
 	super.set_controlled_faction(faction_id)
 	if vehicle_force != null:
@@ -717,6 +739,7 @@ func _physics_process(_delta: float) -> void:
 		_structure_label.text = "Casas: piezas en pie %d/%d · cayendo %d · escombros %d\npulverizadas %d · %.2f ms/pasada · K: cargas" % [
 			alive, total, structures.active_debris(), structures.rubble_count(), structures.pulverized,
 			structures.solver_usec / 1000.0 / maxf(structures.solver_passes, 1)]
+	var view_changed := false
 	for house in dispatcher.buildings:
 		var lowest := -1
 		for soldier in units:
@@ -734,6 +757,19 @@ func _physics_process(_delta: float) -> void:
 		_inside_levels[house] = state
 		house.set_roof_hidden(roofs_hidden)
 		house.set_view_level(lowest if lowest >= 0 else house.top_level())
+		view_changed = true
+	if view_changed:
+		_update_cutaways()
+
+
+## JUG-310: los cascotes de lo que no se dibuja tampoco se ven (quedaban en el aire al mirar una planta de abajo).
+func _update_cutaways() -> void:
+	var boxes: Array[Array] = []
+	for house in dispatcher.buildings:
+		var part := house.hidden_part()
+		if part.has_volume():
+			boxes.append([house.global_transform, part])
+	structures.set_cutaways(boxes)
 
 
 ## JUG-174: la región principal y las de los campos minados.

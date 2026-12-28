@@ -19,12 +19,6 @@ signal exploded(report: ExplosionReport)
 
 ## Altura del origen sobre el punto de impacto: lo que se levanta del suelo una granada.
 const ORIGIN_LIFT: float = 0.15
-## JUG-239: hasta esta carga visual (kg) el estallido es de un proyectil de cañón automático (25 mm HEI, 40 g): en el
-## suelo no se dibuja la explosión de tierra (ExplosionEffect + polvo del fluido, que a este tamaño levantaba una
-## columna de varios metros) sino tierra o nieve que salta (ShellImpactEffect.play_earth), una nubecita de polvo y
-## una bocanada gris oscura chica, como en el video real (logs/jug237/referencia_video). El destello y las chispas los
-## dibuja quien dispara (VehicleProjectiles). Solo presentación: el daño y la metralla no cambian.
-const SHELL_SPLASH_MAX_KG: float = 0.05
 ## JUG-262: de la metralla que saldría hacia arriba en un estallido en el aire, la parte que sale hacia abajo (la vaina
 ## se abre sobre todo de costado y hacia adelante, y baja: casi todo pega en el suelo).
 const AIRBURST_DOWN_SHARE: float = 0.8
@@ -200,7 +194,7 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 		gas.add_blast(report.origin, definition.charge_kg)
 	if report.airburst:
 		_airburst_effects(report, definition)
-	elif _effects_parent != null and not on_metal and definition.visual_kg() < SHELL_SPLASH_MAX_KG:
+	elif _effects_parent != null and not on_metal and definition.shell_burst:
 		_shell_splash(report.origin - Vector3.UP * ORIGIN_LIFT)
 	elif _effects_parent != null and not on_metal:
 		var mud := mud_amount(report.origin)
@@ -255,6 +249,8 @@ func on_open_ground(point: Vector3) -> bool:
 
 ## JUG-273: barro en el suelo de `point` (0 a 1): (punto) -> float. Vacío: nunca.
 var ground_mud: Callable
+## JUG-313: si el suelo de `point` es duro (asfalto, hormigón): (punto) -> bool. Vacío: nunca.
+var ground_hard: Callable
 ## JUG-273: barro que queda pegado donde cae (puede faltar).
 var mud_splats: MudSplats
 ## Salpicaduras de un proyectil chico (25 mm) en el barro.
@@ -264,6 +260,10 @@ const SHELL_MUD_SPLATS: int = 5
 func mud_amount(point: Vector3) -> float:
 	var mud := clampf(float(ground_mud.call(point)), 0.0, 1.0) if ground_mud.is_valid() else 0.0
 	return mud if mud >= ExplosionEffect.MUD_MIN else 0.0
+
+
+func is_hard_ground(point: Vector3) -> bool:
+	return ground_hard.is_valid() and bool(ground_hard.call(point))
 
 
 ## Lo que cae de una explosión en el barro salpica y se pega (los terrones quedan como pedazos) en vez de levantar polvo.
@@ -305,10 +305,18 @@ func _shell_splash(point: Vector3) -> void:
 			fluid.add_shock_dust_ring(point, ring.x, ring.y, 1.5, dust, lerpf(1.0, 0.6, float(k) / (SHELL_DUST_RINGS.size() - 1)))
 	else:
 		fluid.add_impact_dust(point, 0.8, Vector3.UP * 1.0, dust.lerp(GroundDust.MASONRY, 0.6))
-	# JUG-248: humo más negro: casi todo hollín (el gris se veía claro al sol).
-	fluid.add_hot_smoke(point + Vector3.UP * 0.5, 0.95, 0.03, 2.6, 0.55, Vector3.UP * 2.0)
-	fluid.add_hot_smoke(point + Vector3.UP * 1.2 + Vector3(0.3, 0.0, -0.2), 0.75, 0.02, 1.8, 0.5, Vector3.UP * 2.6)
-	fluid.add_hot_smoke(point + Vector3.UP * 0.4 + Vector3(-0.4, 0.0, 0.3), 0.6, 0.02, 1.2, 0.4, Vector3(-0.6, 1.4, 0.4))
+	# JUG-313 (dibujos/explosion-25mm-30mm-HE.png): humo bajo y chico, del polvo del lugar con algo de hollín, encendido por
+	# dentro un instante; se abre en dos o tres lóbulos distintos en cada impacto.
+	fluid.add_hot_smoke(point + Vector3.UP * 0.4, 0.9, 0.1, 0.55, 1.45, Vector3.UP * 1.2)
+	var yaw := _look_rng.randf() * TAU
+	for k in _look_rng.randi_range(2, 3):
+		var out := Vector3.RIGHT.rotated(Vector3.UP, yaw + k * PI * _look_rng.randf_range(0.7, 1.1))
+		fluid.add_hot_smoke(point + out * 0.6 + Vector3.UP * 0.35, _look_rng.randf_range(0.6, 0.85), 0.1, 0.4, 1.35,
+			out * _look_rng.randf_range(2.0, 3.5) + Vector3.UP * _look_rng.randf_range(0.8, 2.0))
+
+
+## Azar de los dibujos (no es el de la batalla).
+var _look_rng := RandomNumberGenerator.new()
 
 
 ## JUG-262: lo que se ve de un estallido en el aire: destello, bola y esquirlas en alto (ExplosionEffect), la nube de
@@ -327,7 +335,7 @@ func _airburst_effects(report: ExplosionReport, definition: ExplosiveDefinition)
 	for i in range(0, report.ground_hits.size(), stride):
 		sample.append(report.ground_hits[i])
 	smoke.add_airburst(report.origin, report.ground_point, definition.visual_kg(), smoke.dust_color_at(report.ground_point),
-		sample)
+		sample, definition.fire_mushroom)
 
 
 ## JUG-187: arma una vez, al cargar, lo que prepara el primer efecto de explosión (scripts, materiales, mallas;

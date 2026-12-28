@@ -58,6 +58,8 @@ var vehicles: VehicleForce
 var squad_controller: SquadController
 ## Si está, decide qué soldados avanzan por saltos (escuadrones con avance táctico, D126).
 var squads: SquadRoster
+## JUG-302: atajos de infantería (G, C, F, X, B). Null: sin ellos.
+var orders: InfantryOrders
 
 ## JUG-299: V con un vehículo elegido.
 signal gunner_view_requested
@@ -148,12 +150,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		# JUG-298: X = evacuación médica (otra vez: cortarla).
 		vehicles.order_medevac(_selected_vehicles())
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and _infantry_key(event):
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Z:
 		_issue(Command.Kind.DIVE)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
 		_toggle_fire_stance()
 		get_viewport().set_input_as_handled()
+
+
+## JUG-302: G granada (Mayús: de humo), C cubrirse, F apoyo, X atender al más urgente, B repliegue.
+func _infantry_key(event: InputEventKey) -> bool:
+	if orders == null or _selection.selected_ids().is_empty() or event.ctrl_pressed or event.alt_pressed:
+		return false
+	match event.keycode:
+		KEY_G:
+			orders.arm_grenade(GrenadeOrders.SMOKE if event.shift_pressed else GrenadeOrders.FRAG)
+		KEY_C:
+			orders.take_cover()
+		KEY_F:
+			orders.toggle_support()
+		KEY_X:
+			orders.heal_nearest()
+		KEY_B:
+			orders.retreat()
+		_:
+			return false
+	return true
 
 
 func _physics_process(_delta: float) -> void:
@@ -194,23 +218,21 @@ func _physics_process(_delta: float) -> void:
 
 	var casualty := _pick_casualty(screen_pos)
 	if casualty != null:
-		var kind := Command.Kind.CPR if CasualtyCare.kind_for(casualty) == CasualtyCare.Kind.CPR else Command.Kind.TREAT
-		var aid := _issue(kind, casualty.global_position, casualty.entity_id)
-		# Va uno solo (D123): verde si alguien va.
-		OrderMarker.spawn(_marker_root, casualty.global_position, not aid.accepted_actor_ids.is_empty())
+		issue_aid(casualty)
 		return
 
 	var hit := _raycast(screen_pos)
 	if hit.is_empty():
 		_dispatcher.notify("[CMD] MOVE no emitido: el cursor no apunta al terreno")
 		return
-	var point: Vector3 = hit["position"]
+	# JUG-309: la entrada de una bodega manda adentro.
+	var point := Building.order_point(_dispatcher.buildings, hit["position"])
 	if _pending_sprint:
 		_issue_run(point)
 	elif not _pending_gait.is_empty():
 		_issue_run(point, {Command.GAIT_PARAMETER: _pending_gait})
 	else:
-		_issue_move(point)
+		_issue_march(point)
 
 
 func _selected_vehicles() -> Array[TrackedVehicle]:
@@ -269,16 +291,79 @@ func _issue_vehicles(picked: Array[TrackedVehicle], screen_pos: Vector2) -> void
 		OrderMarker.spawn(_marker_root, spot, true)
 
 
+## JUG-302: el clic simple va con el paso que tenga puesto cada escuadrón (tecla MARCHA del HUD).
+func _issue_march(point: Vector3) -> void:
+	var by_march: Dictionary = {}
+	for entity_id in _selection.selected_ids():
+		var squad := squads.squad_of(entity_id) if squads != null else null
+		var march := squad.march if squad != null else Squad.MARCH_NORMAL
+		(by_march.get_or_add(march, [] as Array[String]) as Array[String]).append(entity_id)
+	# Sin selección, el MOVE vacío lo rechaza el dispatcher con su motivo.
+	if by_march.is_empty():
+		_issue_move(point, [])
+	for march: String in by_march:
+		if march == Squad.MARCH_NORMAL:
+			_issue_move(point, by_march[march])
+		elif march == Squad.MARCH_RUN:
+			_issue_run(point, {Command.SPRINT_PARAMETER: true}, by_march[march])
+		else:
+			_issue_run(point, {Command.GAIT_PARAMETER: march}, by_march[march])
+
+
+## JUG-302: manda a atender a `casualty` (RCP o tratamiento). Va uno solo (D123); devuelve si alguien va.
+func issue_aid(casualty: Soldier) -> bool:
+	var kind := Command.Kind.CPR if CasualtyCare.kind_for(casualty) == CasualtyCare.Kind.CPR else Command.Kind.TREAT
+	var aid := _issue(kind, casualty.global_position, casualty.entity_id)
+	OrderMarker.spawn(_marker_root, casualty.global_position, not aid.accepted_actor_ids.is_empty())
+	return not aid.accepted_actor_ids.is_empty()
+
+
+## JUG-302: una granada (GrenadeOrders.FRAG o SMOKE) a `point`; la lanza uno.
+func issue_throw(point: Vector3, which: String) -> CommandResult:
+	var result := _issue(Command.Kind.THROW, point, "", {Command.GRENADE_PARAMETER: which})
+	OrderMarker.spawn(_marker_root, point, not result.accepted_actor_ids.is_empty())
+	return result
+
+
+func issue_suppress_at(screen_pos: Vector2) -> void:
+	_issue_suppress(screen_pos)
+
+
+## JUG-302: todos corriendo a `point` (el repliegue).
+func issue_run_to(point: Vector3) -> void:
+	# Si el sitio es una casa, entran corriendo: no es momento de despejarla.
+	_issue_run(point, {Command.SPRINT_PARAMETER: true, Command.CLEAR_PARAMETER: Command.CLEAR_NONE,
+		Command.URGENT_PARAMETER: true})
+
+
+## JUG-302: a cubierto donde están: una orden por escuadrón, alrededor de su primer elegido.
+func issue_cover_here(units: Array[Soldier]) -> void:
+	var groups: Dictionary = {}
+	for unit in units:
+		var squad := squads.squad_of(unit.entity_id) if squads != null else null
+		(groups.get_or_add(squad.squad_id if squad != null else "", [] as Array[Soldier]) as Array[Soldier]).append(unit)
+	for group: Array[Soldier] in groups.values():
+		var ids: Array[String] = []
+		for unit in group:
+			ids.append(unit.entity_id)
+		var point := group[0].global_position
+		var result := _issue_for(ids, Command.Kind.OCCUPY_COVER_LINE, point)
+		for actor_id: String in result.destination_by_actor:
+			OrderMarker.spawn(_marker_root, result.destination_by_actor[actor_id], true)
+		if result.accepted_actor_ids.is_empty():
+			OrderMarker.spawn(_marker_root, point, false, "no hay cobertura cerca")
+
+
 ## Clic derecho en el suelo (D126, D127): cada escuadrón con avance táctico avanza por saltos
 ## hasta `point` (una orden por escuadrón), también si el punto está junto a una cobertura: el
 ## avance acaba en ella, del lado del clic. El resto, y quien no pueda avanzar así (solo, o la
 ## orden rechazada), va directo con MOVE. JUG-038 (D221): junto a una cobertura o dentro de un
 ## edificio se agrupa a cubierto sin tomar posiciones (`_gather`); tomarlas es Ctrl + clic
 ## derecho (OCCUPY_COVER_LINE). Antes (D124) el clic junto a una cobertura la ocupaba siempre.
-func _issue_move(point: Vector3) -> void:
+func _issue_move(point: Vector3, ids_to_move: Array[String]) -> void:
 	var direct: Array[String] = []
 	var tactical: Dictionary = {}
-	for entity_id in _selection.selected_ids():
+	for entity_id in ids_to_move:
 		var squad := squads.squad_of(entity_id) if squads != null else null
 		if squad != null and squad.tactical_advance:
 			(tactical.get_or_add(squad.squad_id, []) as Array).append(entity_id)
@@ -310,8 +395,8 @@ func _issue_move(point: Vector3) -> void:
 ## escuadrones con avance táctico (correr es la orden). Junto a una cobertura o dentro de un
 ## edificio se agrupa corriendo (JUG-038); si no, MOVE corriendo. El primer clic ya dio la orden al paso: esta la
 ## sustituye. D170, D211: con `run` = {gait: …}, igual pero trotando apuntando (Mayús).
-func _issue_run(point: Vector3, run: Dictionary = {Command.SPRINT_PARAMETER: true}) -> void:
-	var direct := _selection.selected_ids()
+func _issue_run(point: Vector3, run: Dictionary = {Command.SPRINT_PARAMETER: true}, ids: Array[String] = []) -> void:
+	var direct := ids if not ids.is_empty() else _selection.selected_ids()
 	var result := _issue_for(direct, Command.Kind.MOVE, point, "", _gather(run.duplicate(), point))
 	for actor_id: String in result.destination_by_actor:
 		OrderMarker.spawn(_marker_root, result.destination_by_actor[actor_id], true)
@@ -409,6 +494,9 @@ func issue_building_defense(building: Building, point: Vector3) -> CommandResult
 
 ## Centro (en el suelo) de la habitación de `building` en `point` o, fuera, de la más cercana.
 static func entry_target(building: Building, point: Vector3) -> Vector3:
+	var entrance := building.entrance_at(point)
+	if entrance != Building.OUTSIDE:
+		return building.room_floor(entrance)
 	var best := Vector3.INF
 	for room_id in building.room_ids():
 		var bounds := building.room(room_id).bounds

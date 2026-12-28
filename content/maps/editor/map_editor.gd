@@ -3796,10 +3796,7 @@ func _update_ghost(hit: Vector3) -> void:
 			if body is CollisionObject3D:
 				(body as CollisionObject3D).collision_layer = 0
 		for mesh in _ghost.find_children("*", "MeshInstance3D", true, false):
-			var material := ((mesh as MeshInstance3D).material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.albedo_color.a = GHOST_ALPHA
-			(mesh as MeshInstance3D).material_override = material
+			HouseSurfaces.ghost(mesh as MeshInstance3D, GHOST_ALPHA)
 	_ghost.position = Vector3(hit.x, MapObjectBuilder.base_height(map, item), hit.z)
 
 
@@ -4729,13 +4726,7 @@ func _ghostify(node: Node3D) -> void:
 		if body is CollisionObject3D:
 			(body as CollisionObject3D).collision_layer = 0
 	for mesh in node.find_children("*", "MeshInstance3D", true, false):
-		var source := (mesh as MeshInstance3D).material_override as StandardMaterial3D
-		if source == null:
-			continue
-		var material := source.duplicate() as StandardMaterial3D
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color.a = GHOST_ALPHA
-		(mesh as MeshInstance3D).material_override = material
+		HouseSurfaces.ghost(mesh as MeshInstance3D, GHOST_ALPHA)
 
 
 # --- Pincel de dispersión (C-5, JUG-156, D353) ------------------------------------------------------

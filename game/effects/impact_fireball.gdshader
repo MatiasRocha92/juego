@@ -13,6 +13,8 @@ shader_type spatial;
 // COLOR.g = brillo (1 normal). Sin colores en el MultiMesh, COLOR es blanco: bola explosiva de brillo 1.
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
 uniform float now = 0.0;
 // Cuánto se acerca a la cámara (m, más la mitad del tamaño), para que la chapa no corte la bola.
 uniform float pull = 0.6;
@@ -100,6 +102,6 @@ void fragment() {
 	fade = mix(fade, 1.0 - smoothstep(0.3, 1.0, v_t), v_warm);
 	// JUG-239: menos multiplicador en el núcleo (antes 1,2 + 3k²): con el glow el amarillo pasaba a blanco.
 	vec3 color = ramp(k, v_warm) * (1.1 + 1.7 * k * k);
-	ALBEDO = color * v_gain;
+	ALBEDO = color * v_gain * max(night_gain, 1.0);
 	ALPHA = clamp(density * fade * mix(1.0, 1.35, v_warm), 0.0, 1.0);
 }

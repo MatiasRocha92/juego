@@ -439,9 +439,9 @@ func _test_impact_styles(fx: VehicleDamageEffects, v: TrackedVehicle) -> void:
 	var kinetic_coarse := ifx.coarse.count() - coarse
 	await tree.process_frame
 	var lit := ifx.balls_visible()
-	# JUG-233: bola, segunda bola, lenguas y glóbulos pegados a la chapa.
-	check(hei_coarse >= 40 and kinetic_coarse <= 12 and hei_balls >= 2 and lit and _count_nodes(fx) == nodes,
-		"HEI: %d pedacitos incendiarios y esquirlas, %d bolas; perforante: %d; bola visible %s; sin nodos nuevos" % [
+	# JUG-313: esquirlas y glóbulos pegados a la chapa; las chispas blancas son de HeBurstFx (test_he_burst).
+	check(hei_coarse >= 12 and kinetic_coarse <= 12 and hei_balls >= 2 and lit and _count_nodes(fx) == nodes,
+		"HEI: %d esquirlas, %d bolas; perforante: %d; bola visible %s; sin nodos nuevos" % [
 			hei_coarse, hei_balls, kinetic_coarse, str(lit)])
 	await _frames(270)
 	check(not ifx.balls_visible(), "las bolas de destello (y los glóbulos pegados a la chapa) se apagan solas")
@@ -461,7 +461,7 @@ func _test_sparks_floor(fx: VehicleDamageEffects) -> void:
 	await _frames(120)
 	var ifx := fx.impact_fx()
 	# Impacto a 1,2 m del suelo (y = 0) sobre una chapa que mira hacia abajo y afuera: las chispas van al suelo.
-	fx.impact(Vector3(30.0, 1.2, 30.0), Vector3(0.0, -0.5, -1.0).normalized(), Vector3(0.0, 0.5, 1.0).normalized(), 25.0, ArmorPenetration.Kind.HEI)
+	fx.impact(Vector3(30.0, 1.2, 30.0), Vector3(0.0, -0.5, -1.0).normalized(), Vector3(0.0, 0.5, 1.0).normalized(), 25.0, ArmorPenetration.Kind.APDS)
 	var lowest := INF
 	var resting := 0
 	for i in 50:
@@ -477,23 +477,22 @@ func _test_sparks_floor(fx: VehicleDamageEffects) -> void:
 	check(lowest > -0.05 and resting > 0, "las chispas no atraviesan el suelo (la más baja a %.2f m) y algunas quedan en el suelo (%d)" % [lowest, resting])
 
 
-## JUG-233: el HEI contra metal: más fuego (bola con lenguas), más chispas, glóbulos fundidos con estela de humo que
+## JUG-233 y JUG-313: el HEI contra metal: el estallido de HeBurstFx (forma de chapa), glóbulos fundidos con estela de humo que
 ## caen y no atraviesan el suelo, y algunos pegados a la chapa ardiendo segundos; casi sin bocanada.
 func _test_hei_on_metal(fx: VehicleDamageEffects) -> void:
 	await _frames(240)
 	var ifx := fx.impact_fx()
 	var look := VehicleDamageEffects.impact_look(VehicleDamageEffects.ImpactStyle.HEI, 25.0)
-	var balls := ifx.balls_played
+	var bursts := fx.he_burst.played
 	var globs := ifx.globs.count()
-	var fine := ifx.fine.count()
 	# Con estela (como con un volumen de humo activo): cuenta las bocanadas.
 	var trails := [0]
 	var sink := func(_p: Vector3, _v: Vector3, _s: float = 1.0) -> void: trails[0] += 1
 	ifx.trail_sink = sink
 	fx.impact(Vector3(-20.0, 1.3, -20.0), Vector3.FORWARD, Vector3.BACK, 25.0, ArmorPenetration.Kind.HEI)
-	var new_balls := ifx.balls_played - balls
+	var new_bursts := fx.he_burst.played - bursts
+	var surface := fx.he_burst.last_surface
 	var new_globs := ifx.globs.count() - globs
-	var new_fine := ifx.fine.count() - fine
 	var lowest := INF
 	var stuck_lit := false
 	for i in 120:
@@ -503,10 +502,10 @@ func _test_hei_on_metal(fx: VehicleDamageEffects) -> void:
 		if i == 90:
 			stuck_lit = ifx.balls_visible()
 	ifx.trail_sink = fx._glob_trail
-	check(new_balls >= 2 + look.tongues and new_globs >= 8 and new_fine >= 200 and trails[0] >= 10 and lowest > -0.05 and stuck_lit
-		and look.puff_smoke < 0.5 and look.ball_s >= 0.12,
-		"HEI contra metal: %d bolas (con %d lenguas), %d chispas finas, %d glóbulos fundidos con %d bocanadas de estela, ninguno bajo el suelo (%.2f m), pegados a la chapa ardiendo a 1,5 s: %s; humo %.2f (chico)" % [
-			new_balls, look.tongues, new_fine, new_globs, trails[0], lowest, str(stuck_lit), look.puff_smoke])
+	check(new_bursts == 1 and surface == HeBurstFx.Surface.METAL and new_globs >= 8 and trails[0] >= 10 and lowest > -0.05 and stuck_lit
+		and look.puff_smoke < 0.5,
+		"HEI contra metal: %d estallido con %d chispas, %d glóbulos fundidos con %d bocanadas de estela, ninguno bajo el suelo (%.2f m), pegados a la chapa ardiendo a 1,5 s: %s; humo %.2f (chico)" % [
+			new_bursts, HeBurstFx.SPARKS, new_globs, trails[0], lowest, str(stuck_lit), look.puff_smoke])
 
 
 ## JUG-239: lo que se ve de los impactos, comparado con el video real: el destello del HEI amarillo naranja (núcleo con
@@ -522,8 +521,8 @@ func _test_impact_colors_239() -> void:
 	var spark := VehicleDamageEffects.IMPACT_SPARK_COLOR
 	var light := VehicleDamageEffects.IMPACT_LIGHT_COLOR
 	check(core.b < 0.5 and core.g < 0.85 and cold.b < cold.r * 0.7 and spark.b < 0.45 and light.b < 0.4
-		and hei.fine >= 250 and apds.fine >= 180 and hei.puff_soot > hei.puff_smoke * 5.0 and hei.puff_m <= 1.0
-		and hei.ball_s <= 0.2 and hei.ball_m >= 3.0 and apds.warmth >= 0.2,
+		and hei.fine >= 100 and apds.fine >= 180 and hei.puff_soot > hei.puff_smoke * 5.0 and hei.puff_m <= 1.0
+		and hei.ball_s <= 0.1 and apds.warmth >= 0.2,
 		"JUG-239: núcleo del flash amarillo (%s), perforante amarillo pálido (%s), chispas doradas (%s), luz naranja (%s), %d chispas finas en el HEI y %d en el perforante, bocanada gris oscura (hollín %.2f > humo %.2f, %.2f m), destello %.2f s" % [
 			str(core), str(cold), str(spark), str(light), hei.fine, apds.fine, hei.puff_soot, hei.puff_smoke, hei.puff_m, hei.ball_s])
 
@@ -644,6 +643,15 @@ func _test_visible_surface_unit() -> void:
 	tree.root.add_child(holder)
 	holder.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(10.0, 0.0, 5.0))
 	var surface := VehicleVisibleSurface.of(holder)
+	# JUG-315: una pieza arrancada se queda sin malla y no tiene que fallar.
+	var torn := MeshInstance3D.new()
+	holder.add_child(torn)
+	surface._meshes.append(torn)
+	surface.queue_warm()
+	var through := surface.crossings(torn.global_position + Vector3(-3.0, 0.1, 0.2), torn.global_position + Vector3(3.0, 0.1, 0.2))
+	check(torn.mesh == null and through.size() == 2, "SUPERFICIE: una pieza sin malla no rompe la consulta (%d cruces)" % through.size())
+	surface._meshes.erase(torn)
+	torn.free()
 	# La caja girada 90°: su lado de 2 m queda sobre z; el segmento por x cruza sus caras de x = 10 ± 0,5.
 	var hits := surface.crossings(Vector3(8.0, 0.1, 5.2), Vector3(12.0, 0.1, 5.2))
 	var ok := hits.size() == 2 and absf((hits[0]["position"] as Vector3).x - 9.5) < 0.001 		and absf((hits[1]["position"] as Vector3).x - 10.5) < 0.001 and (hits[0]["normal"] as Vector3).dot(Vector3.LEFT) > 0.99

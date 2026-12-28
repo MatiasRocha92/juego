@@ -74,6 +74,8 @@ const STEP_COST: float = 2.0
 
 static var _layouts: Dictionary = {}
 
+const DOOR_STRIP: float = 1.2
+
 
 ## Casa de la semilla, el estilo ("ua", "lab" o "cellar"), las plantas (solo «ua») y el estado (en
 ## caché: la generación es determinista).
@@ -215,15 +217,28 @@ static func base_height(map: MapData, item: MapData.MapObject) -> float:
 
 
 ## La base que tomaría el objeto sobre el terreno de debajo: la casa, con el suelo sobre lo más alto
-## (más su zócalo); la bodega, con la bóveda una planta por debajo; lo demás, sobre lo más bajo.
+## (más su zócalo); la bodega, con la puerta a ras del suelo de delante; lo demás, sobre lo más bajo.
 static func auto_base_height(map: MapData, item: MapData.MapObject) -> float:
-	var ground := ground_range(map, item)
 	var definition := MapObjectCatalog.get_definition(item.definition_id)
 	if definition != null and definition.kind == "cellar":
-		return ground.y + HOUSE_FLOOR_RAISE - HouseGenerator.FLOOR_HEIGHT
+		return _ground_at_door(map, item) + HOUSE_FLOOR_RAISE - HouseGenerator.FLOOR_HEIGHT
+	var ground := ground_range(map, item)
 	if definition != null and is_building_kind(definition.kind):
 		return ground.y + floor_raise(item)
 	return ground.x
+
+
+## JUG-308: lo más alto del terreno delante de la puerta de la bodega (a lo ancho del cuello, hasta DOOR_STRIP m). En una
+## ladera se entierra a esa altura, no a la del punto más alto de la planta, que dejaba el frente en el aire.
+static func _ground_at_door(map: MapData, item: MapData.MapObject) -> float:
+	var neck := layout_of(item).cellar.neck
+	var basis := Basis(Vector3.UP, deg_to_rad(item.yaw_degrees))
+	var highest := -INF
+	for ix in 3:
+		for iz in 3:
+			var local := Vector3(lerpf(neck.position.x, neck.end.x, ix * 0.5), 0, neck.position.y - DOOR_STRIP * iz * 0.5)
+			highest = maxf(highest, map.height_at(Vector3(item.x, 0, item.z) + basis * local))
+	return highest
 
 
 ## ¿Es un edificio que guarda su altura (casa o bodega)?
@@ -344,6 +359,7 @@ static func _build_house(root: Node3D, map: MapData, item: MapData.MapObject, ga
 	var overrides: Variant = item.params.get("wall_textures", {})
 	builder.wall_textures = overrides if overrides is Dictionary else {}
 	builder.floor_texture = str(item.params.get("floor_texture", ""))
+	builder.map = map
 	var ground := ground_range(map, item)
 	var base := base_height(map, item)
 	builder.foundation_depth = maxf(base - ground.x, 0.0) + FOUNDATION_EXTRA

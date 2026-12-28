@@ -44,3 +44,18 @@ jolt_physics_3d/limits/max_bodies=32768
 [rendering]
 
 renderer/rendering_method="forward_plus"
+
+[shader_globals]
+
+night_gain={
+"type": "float",
+"value": 0.0
+}
+day_ambient={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+day_light={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}

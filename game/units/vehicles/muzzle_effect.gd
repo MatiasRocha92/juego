@@ -111,7 +111,7 @@ func _ready() -> void:
 	add_child(_sparks)
 	_light = OmniLight3D.new()
 	_light.light_color = FLASH_COLOR
-	_light.light_energy = 4.0
+	_light.light_energy = 4.0 * DayCycle.eye
 	_light.omni_range = 6.0
 	_light.position = Vector3(0.0, 0.0, -0.4)
 	_light.visible = false
@@ -191,7 +191,7 @@ func _apply(t: float) -> void:
 	_flame_material.set_shader_parameter("intensity", lerpf(1.0, 0.45, t))
 	_core.scale = Vector3.ONE * CORE_SIZE * lerpf(1.0, 1.25, t)
 	_core_material.set_shader_parameter("intensity", lerpf(1.0, 0.4, t))
-	_light.light_energy = lerpf(4.0, 1.5, t)
+	_light.light_energy = lerpf(4.0, 1.5, t) * DayCycle.eye
 	# JUG-247: las bocanadas se abren y se enfrían (más grandes, más débiles) en el segundo cuadro.
 	for k in _puffs.size():
 		var b := _puff_base[k]

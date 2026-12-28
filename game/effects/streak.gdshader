@@ -9,8 +9,13 @@ shader_type spatial;
 // - MODEL_MATRIX[2].xyz: punto del choque.
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
+global uniform vec3 day_light;
+
 // Segundos de «exposición»: el largo del trazo es la velocidad por esto.
 uniform float exposure = 0.03;
+// JUG-314: con la cámara nocturna del artillero (NightVision), cuántas veces más brilla lo que arde; 0: apagada.
+global uniform float night_gain;
+uniform float night_ring = 0.013;
 uniform float now = 0.0;
 uniform float drag = 0.25;
 uniform float gravity = 9.8;
@@ -30,6 +35,31 @@ uniform float heat_gain = 2.5;
 uniform float taper = 0.0;
 
 varying vec4 tint;
+// Chispa encendida vista de noche: grosor, largo, radio del disco (m) y si lo es.
+varying vec4 v_night;
+varying vec2 v_at;
+
+// Titileo de una chispa en la cámara nocturna: ruido suave propio, con algún destello.
+float twinkle(float id, float t) {
+	float rate = mix(9.0, 21.0, fract(id * 0.7548));
+	float k = t * rate + id * 3.71;
+	float i = floor(k);
+	float a = fract(sin((i + id * 17.3) * 12.9898) * 43758.5453);
+	float b = fract(sin((i + 1.0 + id * 17.3) * 12.9898) * 43758.5453);
+	float n = mix(a, b, smoothstep(0.0, 1.0, k - i));
+	return 0.3 + 0.75 * n + 0.8 * smoothstep(0.82, 1.0, n);
+}
+
+// Punto blanco con su disco de brillo (el halo de un tubo de imagen: mide lo mismo de cerca y de lejos).
+// `at`: metros desde la cabeza (x al costado, y hacia adelante); `len`, `width`: la rayita; `ring`: radio del disco.
+// Devuelve (cuánto es núcleo, transparencia).
+vec2 night_spark(vec2 at, float len, float width, float ring) {
+	float r = length(vec2(at.x, at.y - clamp(at.y, -len, 0.0))) / max(width * 0.5, 0.0001);
+	float body = 1.0 - smoothstep(0.55, 1.1, r);
+	float d = length(at) / max(ring, 0.0001);
+	float disc = ring > 0.0 ? (1.0 - smoothstep(0.86, 1.0, d)) * (0.34 + 0.2 * smoothstep(0.55, 0.9, d) + 0.5 * exp(-d * d * 9.0)) : 0.0;
+	return vec2(body, max(body, disc));
+}
 
 void vertex() {
 	vec3 spawn_life_heat = MODEL_MATRIX[0].xyz;
@@ -58,7 +88,8 @@ void vertex() {
 	}
 	// Color: se apaga con la edad, deprisa si está parado; las esquirlas brillan al rojo y se enfrían.
 	float t = clamp(age / max(life, 0.001), 0.0, 1.0);
-	vec4 color = COLOR;
+	// JUG-316: la tierra y las piedras se ven con la luz de la hora; lo que está al rojo brilla solo.
+	vec4 color = vec4(COLOR.rgb * day_light, COLOR.a);
 	float fade = (1.0 - t) * (resting ? 0.35 : 1.0);
 	if (heat > 0.0) {
 		float hot = clamp(1.0 - age / heat, 0.0, 1.0);
@@ -92,6 +123,19 @@ void vertex() {
 	}
 	// QuadMesh de 1 × 1 con y de 0 a 1: la cabeza (y = 1) en la partícula y la cola detrás.
 	vec2 offset = side * VERTEX.x * thick + along * (VERTEX.y - 1.0) * len;
+	v_night = vec4(0.0);
+	v_at = vec2(0.0);
+	float ember = heat > 0.0 ? clamp(1.0 - age / heat, 0.0, 1.0) : 0.0;
+	if (night_gain > 0.0 && width > 0.0 && ember > 0.0) {
+		float id = fract(dot(v0, vec3(0.317, 0.731, 0.193)) + spawn_life_heat.x * 7.3);
+		float blink = twinkle(id * 97.0, now);
+		tint = vec4(hot_color * 2.0 * night_gain * blink * smoothstep(0.0, 0.25, ember), 1.0);
+		float ring = id < 0.3 ? 2.0 * max(-center.z, 0.01) / abs(PROJECTION_MATRIX[1][1]) * night_ring * mix(0.6, 1.0, id / 0.3) : 0.0;
+		v_night = vec4(width, len, ring, 1.0);
+		float margin = max(width, ring);
+		v_at = vec2(VERTEX.x * 2.0 * margin, (VERTEX.y - 1.0) * len + (VERTEX.y - 0.5) * 2.0 * margin);
+		offset = side * v_at.x + along * v_at.y;
+	}
 	MODELVIEW_MATRIX = mat4(1.0);
 	VERTEX = center + vec3(offset, 0.0);
 	MODELVIEW_NORMAL_MATRIX = mat3(1.0);
@@ -104,4 +148,9 @@ void fragment() {
 	float head = mix(0.35, 1.0, 1.0 - UV.y);
 	ALBEDO = tint.rgb;
 	ALPHA = tint.a * smoothstep(0.0, 0.6, across) * head;
+	if (v_night.w > 0.5) {
+		vec2 spark = night_spark(v_at, v_night.y, v_night.x, v_night.z);
+		ALBEDO = tint.rgb * mix(0.2, 1.0, spark.x);
+		ALPHA = spark.y;
+	}
 }

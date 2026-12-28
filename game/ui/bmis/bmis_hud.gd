@@ -22,6 +22,9 @@ var unit: float = 1.0
 var _lab: Lab
 var _tools_panel: Control
 var _vehicle_actions: BmisVehicleActions
+var _infantry_actions: BmisInfantryActions
+## JUG-303: apoyos del comandante (F1–F5).
+var commander := CommanderPanel.new()
 ## JUG-299: la vista del artillero (null sin vehículos).
 var gunner_view: GunnerView
 
@@ -47,6 +50,8 @@ func setup(lab: Lab) -> void:
 	lab.squad_panel.collapsed = true
 	monitor.menu_pressed.connect(lab.game_menu.open)
 	tools_button.toggled.connect(HudSettings.shared().set_show_tools)
+	add_child(commander)
+	commander.setup(lab)
 	_bind_actions()
 	HudSettings.shared().changed.connect(_apply_settings)
 	_apply_settings()
@@ -60,6 +65,8 @@ func setup(lab: Lab) -> void:
 func add_vehicles(force: VehicleForce) -> void:
 	state.vehicle_force = force
 	monitor.map.vehicle_force = force
+	for v in force.vehicles:
+		unit_panel.wireframe.warm_up(v)
 	_vehicle_actions = BmisVehicleActions.new(state, force)
 	_vehicle_actions.bind(matrix)
 	gunner_view = GunnerView.new()
@@ -118,6 +125,8 @@ func _bind_actions() -> void:
 	# Con soldados y vehículos elegidos, esta tecla pasa a las órdenes del vehículo.
 	matrix.bind_checked("squads", _press_squads, _squads_refusal,
 		func() -> bool: return state.vehicles.is_empty() and not _lab.squad_panel.collapsed, _squads_face)
+	_infantry_actions = BmisInfantryActions.new(_lab)
+	_infantry_actions.bind(matrix)
 	matrix.bind_checked("vehicle_back", _leave_vehicle_page, func() -> String: return "")
 
 
@@ -125,7 +134,7 @@ func _press_squads() -> void:
 	if not state.vehicles.is_empty():
 		matrix.show_page(BmisActionMatrix.VEHICLE)
 	else:
-		_lab.squad_panel.collapsed = not _lab.squad_panel.collapsed
+		matrix.show_page(BmisActionMatrix.SQUADS)
 
 
 func _squads_refusal() -> String:
@@ -176,7 +185,8 @@ func _apply_settings() -> void:
 	monitor.refresh_font()
 	matrix.refresh_font()
 	unit_panel.queue_redraw()
-	feed.position.y = 330.0 * unit if settings.show_full_data else 40.0 * unit
+	commander.refresh_font()
+	feed.position.y = 330.0 * unit if settings.show_full_data else top_bar.bottom() + 10.0 * unit
 
 
 func _layout() -> void:
@@ -186,6 +196,7 @@ func _layout() -> void:
 		return
 	top_bar.set_unit(unit)
 	var floor_y := size.y
+	commander.set_unit(unit, size)
 	dock.position = Vector2(0, floor_y - DOCK_HEIGHT * unit)
 	dock.size = Vector2(size.x, DOCK_HEIGHT * unit)
 	var monitor_unit := unit * MONITOR_SCALE

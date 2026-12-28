@@ -45,6 +45,9 @@ signal breach_opened(structure: DestructibleStructure, portal_id: String)
 const MAX_ACTIVE_DEBRIS: int = 120
 const MAX_RUBBLE: int = 1500
 const SETTLE_SECONDS: float = 1.2
+## JUG-312: cuántos se dan por posados como mucho por paso, y cada cuánto se vuelve a mirar uno quieto que no está en equilibrio.
+const SETTLES_PER_STEP: int = 6
+const RETRY_SECONDS: float = 0.3
 const SETTLE_SPEED: float = 0.2
 ## JUG-278 (D540): marca del cuerpo de un árbol con el tronco entero. Su caja es más alta y recta que el tronco que se ve: una rama
 ## apoyada en ella parecería flotar. Las ramas y troncos caídos no la chocan ni se apoyan en ella.
@@ -56,6 +59,17 @@ const TREE_NEAR: float = 30.0
 const GROUND_TOUCH: float = 0.12
 ## Un tronco casi vertical no se da por quieto: se empuja para que se acueste.
 const UPRIGHT: float = 0.75
+## JUG-311: una hoja de puerta, un marco o una plancha así de fina y así de alta que quedó parada se empuja hasta que caiga, como mucho
+## BOARD_PUSHES veces (después está recostada contra algo).
+const BOARD_THICKNESS: float = 0.35
+const BOARD_HEIGHT: float = 1.2
+const BOARD_PUSHES: int = 4
+const LAST_CHECKS_PER_STEP: int = 8
+const SUPPORT_CHECKS_PER_STEP: int = 10
+## JUG-311: marco de puerta de HouseTrims y sus tablas.
+const CASING: String = "door_casing"
+const CASING_BOARD: float = 0.1
+const CASING_COLOR := Color(0.86, 0.85, 0.81)
 const TOPPLE_SPIN: float = 0.7
 ## Un trozo que sigue moviéndose a los MAX_FALL_SECONDS se fija donde esté (no rueda para siempre).
 const MAX_FALL_SECONDS: float = 10.0
@@ -95,6 +109,8 @@ const CRUSH_DAMAGE_TYPE: String = "crush"
 const SOLDIER_LAYER: int = 2
 ## Densidad de los cascotes para su masa (kg/m³).
 const FRAGMENT_DENSITY: float = 1800.0
+## Más liviano que esto (kg/m³), un objeto roto se dibuja en tablas.
+const WOOD_DENSITY: float = 900.0
 ## F8-4: los portales de las brechas se llaman así (más un número).
 const BREACH_PREFIX: String = "BREACH"
 ## Un escombro estático así de alto (m) y con una cara así de ancha da cobertura.
@@ -106,8 +122,15 @@ const BLAST_REACH: float = 12.0
 const WORLD_LAYER: int = 1
 const DEBRIS_LAYER: int = 16
 const SMALL_RUBBLE_LAYER: int = 32
+## La de TrackedVehicle.VEHICLE_LAYER.
+const VEHICLE_LAYER: int = 1 << 7
 ## Escombro con el lado mayor por debajo de esto: pequeño (ni balas ni navegación).
 const SMALL_RUBBLE: float = 0.55
+
+## JUG-309: se derrumbó el techo de una bodega: su edificio ya no es un sitio al que entrar.
+signal vault_collapsed(building: Building)
+## JUG-309: la tierra que cubre una bodega cambió (caja en el mundo).
+signal earth_moved(box: AABB)
 
 var structures: Array[DestructibleStructure] = []
 ## Raíz de los escombros (bajo la región de navegación, para que el horneado los lea).
@@ -121,21 +144,38 @@ var _rest_time: Dictionary = {}
 var _age: Dictionary = {}
 var _rubble: Array[StaticBody3D] = []
 var _bounds_cache: Dictionary = {}
-var _materials: Dictionary = {}
 var _dust_materials: Dictionary = {}
 var _dust_draw: QuadMesh
-var _box_mesh: BoxMesh
 var _rubble_serial: int = 0
 var _pending_dust: Dictionary = {}
 var _wake_boxes: Array[AABB] = []
+## JUG-311: zona tocada desde la última vez que todo quedó quieto, y los escombros que faltan mirar otra vez.
+var _touched := AABB()
+## JUG-312: peso, equilibrio y quiebre de los escombros.
+var physics := DebrisPhysics.new(self)
+var _last_check: Array = []
+## Donde había un escombro que volvió a caer: sus cascotes se miran otra vez cuando ya no se mueve (mientras tanto, él mismo los tapa).
+var _revived_boxes: Array[AABB] = []
+## JUG-311: edificios que esperan el cálculo del apoyo, lo que había en pie en el último y el que está en marcha.
+var _support_pending: Dictionary = {}
+var _support_seen: Dictionary = {}
+var _support_task: int = -1
+var _support_job: Dictionary = {}
 ## JUG-110: zonas donde algo desapareció (los escombros quietos de dentro miran si siguen apoyados).
 var _support_boxes: Array[AABB] = []
+## JUG-312: escombros de esas zonas que esperan su comprobación, SUPPORT_CHECKS_PER_STEP por paso (de una vez daba tirones).
+var _support_queue: Dictionary = {}
 var _support_query := PhysicsShapeQueryParameters3D.new()
 ## Escombros que volvieron a caer (pruebas).
 ## Piezas de árbol que hubo que soltar de un tronco donde quedaron enganchadas.
 var unhooked: int = 0
 var revived_rubble: int = 0
 var _props: Array[HouseProps] = []
+var _vaults: Array[CellarVault] = []
+var _ground_height: Callable
+## [marco del edificio, caja oculta] de cada edificio visto por dentro.
+var _cutaways: Array[Array] = []
+const CUTAWAY_FRAMES: int = 15
 ## Cuerpos rígidos esperando entrar en el mundo.
 var _pending_bodies: Array[RigidBody3D] = []
 var pulverized: int = 0
@@ -167,7 +207,8 @@ var _crush_box := BoxShape3D.new()
 func setup(explosions: ExplosionService, root: Node3D, ground_height: Callable = Callable()) -> void:
 	debris_root = root
 	if ground_height.is_valid():
-		fragments.ground_height = ground_height
+		_ground_height = ground_height
+		fragments.ground_height = _floor_under
 	root.add_child(fragments)
 	root.add_child(rubble_field)
 	if explosions != null:
@@ -175,6 +216,40 @@ func setup(explosions: ExplosionService, root: Node3D, ground_height: Callable =
 		damage = explosions.damage_service()
 		clock = explosions.simulation_clock()
 	fragments.soldier_hit.connect(_on_fragment_hit)
+
+
+## JUG-309: el suelo bajo `point`; en la planta de una bodega, el suyo y no el del terreno.
+func _floor_under(point: Vector3) -> float:
+	for vault in _vaults:
+		if vault.earth != null and is_instance_valid(vault.earth):
+			var level := vault.earth.floor_under(point)
+			if not is_nan(level):
+				return level
+	return _ground_height.call(point)
+
+
+## JUG-310: plantas que no se dibujan (Building.hidden_part): tampoco los cascotes y escombros que están ahí. Solo dibujo.
+func set_cutaways(boxes: Array[Array]) -> void:
+	if boxes == _cutaways:
+		return
+	_cutaways = boxes
+	DebrisLook.set_cutaways(boxes)
+	_refresh_cutaways()
+
+
+## Los trozos con malla propia (los demás los oculta su sombreador).
+func _refresh_cutaways() -> void:
+	for list: Array in [_debris, _rubble]:
+		for body: Variant in list:
+			if is_instance_valid(body):
+				(body as Node3D).visible = not _is_cut((body as Node3D).global_position)
+
+
+func _is_cut(point: Vector3) -> bool:
+	for entry in _cutaways:
+		if (entry[1] as AABB).has_point((entry[0] as Transform3D).affine_inverse() * point):
+			return true
+	return false
 
 
 ## Añade un edificio destructible (ya construido con su grafo) bajo `parent`, en `transform`.
@@ -214,11 +289,11 @@ func add_house(house_seed: int, parent: Node3D, position: Vector3, yaw_degrees: 
 	return structure
 
 
-## JUG-108 (D298): hace destructible una casa del juego ya construida por `builder` (las bodegas no:
-## van enterradas). Las piezas quedan dormidas dentro de los cuerpos de la casa hasta que algo las toca.
+## JUG-108 (D298): hace destructible una casa del juego ya construida por `builder` (JUG-309: también las
+## bodegas, con su bóveda a cubierto: CellarVault). Las piezas quedan dormidas dentro de los cuerpos de la casa hasta que algo las toca.
 ## JUG-109: con sus muebles, escaleras, escalones y puertas (HouseProps).
 func add_built_house(builder: HouseBuilder) -> DestructibleStructure:
-	if builder == null or builder.layout == null or builder.layout.style == "cellar" or not is_instance_valid(builder.building):
+	if builder == null or builder.layout == null or not is_instance_valid(builder.building):
 		return null
 	var structure := DestructibleStructure.new()
 	builder.region.add_child(structure)
@@ -228,7 +303,64 @@ func add_built_house(builder: HouseBuilder) -> DestructibleStructure:
 	var props := HouseProps.new()
 	props.setup(self, structure, builder)
 	_props.append(props)
+	if builder.layout.cellar != null:
+		var vault := CellarVault.new()
+		structure.vault = vault
+		vault.setup(self, structure, builder)
+		vault.collapsed.connect(func(building: Building) -> void: vault_collapsed.emit(building))
+		if vault.earth != null:
+			vault.earth.changed.connect(func(box: AABB) -> void:
+				structure.last_change = box
+				# JUG-310: lo que estaba apoyado en la tierra que se hundió vuelve a caer (con la colisión ya cambiada).
+				disturb.call_deferred(box)
+				earth_moved.emit(box)
+				structure_changed.emit(structure)
+				navigation_dirty.emit())
+		_vaults.append(vault)
 	return structure
+
+
+## JUG-309: tierra de las bodegas (CraterService la deja marcada en vez de cavar).
+func earth_covers() -> Array[CellarEarth]:
+	var list: Array[CellarEarth] = []
+	for vault in _vaults:
+		if vault.earth != null and is_instance_valid(vault.earth):
+			list.append(vault.earth)
+	return list
+
+
+func mark_dirty(structure: DestructibleStructure) -> void:
+	_dirty[structure] = true
+
+
+## Polvo de `cells` celdas de `color` en `point`.
+func dust_at(point: Vector3, color: Color, cells: int) -> void:
+	if dust_sink.is_valid():
+		dust_sink.call(point, color, cells)
+
+
+## Lo que se derrumba sobre `box` (marco `frame`) aplasta a quien está adentro.
+func crush_inside(frame: Transform3D, box: AABB, amount: float) -> int:
+	if damage == null or debris_root == null or not debris_root.is_inside_tree():
+		return 0
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = SOLDIER_LAYER
+	query.transform = frame * Transform3D(Basis.IDENTITY, box.get_center())
+	var crushed := 0
+	for result in debris_root.get_world_3d().direct_space_state.intersect_shape(query, 64):
+		var soldier := result["collider"] as Soldier
+		if soldier == null or soldier.health == null or soldier.health.is_dead():
+			continue
+		var event := damage.new_event("debris", soldier.entity_id, soldier.get_aim_point(), CRUSH_DAMAGE_TYPE, amount,
+			clock.tick if clock != null else 0)
+		event.direction = Vector3.DOWN
+		event.hit_zone = FireControl.hit_zone_of(soldier, event.impact_position, event.direction)
+		crushed += 1 if damage.apply(event) else 0
+	crush_hits += crushed
+	return crushed
 
 
 ## JUG-171 (D368): hace destructible como las casas un objeto del mapa con modelo de grafo (`host`, construido
@@ -266,8 +398,52 @@ func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 		return
 	var start := Time.get_ticks_usec()
 	# JUG-173 (D371): las granadas no rompen casas, pero sí los objetos con grafo (muros, sacos...).
-	blast(report.origin, report.definition.charge_kg, not report.definition.breaks_structures)
+	queue_blast(report.origin, report.definition.charge_kg, not report.definition.breaks_structures)
 	blast_usec_total += Time.get_ticks_usec() - start
+
+
+## JUG-304: piezas que se arman por paso y elementos que se calculan por paso (cantidades, no tiempo: el resultado
+## es el mismo en cualquier máquina).
+const WAKE_PER_STEP: int = 20
+const ELEMENTS_PER_STEP: int = 250
+## Un muro o unos sacos no llenan el paso.
+const SMALL_GRAPH: int = 60
+## Roturas por calcular: [edificio, punto, carga, número de explosión].
+var _blast_queue: Array[Array] = []
+var _blast_serial: int = 0
+var _counted_serial: int = 0
+## Edificios a mitad de una rotura, y si algo cambió.
+var _busy: Dictionary[DestructibleStructure, bool] = {}
+
+
+## Como `blast`, repartida en los pasos siguientes: la explosión ya carga bastante su propio paso.
+func queue_blast(point: Vector3, charge_kg: float, grenade_only: bool = false) -> void:
+	_blast_serial += 1
+	if not grenade_only:
+		for vault in _vaults:
+			if is_instance_valid(vault.structure):
+				vault.hit(point, charge_kg)
+	for structure in structures:
+		if (not grenade_only or structure.grenade_damage) and _reaches(structure, point):
+			_blast_queue.append([structure, point, charge_kg, _blast_serial])
+	physics.blast(point, charge_kg)
+
+
+## Termina ya las roturas de las explosiones que esperan su paso.
+func finish_blasts() -> void:
+	while not _blast_queue.is_empty() or not _busy.is_empty():
+		for structure: DestructibleStructure in _busy.keys():
+			if is_instance_valid(structure):
+				structure.finish()
+				_close(structure)
+			else:
+				_busy.erase(structure)
+		if not _blast_queue.is_empty():
+			_step_structures()
+
+
+func _reaches(structure: DestructibleStructure, point: Vector3) -> bool:
+	return _bounds(structure).grow(BLAST_REACH).has_point(structure.global_transform.affine_inverse() * point)
 
 
 ## Explosión de `charge_kg` kilos de TNT en `point`: daña los edificios cercanos.
@@ -279,9 +455,7 @@ func blast(point: Vector3, charge_kg: float, grenade_only: bool = false) -> int:
 	for structure in structures:
 		if grenade_only and not structure.grenade_damage:
 			continue
-		var local := structure.global_transform.affine_inverse() * point
-		var bounds := _bounds(structure).grow(BLAST_REACH)
-		if not bounds.has_point(local):
+		if not _reaches(structure, point):
 			continue
 		var before := structure.graph.alive_count()
 		var changed := structure.apply_blast(point, charge_kg).size() > 0 or not structure.graph.last_removed.is_empty()
@@ -305,37 +479,164 @@ func _bounds(structure: DestructibleStructure) -> AABB:
 
 func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
-	_step_structures()
+	var finished := _step_structures()
+	_step_support()
+	for vault in _vaults:
+		if is_instance_valid(vault.structure):
+			vault.step()
 	_admit_bodies()
 	_update_debris(delta)
-	if not _support_boxes.is_empty():
+	if not _support_boxes.is_empty() or not _support_queue.is_empty():
 		_check_rubble_support()
+	_check_last_rubble()
 	if not _wake_boxes.is_empty():
 		_wake_fragments()
+	if not _cutaways.is_empty() and Engine.get_physics_frames() % CUTAWAY_FRAMES == 0:
+		_refresh_cutaways()
 	if damage != null:
 		_check_crush()
-	if not _breach_dirty.is_empty():
-		for structure: DestructibleStructure in _breach_dirty.keys():
-			if is_instance_valid(structure):
-				update_breaches(structure)
-		_breach_dirty.clear()
+	if not _breach_dirty.is_empty() and not finished:
+		var structure: DestructibleStructure = _breach_dirty.keys()[0]
+		_breach_dirty.erase(structure)
+		if is_instance_valid(structure):
+			update_breaches(structure)
 	last_physics_usec = Time.get_ticks_usec() - start
 
 
-func _step_structures() -> void:
+## Devuelve si terminó una rotura (el paso ya hizo bastante).
+func _step_structures() -> bool:
+	var t0 := Time.get_ticks_usec()
+	var finished := false
+	var wake := WAKE_PER_STEP
+	for structure: DestructibleStructure in _busy.keys():
+		if not is_instance_valid(structure):
+			_busy.erase(structure)
+			continue
+		if finished or wake <= 0:
+			break
+		var waiting := structure._waking.size()
+		if structure.advance(wake):
+			finished = _close(structure)
+		wake -= waiting
+	var used := 0
+	var k := 0
+	while not finished and k < _blast_queue.size() and used < ELEMENTS_PER_STEP:
+		var structure: DestructibleStructure = _blast_queue[k][0] if is_instance_valid(_blast_queue[k][0]) else null
+		if structure == null:
+			_blast_queue.remove_at(k)
+			continue
+		if _busy.has(structure):
+			k += 1
+			continue
+		var job: Array = _blast_queue.pop_at(k)
+		if job[3] != _counted_serial:
+			_counted_serial = job[3]
+			_blast_fragments = 0
+			_blast_chunks = 0
+		structure.begin_blast(job[1], job[2])
+		used += structure.graph.element_count()
+		var changed := not structure.graph.last_removed.is_empty()
+		if changed:
+			_dirty[structure] = true
+		_busy[structure] = changed
+		# Una casa cambia en otro paso; un muro o unos sacos, en este.
+		if not changed or structure.graph.element_count() <= SMALL_GRAPH:
+			structure.finish()
+			_close(structure)
 	for structure: DestructibleStructure in _dirty.keys():
+		if finished or used >= ELEMENTS_PER_STEP:
+			break
 		if not is_instance_valid(structure):
 			_dirty.erase(structure)
 			continue
-		var t0 := Time.get_ticks_usec()
-		var changed := structure.step()
-		solver_usec += Time.get_ticks_usec() - t0
+		if _busy.has(structure):
+			continue
+		# Al final de la fila: que no pase siempre primero el mismo.
+		_dirty.erase(structure)
+		var changed := structure.begin_step()
+		used += structure.graph.element_count()
 		solver_passes += 1
 		if changed:
-			structure_changed.emit(structure)
-			navigation_dirty.emit()
-		else:
-			_dirty.erase(structure)
+			_dirty[structure] = true
+		elif structure.graph.strict_support:
+			_support_pending[structure] = true
+		_busy[structure] = changed
+		# Una casa cambia en otro paso; un muro o unos sacos, en este.
+		if not changed or structure.graph.element_count() <= SMALL_GRAPH:
+			structure.finish()
+			_close(structure)
+	solver_usec += Time.get_ticks_usec() - t0
+	return finished
+
+
+## JUG-311: el apoyo celda a celda del edificio que ya no cambia, en otro hilo y de a uno.
+func _step_support() -> void:
+	if _support_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_support_task):
+			return
+		_finish_support()
+	for structure: DestructibleStructure in _support_pending.keys():
+		if not is_instance_valid(structure):
+			_support_pending.erase(structure)
+			continue
+		if _dirty.has(structure) or _busy.has(structure):
+			continue
+		_support_pending.erase(structure)
+		var graph := structure.graph
+		var signature := graph.support_signature()
+		if _support_seen.get(structure) == signature:
+			continue
+		_support_seen[structure] = signature
+		var job := {"structure": structure}
+		_support_job = job
+		_support_task = WorkerThreadPool.add_task(_run_support.bind(job, graph.support, graph.cells.duplicate(), graph.alive.duplicate(),
+			graph.link_broken.duplicate(), graph.shielded.duplicate()), false, "Apoyo de un edificio")
+		return
+
+
+static func _run_support(job: Dictionary, check: SupportCheck, cells: PackedByteArray, alive: PackedByteArray, broken: PackedByteArray,
+		shielded: Dictionary) -> void:
+	job["loose"] = check.run(cells, alive, broken, shielded)
+
+
+## Lo que perdió el apoyo cae en la próxima pasada. Si el edificio cambió mientras tanto vale igual: con menos en pie, no se
+## sostiene mejor.
+func _finish_support() -> void:
+	WorkerThreadPool.wait_for_task_completion(_support_task)
+	_support_task = -1
+	var job := _support_job
+	_support_job = {}
+	if not is_instance_valid(job["structure"]) or (job["loose"] as Dictionary).is_empty():
+		return
+	var structure: DestructibleStructure = job["structure"]
+	structure.graph.pending_drop = job["loose"]
+	_dirty[structure] = true
+
+
+## Si queda algún edificio por asentarse.
+func is_settling() -> bool:
+	return not _support_queue.is_empty() or not _revived_boxes.is_empty() or _touched.size != Vector3.ZERO or not _last_check.is_empty() or _is_breaking()
+
+
+func _is_breaking() -> bool:
+	return _support_task >= 0 or not _support_pending.is_empty() or not _dirty.is_empty() or not _busy.is_empty() or not _blast_queue.is_empty()
+
+
+func _exit_tree() -> void:
+	if _support_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_support_task)
+		_support_task = -1
+
+
+## `structure` terminó una rotura: avisa si cambió algo.
+func _close(structure: DestructibleStructure) -> bool:
+	var changed := _busy[structure]
+	_busy.erase(structure)
+	_flush_dust()
+	if changed:
+		structure_changed.emit(structure)
+		navigation_dirty.emit()
+	return changed
 
 
 ## F8-3 (JUG-114): cada cuerpo que cae rápido mira si toca a un soldado (una consulta con su caja y, para
@@ -506,6 +807,7 @@ func _cover_of(rubble: StaticBody3D, bounds: AABB) -> void:
 ## sostiene nada (al paso siguiente, cuando el cuerpo quitado ya no está).
 func disturb(box: AABB) -> void:
 	_wake_boxes.append(box.grow(0.3))
+	_touched = box.grow(0.3) if _touched.size == Vector3.ZERO else _touched.merge(box.grow(0.3))
 	_support_boxes.append(box.grow(0.3))
 
 
@@ -516,30 +818,62 @@ func _check_rubble_support() -> void:
 	var space := debris_root.get_world_3d().direct_space_state if debris_root != null and debris_root.is_inside_tree() else null
 	if space == null:
 		return
-	var falling: Array[StaticBody3D] = []
-	for rubble in _rubble:
-		if not is_instance_valid(rubble):
+	for rubble in _rubble if not boxes.is_empty() else [] as Array[StaticBody3D]:
+		if not is_instance_valid(rubble) or _support_queue.has(rubble):
 			continue
 		var bounds: AABB = rubble.get_meta(&"rubble_aabb", AABB(rubble.global_position - Vector3.ONE * 0.5, Vector3.ONE))
-		var touched := false
 		for box in boxes:
 			if box.intersects(bounds):
-				touched = true
+				_support_queue[rubble] = true
 				break
-		if touched and not _is_supported(space, rubble, bounds):
+	var falling: Array[StaticBody3D] = []
+	for rubble: Variant in _support_queue.keys().slice(0, SUPPORT_CHECKS_PER_STEP):
+		_support_queue.erase(rubble)
+		if is_instance_valid(rubble) and rubble.is_inside_tree() and not _is_supported(space, rubble, AABB()):
 			falling.append(rubble)
 	for rubble in falling:
 		_revive(rubble)
 
 
+## JUG-311: cuando todo se asentó, otra mirada a los escombros de alrededor, de a pocos por paso: algo que los sostenía se pudo
+## ir mientras se posaban.
+func _check_last_rubble() -> void:
+	if not _debris.is_empty() or not _pending_bodies.is_empty() or not _support_queue.is_empty() or _is_breaking():
+		return
+	if _last_check.is_empty():
+		for box in _revived_boxes:
+			fragments.wake_in(box)
+		_revived_boxes = []
+		if _touched.size == Vector3.ZERO:
+			return
+		for rubble in _rubble:
+			if is_instance_valid(rubble) and _touched.intersects(rubble.get_meta(&"rubble_aabb", AABB(rubble.global_position, Vector3.ZERO))):
+				_last_check.append(rubble)
+		_touched = AABB()
+	var space := debris_root.get_world_3d().direct_space_state if debris_root != null and debris_root.is_inside_tree() else null
+	if space == null:
+		_last_check.clear()
+		return
+	for k in mini(LAST_CHECKS_PER_STEP, _last_check.size()):
+		var rubble: Variant = _last_check.pop_back()
+		if is_instance_valid(rubble) and _rubble.has(rubble) and not _still_supported(space, rubble):
+			_revive(rubble)
+
+
+func _still_supported(space: PhysicsDirectSpaceState3D, rubble: StaticBody3D) -> bool:
+	return _is_supported(space, rubble, AABB()) if _is_tree_piece(rubble) else physics.still_holds(space, rubble)
+
+
 ## Si algo quieto (no un cuerpo rígido) toca las formas de `rubble` bajadas unos centímetros, o está en el
 ## suelo (`bounds`: su caja en el mundo).
-func _is_supported(space: PhysicsDirectSpaceState3D, rubble: CollisionObject3D, bounds: AABB) -> bool:
+func _is_supported(space: PhysicsDirectSpaceState3D, rubble: CollisionObject3D, _box: AABB) -> bool:
+	# JUG-312: no basta con tocar algo: tiene que estar en equilibrio.
+	if not _is_tree_piece(rubble):
+		return physics.is_balanced(space, rubble)
 	_support_query.collision_mask = WORLD_LAYER | SMALL_RUBBLE_LAYER
 	var ignored: Array[RID] = [rubble.get_rid()]
-	if _is_tree_piece(rubble):
-		for tree in _standing_trees(rubble.global_position):
-			ignored.append(tree.get_rid())
+	for tree in _standing_trees(rubble.global_position):
+		ignored.append(tree.get_rid())
 	_support_query.exclude = ignored
 	for child in rubble.get_children():
 		var shape := child as CollisionShape3D
@@ -550,11 +884,7 @@ func _is_supported(space: PhysicsDirectSpaceState3D, rubble: CollisionObject3D, 
 		for result in space.intersect_shape(_support_query, 8):
 			if not (result["collider"] is RigidBody3D):
 				return true
-	if _is_tree_piece(rubble):
-		return _touches_ground(rubble)
-	# El terreno de altura (HeightMapShape3D) a veces no da contacto con cajas apoyadas justo encima.
-	var ground: float = fragments.ground_height.call(rubble.global_position)
-	return bounds.position.y - ground < 0.15
+	return _touches_ground(rubble)
 
 
 ## JUG-279: si algún tramo de una rama o tronco está a menos de GROUND_TOUCH del suelo que tiene justo debajo (en la pendiente de un
@@ -575,7 +905,7 @@ func _touches_ground(piece: Node3D) -> bool:
 
 
 ## El escombro quieto vuelve a ser un cuerpo rígido en el mismo sitio (con sus formas y su aspecto).
-func _revive(rubble: StaticBody3D) -> void:
+func _revive(rubble: StaticBody3D) -> RigidBody3D:
 	_rubble.erase(rubble)
 	var bounds: AABB = rubble.get_meta(&"rubble_aabb", AABB(rubble.global_position - Vector3.ONE * 0.5, Vector3.ONE))
 	var boxes: Array = rubble.get_meta(&"rubble_source", [])
@@ -587,10 +917,12 @@ func _revive(rubble: StaticBody3D) -> void:
 	disturb(bounds)
 	if _debris.size() + _pending_bodies.size() >= MAX_ACTIVE_DEBRIS:
 		pulverized += 1
+		physics.unload(rubble)
 		rubble.queue_free()
 		navigation_dirty.emit()
-		return
+		return null
 	revived_rubble += 1
+	_revived_boxes.append(bounds.grow(0.3))
 	var body := RigidBody3D.new()
 	body.name = "Debris"
 	body.mass = float(rubble.get_meta(&"rubble_mass", 50.0))
@@ -601,16 +933,28 @@ func _revive(rubble: StaticBody3D) -> void:
 	for child in rubble.get_children():
 		rubble.remove_child(child)
 		body.add_child(child)
-	for entry: Array in boxes:
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = _shared_box()
-		mesh.transform = (entry[0] as Transform3D) * Transform3D(Basis.from_scale(entry[1]), Vector3.ZERO)
-		mesh.material_override = _material(color)
-		body.add_child(mesh)
+	var look: DebrisLook = rubble.get_meta(&"rubble_look", DebrisLook.plain(color))
+	if not boxes.is_empty():
+		body.add_child(look.drawing(boxes))
+	physics.woke(rubble, body)
 	rubble.queue_free()
-	_add_debris(body, transform, boxes, color, true)
+	_add_debris(body, transform, boxes, color, true, look)
 	if body.collision_layer == WORLD_LAYER:
 		navigation_dirty.emit()
+	return body
+
+
+## Un cuerpo en movimiento que ya no está (se partió).
+func _drop_body(body: RigidBody3D) -> void:
+	_debris.erase(body)
+	_pending_bodies.erase(body)
+	_rest_time.erase(body)
+	_age.erase(body)
+	_crushed.erase(body)
+	physics.forget(body)
+	if body.get_parent() != null:
+		body.get_parent().remove_child(body)
+	body.queue_free()
 
 
 ## Los cascotes posados donde ya no hay nada vuelven a caer (una pasada por todos, con todas las cajas).
@@ -639,12 +983,15 @@ func capture_field() -> Dictionary:
 		var props := props_of(structure)
 		if props != null:
 			entry.merge(props.capture_state())
+		if structure.vault != null:
+			entry["vault"] = structure.vault.capture()
 		houses[str(structure.name)] = entry
 	var rubble: Array = []
 	for body: CollisionObject3D in _rubble + _debris + _pending_bodies:
 		if is_instance_valid(body) and body.is_inside_tree():
 			rubble.append(_rubble_record(body))
-	return {"houses": houses, "rubble": rubble, "fragments": MapData.encode_bytes(fragments.capture_resting().to_byte_array())}
+	return {"houses": houses, "rubble": rubble, "fragments": MapData.encode_bytes(fragments.capture_resting().to_byte_array()),
+		"fragment_looks": MapData.encode_bytes(fragments.capture_looks().to_byte_array())}
 
 
 ## JUG-112: vuelve a poner un campo guardado (capture_field) tras construir las casas. Lo que quede en el
@@ -660,6 +1007,8 @@ func restore_field(data: Dictionary) -> int:
 		var props := props_of(structure)
 		if props != null:
 			props.restore_state(entry)
+		if structure.vault != null:
+			structure.vault.restore((entry as Dictionary).get("vault", {}))
 		_dirty[structure] = true
 		# F8-4 (JUG-116): las brechas del daño guardado son portales.
 		if structure.building != null:
@@ -667,7 +1016,8 @@ func restore_field(data: Dictionary) -> int:
 	for entry: Variant in data.get("rubble", []):
 		if entry is Dictionary:
 			_place_rubble(entry)
-	fragments.restore_resting(Marshalls.base64_to_raw(str(data.get("fragments", ""))).to_float32_array())
+	fragments.restore_resting(Marshalls.base64_to_raw(str(data.get("fragments", ""))).to_float32_array(),
+		Marshalls.base64_to_raw(str(data.get("fragment_looks", ""))).to_float32_array())
 	navigation_dirty.emit()
 	return restored
 
@@ -728,6 +1078,9 @@ func _rubble_record(body: CollisionObject3D) -> Dictionary:
 	for child in body.get_children():
 		if child.has_meta(TreeModels.MODEL_META):
 			record["tree"] = TreeModels.capture_piece(child as MeshInstance3D)
+	# JUG-307: el material de los trozos de casa (lo que lleva sus propias mallas se guarda con el color de cada una).
+	if not source.is_empty() and body.has_meta(&"rubble_look"):
+		record["look"] = (body.get_meta(&"rubble_look") as DebrisLook).save()
 	return record
 
 
@@ -736,9 +1089,7 @@ static func _mesh_color(mesh: GeometryInstance3D, fallback: Color) -> Color:
 	if material == null and mesh is MeshInstance3D and (mesh as MeshInstance3D).mesh != null \
 			and (mesh as MeshInstance3D).mesh.get_surface_count() > 0:
 		material = (mesh as MeshInstance3D).get_active_material(0)
-	if material is StandardMaterial3D:
-		return (material as StandardMaterial3D).albedo_color
-	return fallback
+	return HouseSurfaces.color_of(material, fallback)
 
 
 ## Escombro quieto guardado (_rubble_record), como lo deja _make_rubble; si no lo sostiene nada, vuelve a
@@ -767,6 +1118,7 @@ func _place_rubble(entry: Dictionary) -> void:
 	at += 1
 	var listed: Array = entry.get("color", [0.5, 0.5, 0.5])
 	var color := Color(float(listed[0]), float(listed[1]), float(listed[2])) if listed.size() >= 3 else Color.GRAY
+	var look := DebrisLook.restore(entry.get("look"), color)
 	var source: Array = []
 	var tints: Array[Color] = []
 	for n in draw_count:
@@ -788,6 +1140,7 @@ func _place_rubble(entry: Dictionary) -> void:
 	rubble.set_meta(&"rubble_aabb", bounds)
 	rubble.set_meta(&"rubble_source", source)
 	rubble.set_meta(&"rubble_color", color)
+	rubble.set_meta(&"rubble_look", look)
 	rubble.set_meta(&"rubble_mass", float(entry.get("mass", 50.0)))
 	if rubble.collision_layer == WORLD_LAYER:
 		_cover_of(rubble, bounds)
@@ -798,16 +1151,17 @@ func _place_rubble(entry: Dictionary) -> void:
 		var to_field := rubble_field.global_transform.affine_inverse() * transform
 		var indices := PackedInt32Array()
 		for n in source.size():
-			indices.append(rubble_field.add_box(to_field * (source[n][0] as Transform3D), source[n][1], tints[n].darkened(0.15), _rubble_serial))
+			indices.append(rubble_field.add_box(to_field * (source[n][0] as Transform3D), source[n][1], look if entry.has("look") else DebrisLook.plain(tints[n]), _rubble_serial))
 		rubble.set_meta(&"rubble_boxes", indices)
 		rubble.set_meta(&"rubble_id", _rubble_serial)
+	physics.trust(rubble)
 	_rubble.append(rubble)
 	_support_boxes.append(bounds.grow(0.05))
 
 
 ## Si algún edificio sigue derrumbándose (pasadas pendientes) o hay escombros moviéndose.
 func is_settled() -> bool:
-	return _dirty.is_empty() and _debris.is_empty() and _pending_bodies.is_empty()
+	return _dirty.is_empty() and _busy.is_empty() and _blast_queue.is_empty() and _debris.is_empty() and _pending_bodies.is_empty() and _support_queue.is_empty()
 
 
 func active_debris() -> int:
@@ -822,6 +1176,7 @@ func rubble_count() -> int:
 func _on_cells_removed(structure: DestructibleStructure, i: int, removed: PackedInt32Array, point: Vector3, charge_kg: float) -> void:
 	var graph := structure.graph
 	var color := structure.element_color(i)
+	var look := structure.element_look(i)
 	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
 	var to_world := structure.global_transform * graph.frames[i]
 	var chunks := mini(removed.size() / CELLS_PER_CHUNK, MAX_CHUNKS_PER_ELEMENT)
@@ -848,9 +1203,9 @@ func _on_cells_removed(structure: DestructibleStructure, i: int, removed: Packed
 			var base := outward if randf() < OUTWARD_SHARE else away
 			var direction := (base + _random_unit() * 0.45 + Vector3.UP * randf_range(0.35, 1.1)).normalized()
 			var speed := minf(FRAGMENT_SPEED * directness * sqrt(FRAGMENT_REFERENCE / size) * randf_range(0.6, 1.3), MAX_FRAGMENT_SPEED)
-			fragments.spawn(center + _random_unit() * cell.size.length() * 0.3, direction * speed, size, color)
+			fragments.spawn(center + _random_unit() * cell.size.length() * 0.3, direction * speed, size, color, look)
 		if k < chunks:
-			var body := _spawn_chunk(Transform3D(to_world.basis, center), cell.size * 0.95, color, graph.full_masses[i] / graph.cell_count(i))
+			var body := _spawn_chunk(Transform3D(to_world.basis, center), cell.size * 0.95, look, graph.full_masses[i] / graph.cell_count(i))
 			if body != null:
 				body.linear_velocity += (away + Vector3.UP * 0.5).normalized() * minf(CHUNK_IMPULSE * directness * 0.5, 12.0)
 	_add_dust(sum / maxf(removed.size(), 1), color, removed.size())
@@ -870,6 +1225,7 @@ func _on_destroyed(structure: DestructibleStructure, i: int, point: Vector3) -> 
 	var graph := structure.graph
 	var to_world := structure.global_transform * graph.frames[i]
 	var color := structure.element_color(i)
+	var look := structure.element_look(i)
 	for rect in graph.cell_rects(i):
 		var counts := Vector3i(maxi(1, ceili(rect.size.x / MAX_CHUNK_SIDE)), maxi(1, ceili(rect.size.y / MAX_CHUNK_SIDE)),
 			maxi(1, ceili(rect.size.z / MAX_CHUNK_SIDE)))
@@ -880,14 +1236,14 @@ func _on_destroyed(structure: DestructibleStructure, i: int, point: Vector3) -> 
 					var center := to_world * (rect.position + Vector3((x + 0.5) * piece.x, (y + 0.5) * piece.y, (z + 0.5) * piece.z))
 					var away := (center - point).normalized() if center.distance_to(point) > 0.01 else Vector3.UP
 					var mass := piece.x * piece.y * piece.z * graph.materials[i].density
-					var body := _spawn_chunk(Transform3D(to_world.basis, center), piece * 0.94, color, mass)
+					var body := _spawn_chunk(Transform3D(to_world.basis, center), piece * 0.94, look, mass)
 					if body != null:
 						body.linear_velocity += (away + Vector3.UP * 0.6).normalized() * CHUNK_IMPULSE
 					elif _blast_fragments < MAX_FRAGMENTS_PER_BLAST:
 						for f in 3:
 							_blast_fragments += 1
 							fragments.spawn(center, (away + Vector3.UP * randf_range(0.3, 1.0) + _random_unit() * 0.4).normalized()
-								* randf_range(3.0, 9.0), randf_range(0.08, 0.2), color)
+								* randf_range(3.0, 9.0), randf_range(0.08, 0.2), color, look)
 
 
 ## Elemento sin apoyo: cae entero, con sus agujeros (una caja de colisión por rectángulo de celdas) y el
@@ -923,15 +1279,18 @@ func _spawn_cells(structure: DestructibleStructure, i: int, rects: Array[AABB], 
 		shape.position = rect.get_center() - center
 		body.add_child(shape)
 		boxes.append([Transform3D(Basis.IDENTITY, rect.get_center() - center), rect.size * 0.98])
-		if graph.polygons[i].is_empty():
-			DestructibleStructure.append_box(tool, rect.get_center() - center, rect.size * 0.98)
-		else:
+		if not graph.polygons[i].is_empty():
 			DestructibleStructure.append_clipped(tool, rect, graph.polygons[i], graph.cell_u[i], graph.cell_v[i], center)
-	var mesh := MeshInstance3D.new()
-	mesh.name = "Mesh"
-	mesh.mesh = tool.commit()
-	mesh.material_override = structure.element_material(i)
-	body.add_child(mesh)
+	if graph.polygons[i].is_empty():
+		# JUG-307: con el borde roto y las hiladas a la vista, igual que cuando se quede quieto.
+		body.add_child(structure.element_look(i).drawing(boxes))
+	else:
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Mesh"
+		mesh.mesh = tool.commit()
+		# JUG-306: en un trozo suelto el dibujo se mueve con él.
+		mesh.material_override = HouseSurfaces.loose_material(structure.element_material(i))
+		body.add_child(mesh)
 	# Las piezas grandes chocan con todo (se amontonan); las pequeñas, como los trozos.
 	var span := rects[0]
 	for rect in rects:
@@ -939,7 +1298,10 @@ func _spawn_cells(structure: DestructibleStructure, i: int, rects: Array[AABB], 
 	var big := span.size[graph.cell_u[i]] > 1.0 or span.size[graph.cell_v[i]] > 1.0
 	body.collision_layer = WORLD_LAYER if big else DEBRIS_LAYER
 	body.collision_mask = WORLD_LAYER | SMALL_RUBBLE_LAYER
-	_add_debris(body, structure.element_transform(i), boxes, structure.element_color(i), true)
+	_add_debris(body, structure.element_transform(i), boxes, structure.element_color(i), true, structure.element_look(i))
+	if graph.strict_support:
+		# JUG-310: que se vuelque al caer, en vez de quedar parado.
+		body.angular_velocity = Vector3(randf_range(-0.8, 0.8), 0.0, randf_range(-0.8, 0.8))
 
 
 ## JUG-111: adornos de una ventana sin pared (marco, vidrio, molduras): caen juntos como un cuerpo rígido
@@ -952,6 +1314,9 @@ func _drop_decor(structure: DestructibleStructure, nodes: Array) -> void:
 		if mesh == null or not is_instance_valid(mesh) or not mesh.is_inside_tree():
 			continue
 		var part: AABB = mesh.global_transform * mesh.get_aabb()
+		if mesh.name.begins_with(CASING):
+			_break_casing(mesh)
+			continue
 		bounds = part if meshes.is_empty() else bounds.merge(part)
 		meshes.append(mesh)
 	if meshes.is_empty():
@@ -981,6 +1346,29 @@ func _drop_decor(structure: DestructibleStructure, nodes: Array) -> void:
 		body.add_child(mesh)
 	_add_debris(body, origin, [], Color(0.6, 0.6, 0.6), true)
 	body.angular_velocity = _random_unit() * 1.5
+
+
+## JUG-311: el marco de una puerta se desarma en sus tres tablas (entero, su caja tapaba el vano y se quedaba parado en el aire).
+func _break_casing(mesh: GeometryInstance3D) -> void:
+	var box := mesh.get_aabb()
+	var place := mesh.global_transform
+	mesh.visible = false
+	disturb(place * box)
+	var look := DebrisLook.new(DebrisLook.Kind.WOOD, CASING_COLOR, CASING_COLOR)
+	var wide := 0 if box.size.x > box.size.z else 2
+	for k in 3:
+		var size := Vector3.ONE * CASING_BOARD
+		size.y = box.size[wide] * 0.95 if k == 2 else box.size.y * 0.95
+		var at := box.get_center()
+		var turn := Basis.IDENTITY
+		if k == 2:
+			at.y = box.end.y - CASING_BOARD
+			turn = Basis(Vector3.BACK if wide == 0 else Vector3.RIGHT, PI * 0.5)
+		else:
+			at[wide] += (box.size[wide] * 0.5 - CASING_BOARD) * (1.0 if k == 0 else -1.0)
+		var board := _spawn_chunk(place * Transform3D(turn, at), size, look, 8.0)
+		if board != null and k < 2:
+			board.angular_velocity = place.basis.y.cross(_random_unit()).normalized() * TOPPLE_SPIN * 1.5
 
 
 func _random_unit() -> Vector3:
@@ -1092,9 +1480,9 @@ static func _dust_texture() -> ImageTexture:
 	return _dust_image
 
 
-## Trozo pequeño: una caja de `size` (malla de caja compartida, escalada), en DEBRIS_LAYER. Null si ya
+## Trozo pequeño: una caja de colisión de `size`, dibujada según `look` (JUG-307: ladrillos sueltos, tablas…), en DEBRIS_LAYER. Null si ya
 ## hay demasiados trozos (en la explosión o en total).
-func _spawn_chunk(transform: Transform3D, size: Vector3, color: Color, mass: float) -> RigidBody3D:
+func _spawn_chunk(transform: Transform3D, size: Vector3, look: DebrisLook, mass: float) -> RigidBody3D:
 	if _debris.size() + _pending_bodies.size() >= MAX_ACTIVE_DEBRIS or debris_root == null or _blast_chunks >= MAX_CHUNKS_PER_BLAST:
 		pulverized += 1
 		return null
@@ -1109,31 +1497,26 @@ func _spawn_chunk(transform: Transform3D, size: Vector3, color: Color, mass: flo
 	box.size = size
 	shape.shape = box
 	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	mesh.name = "Mesh"
-	mesh.mesh = _shared_box()
-	mesh.scale = size
-	mesh.material_override = _material(color)
-	body.add_child(mesh)
-	_add_debris(body, transform, [[Transform3D.IDENTITY, size]], color)
+	var boxes := look.layout(size)
+	body.add_child(look.drawing(boxes))
+	_add_debris(body, transform, boxes, look.color, false, look)
 	body.angular_velocity = Vector3(randf_range(-0.6, 0.6), randf_range(-0.3, 0.3), randf_range(-0.6, 0.6))
 	return body
 
 
-func _shared_box() -> BoxMesh:
-	if _box_mesh == null:
-		_box_mesh = BoxMesh.new()
-		_box_mesh.size = Vector3.ONE
-	return _box_mesh
-
-
 ## Pone `body` en el mundo como escombro en movimiento. `boxes` ([[transformación local, tamaño], ...]):
 ## las cajas con que se dibujará cuando se quede quieto (vacío: se queda con sus propias mallas).
+## `look`: el material con que se dibujan (sin él, liso de `color`).
 ## `first`: entra antes que los demás en espera (lo que ocupa el sitio de algo que se acaba de quitar).
-func _add_debris(body: RigidBody3D, transform: Transform3D, boxes: Array, color: Color, first: bool = false) -> void:
+func _add_debris(body: RigidBody3D, transform: Transform3D, boxes: Array, color: Color, first: bool = false,
+		look: DebrisLook = null) -> void:
 	body.continuous_cd = false
+	if body.collision_layer == WORLD_LAYER:
+		# JUG-312: si solo el vehículo lo veía a él, una chapa lo empujaba como si pesara infinito y lo volcaba.
+		body.collision_mask |= VEHICLE_LAYER
 	body.set_meta(&"rubble_boxes", boxes)
 	body.set_meta(&"rubble_color", color)
+	body.set_meta(&"rubble_look", look if look != null else DebrisLook.plain(color))
 	body.transform = transform
 	if _is_tree_piece(body):
 		for tree in _standing_trees(transform.origin):
@@ -1199,6 +1582,33 @@ static func _is_upright(body: Node3D) -> bool:
 	return steep > UPRIGHT
 
 
+## Empuja una plancha que se quedó de canto. Devuelve si la empujó.
+func _push_board(body: RigidBody3D) -> bool:
+	var pushes: int = body.get_meta(&"board_pushes", 0)
+	if pushes >= BOARD_PUSHES:
+		return false
+	var shape: CollisionShape3D
+	for child in body.get_children():
+		if child is CollisionShape3D:
+			if shape != null or not (child as CollisionShape3D).shape is BoxShape3D:
+				return false
+			shape = child
+	if shape == null:
+		return false
+	var size := (shape.shape as BoxShape3D).size
+	var thin := size.min_axis_index()
+	var normal := shape.global_basis[thin].normalized()
+	if size[thin] > BOARD_THICKNESS or _body_bounds(body).size.y < BOARD_HEIGHT or absf(normal.y) > 0.5 or size[3 - thin - size.max_axis_index()] < BOARD_THICKNESS:
+		return false
+	body.set_meta(&"board_pushes", pushes + 1)
+	var side := 1.0 if normal.y > 0.0 else -1.0
+	# Sigue hacia donde ya se inclina; a la tercera, al revés.
+	body.angular_velocity = Vector3.UP.cross(normal).normalized() * TOPPLE_SPIN * 1.5 * side * (-1.0 if pushes < 2 else 1.0)
+	body.sleeping = false
+	_rest_time[body] = 0.0
+	return true
+
+
 ## Mete en el mundo los cuerpos en espera (como mucho MAX_NEW_BODIES_PER_STEP por paso).
 func _admit_bodies() -> void:
 	var admitted := 0
@@ -1257,6 +1667,8 @@ func add_body(body: RigidBody3D, transform: Transform3D, color: Color) -> void:
 ## en `point`. JUG-167: con `max_pieces` (> 0), los trozos crecen para no pasar de esa cantidad (un
 ## cobertizo entero no se hace cientos de pedazos).
 func shatter(transform: Transform3D, size: Vector3, color: Color, density: float, point: Vector3, max_pieces: int = 0) -> void:
+	# JUG-307: lo liviano es madera (muebles, puertas, galpones); lo demás, terrones.
+	var look := DebrisLook.new(DebrisLook.Kind.WOOD if density < WOOD_DENSITY else DebrisLook.Kind.LUMP, color, color)
 	disturb(transform * AABB(-size * 0.5, size))
 	var side := 0.5
 	if max_pieces > 0:
@@ -1272,7 +1684,7 @@ func shatter(transform: Transform3D, size: Vector3, color: Color, density: float
 				var local := -size * 0.5 + Vector3((x + 0.5) * piece.x, (y + 0.5) * piece.y, (z + 0.5) * piece.z)
 				var center := transform * local
 				var away := (center - point).normalized() if center.distance_to(point) > 0.01 else Vector3.UP
-				var body := _spawn_chunk(Transform3D(transform.basis, center), piece * 0.9, color, piece.x * piece.y * piece.z * density)
+				var body := _spawn_chunk(Transform3D(transform.basis, center), piece * 0.9, look, piece.x * piece.y * piece.z * density)
 				if body != null:
 					body.linear_velocity += (away + Vector3.UP * 0.6).normalized() * CHUNK_IMPULSE
 				for f in 4:
@@ -1280,8 +1692,18 @@ func shatter(transform: Transform3D, size: Vector3, color: Color, density: float
 						break
 					_blast_fragments += 1
 					fragments.spawn(center + _random_unit() * piece.length() * 0.3, (away + Vector3.UP * randf_range(0.3, 1.1)
-						+ _random_unit() * 0.5).normalized() * randf_range(3.0, 12.0), randf_range(0.04, 0.16), color)
+						+ _random_unit() * 0.5).normalized() * randf_range(3.0, 12.0), randf_range(0.04, 0.16), color, look)
 	_add_dust(transform.origin, color, counts.x * counts.y * counts.z * 2)
+
+
+## Si `collider` es un escombro suelto, posado o moviéndose.
+func is_loose(collider: Object) -> bool:
+	return collider is RigidBody3D or collider is StaticBody3D and _rubble.has(collider)
+
+
+## Segundos que lleva quieto un cuerpo que todavía es rígido (0 si se mueve o ya está posado).
+func rest_of(body: Variant) -> float:
+	return float(_rest_time.get(body, 0.0))
 
 
 func _update_debris(delta: float) -> void:
@@ -1291,15 +1713,21 @@ func _update_debris(delta: float) -> void:
 			settled.append(body)
 			continue
 		_age[body] = float(_age[body]) + delta
+		physics.watch(body)
 		var slow := body.linear_velocity.length() < SETTLE_SPEED and body.angular_velocity.length() < SETTLE_SPEED * 2.0
 		_rest_time[body] = (float(_rest_time[body]) + delta) if (slow or body.sleeping) else 0.0
-		if float(_rest_time[body]) >= SETTLE_SECONDS or float(_age[body]) >= MAX_FALL_SECONDS or body.global_position.y < -50.0:
+		if float(_rest_time[body]) == 0.0 and body.has_meta(&"next_look"):
+			body.remove_meta(&"next_look")
+		if float(_rest_time[body]) >= SETTLE_SECONDS and settled.size() < SETTLES_PER_STEP and float(_rest_time[body]) >= float(body.get_meta(&"next_look", 0.0)) or float(_age[body]) >= MAX_FALL_SECONDS or body.global_position.y < -50.0:
 			settled.append(body)
+	physics.break_hit()
 	if settled.is_empty():
 		return
 	var navigation_changed := false
 	var space := debris_root.get_world_3d().direct_space_state if debris_root != null and debris_root.is_inside_tree() else null
 	for body in settled:
+		if is_instance_valid(body) and body.is_queued_for_deletion():
+			continue
 		# JUG-110: quieto pero apoyado solo en algo que aún se mueve (u otra cosa que ya no está): sigue
 		# siendo un cuerpo rígido (si pasa mucho rato así, se pulveriza).
 		var alive := is_instance_valid(body) and body.global_position.y > -50.0
@@ -1316,21 +1744,25 @@ func _update_debris(delta: float) -> void:
 				_rest_time[body] = 0.0 if tipped else _rest_time[body]
 				body.sleeping = false
 				continue
+		if supported and alive and (_push_board(body) or physics.sag(space, body)):
+			continue
 		if not supported and float(_age[body]) < MAX_FALL_SECONDS * 2.0:
-			_rest_time[body] = 0.0
+			# JUG-312: el rato quieto sigue contando; si algo de verdad no lo sostiene, se mueve y vuelve a cero.
+			body.set_meta(&"next_look", rest_of(body) + RETRY_SECONDS)
 			body.sleeping = false
 			_unhook(body)
 			continue
 		_debris.erase(body)
-		_rest_time.erase(body)
-		_age.erase(body)
-		_crushed.erase(body)
 		if is_instance_valid(body):
 			if alive and supported:
 				navigation_changed = _make_rubble(body) or navigation_changed
 			elif alive:
 				pulverized += 1
 			body.queue_free()
+		_rest_time.erase(body)
+		_age.erase(body)
+		_crushed.erase(body)
+		physics.forget(body)
 	if navigation_changed:
 		navigation_dirty.emit()
 
@@ -1343,6 +1775,7 @@ func _make_rubble(body: RigidBody3D) -> bool:
 	rubble.name = "Rubble"
 	var boxes: Array = body.get_meta(&"rubble_boxes", [])
 	var color: Color = body.get_meta(&"rubble_color", Color.GRAY)
+	var look: DebrisLook = body.get_meta(&"rubble_look", DebrisLook.plain(color))
 	var largest := 0.0
 	for child in body.get_children():
 		if child is CollisionShape3D:
@@ -1356,7 +1789,7 @@ func _make_rubble(body: RigidBody3D) -> bool:
 			rubble.add_child(child)
 		elif boxes.is_empty() and child is MeshInstance3D:
 			rubble.add_child(child.duplicate())
-	var big := largest >= SMALL_RUBBLE and not body.has_meta(&"rubble_small")
+	var big := largest >= SMALL_RUBBLE and not body.has_meta(&"rubble_small") and not _touches_vehicle(body)
 	if body.has_meta(&"rubble_small"):
 		rubble.set_meta(&"rubble_small", true)
 	rubble.collision_layer = WORLD_LAYER if big else SMALL_RUBBLE_LAYER
@@ -1366,7 +1799,10 @@ func _make_rubble(body: RigidBody3D) -> bool:
 	rubble.set_meta(&"rubble_aabb", _body_bounds(rubble))
 	rubble.set_meta(&"rubble_source", boxes)
 	rubble.set_meta(&"rubble_color", color)
+	rubble.set_meta(&"rubble_look", look)
 	rubble.set_meta(&"rubble_mass", body.mass)
+	physics.settle(body, rubble)
+	physics.load_house(debris_root.get_world_3d().direct_space_state if debris_root.is_inside_tree() else null, rubble)
 	if big:
 		_cover_of(rubble, rubble.get_meta(&"rubble_aabb"))
 	if not boxes.is_empty():
@@ -1377,7 +1813,7 @@ func _make_rubble(body: RigidBody3D) -> bool:
 		var to_field := rubble_field.global_transform.affine_inverse() * body.global_transform
 		var indices := PackedInt32Array()
 		for entry: Array in boxes:
-			indices.append(rubble_field.add_box(to_field * (entry[0] as Transform3D), entry[1], color.darkened(0.15), _rubble_serial))
+			indices.append(rubble_field.add_box(to_field * (entry[0] as Transform3D), entry[1], look, _rubble_serial))
 		rubble.set_meta(&"rubble_boxes", indices)
 		rubble.set_meta(&"rubble_id", _rubble_serial)
 	_rubble.append(rubble)
@@ -1386,26 +1822,36 @@ func _make_rubble(body: RigidBody3D) -> bool:
 	return big
 
 
+## Si queda apoyado contra un vehículo: ahí no puede volverse un bloque fijo.
+func _touches_vehicle(body: RigidBody3D) -> bool:
+	if not body.is_inside_tree():
+		return false
+	var space := body.get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = VEHICLE_LAYER
+	query.margin = 0.05
+	for child in body.get_children():
+		var part := child as CollisionShape3D
+		if part == null or part.shape == null:
+			continue
+		query.shape = part.shape
+		query.transform = part.global_transform
+		if not space.intersect_shape(query, 1).is_empty():
+			return true
+	return false
+
+
 ## Quita un escombro viejo (lo que tenía encima vuelve a caer).
 func _retire(old: StaticBody3D) -> void:
 	if not is_instance_valid(old):
 		return
 	disturb(old.get_meta(&"rubble_aabb", AABB(old.global_position - Vector3.ONE, Vector3.ONE * 2.0)))
+	physics.unload(old)
 	if old.get_parent() != null:
 		old.get_parent().remove_child(old)
 	if old.has_meta(&"rubble_boxes"):
 		rubble_field.remove_boxes(old.get_meta(&"rubble_boxes"), int(old.get_meta(&"rubble_id")))
 	old.queue_free()
-
-
-func _material(color: Color) -> StandardMaterial3D:
-	var key := color.darkened(0.15)
-	if not _materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = key
-		material.roughness = 1.0
-		_materials[key] = material
-	return _materials[key]
 
 
 ## JUG-115: los cuerpos de escombro que están cayendo o volando (para que los soldados se aparten).

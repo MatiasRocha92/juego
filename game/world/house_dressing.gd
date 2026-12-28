@@ -112,7 +112,7 @@ static func glass(holder: Node3D, window: HouseGenerator.WindowSpec, basis: Basi
 ## de `layout.roof_holes`: mallas del tejado sin las celdas del hueco, el anillo chamuscado, el
 ## techo agujereado debajo y los cabios rotos. Devuelve false si la casa no tiene agujeros.
 func perforated_roof(body: StaticBody3D, quads: Array, soffit: Array, center: Vector3, roof_color: Color,
-		soffit_color: Color) -> bool:
+		soffit_color: Color, roof_material: Material = null) -> bool:
 	if layout.roof_holes.is_empty():
 		return false
 	var holes: Array = []
@@ -128,8 +128,14 @@ func perforated_roof(body: StaticBody3D, quads: Array, soffit: Array, center: Ve
 	var ceiling_solid: Array = []
 	var ceiling_scorched: Array = []
 	_perforate(soffit, holes, 0.8, 7, ceiling_solid, ceiling_scorched)
-	var slopes_material := HouseBuilder._color_material(roof_color)
-	slopes_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# JUG-306: el mismo material que el tejado entero.
+	var slopes_material: Material
+	if builder.surfaces != null and roof_material is ShaderMaterial:
+		slopes_material = builder.surfaces.two_sided(roof_material as ShaderMaterial)
+	else:
+		var plain := HouseBuilder._color_material(roof_color)
+		plain.cull_mode = BaseMaterial3D.CULL_DISABLED
+		slopes_material = plain
 	HouseBuilder._mesh(body, "RoofSlopes", HouseBuilder._faces(solid, center), slopes_material)
 	var scorch := HouseBuilder._color_material(SCORCH_COLOR)
 	scorch.cull_mode = BaseMaterial3D.CULL_DISABLED

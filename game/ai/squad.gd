@@ -28,6 +28,10 @@ const RESCUE_POLICY_TEXT: Dictionary = {
 	RescuePolicy.IMMEDIATE: "inmediato",
 }
 
+const MARCH_NORMAL: String = ""
+const MARCH_RUN: String = "run"
+const MARCHES: Array[String] = [MARCH_NORMAL, MARCH_RUN, Command.GAIT_TACTICAL, Command.GAIT_STEALTH]
+
 const SUPPORT_SUPPRESS: String = "suppress"
 const SUPPORT_FRAG: String = "frag"
 const SUPPORT_SMOKE: String = "smoke"
@@ -45,6 +49,9 @@ var rescue_policy: RescuePolicy = RescuePolicy.PRUDENT
 ## cubriéndose (BoundingAdvance); sin él, un movimiento directo (MOVE).
 var tactical_advance: bool = false
 var bound_mode: BoundMode = BoundMode.SUCCESSIVE
+## JUG-302: cómo va con un clic derecho simple: MARCH_NORMAL, MARCH_RUN, Command.GAIT_TACTICAL o Command.GAIT_STEALTH.
+## Las teclas (doble clic, Mayús, Ctrl + Mayús) mandan sobre esto.
+var march: String = MARCH_NORMAL
 ## JUG-040 (D224): entra en las habitaciones despejándolas (RoomClearing); sin ello, las cruza
 ## como un campo abierto.
 var clear_rooms: bool = true

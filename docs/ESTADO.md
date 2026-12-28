@@ -1,4 +1,239 @@
-## Avance vigente — municiones del Bradley e imagen de la mira (JUG-300), D581–D583, 27/12/2026
+## Avance vigente — la hora del día (JUG-316), D630, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de explosiones, JUG-316 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: suites day_cycle (32), gunner_view, bmis_hud, vehicle_effects, he_burst, vehicle_explosion, blast_effects, explosions, craters, boot, lab_movement y vehicles.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: cualquier mapa o el laboratorio de vehículos; O, o mantener «,» y «.». tools/capture_day_cycle.gd -- <carpeta> horas|bajo|art|humo|mira|panel|medida.
+Implementado y validado: hora de 0 a 24 con sol, luna, estrellas, humo y cámaras del artillero que la siguen; panel, teclas y velocidad del tiempo.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: las de arriba, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug316/. Costo a 1080p: 4,2 ms por cuadro con la hora quieta y 4,5 moviéndola; peor cuadro, 11,3 ms.
+Limitaciones conocidas: los soldados ven igual de noche; el mapa no guarda su hora; el creador y el laboratorio de sonido siguen de día.
+Decisiones nuevas: D630.
+Próximo incremento concreto: luz y reflejo de las explosiones de noche (lista en docs/tareas/JUG-316.md).
+Punto de reanudación y archivos relevantes: game/world/day_cycle.gd (KEYS, eye, level), game/ui/day_panel.gd, game/combat/explosion_effect.gd (flash, fire_light), smoke_volume.gdshader (day_ambient).
+```
+
+## Avance histórico — hongo de fuego y nocturna que se cierra (JUG-315), D629, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de explosiones y de la vista del artillero, JUG-315 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: suites vehicle_effects, he_burst, vehicle_hull_smoke, explosions, craters, vehicle_explosion, vehicle_tow, indirect_fire, gunner_view, blast_effects y vehicles.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: laboratorio de explosiones; un vehículo, V y N hasta NOCHE. tools/capture_explosion_styles.gd y tools/capture_night_vision.gd.
+Implementado y validado: hongo de fuego con humo negro, destello nocturno que oscurece alrededor, fósforo blanco brillante en la nocturna.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: las de arriba. No se corrió la suite completa.
+Evidencia: logs/jug315/.
+Limitaciones conocidas: una salva de 155 cerca de soldados y vehículos da cuadros de 50 a 110 ms, con o sin hongo (detonate(): 20 a 65 ms; reparto en docs/tareas/JUG-315.md).
+Decisiones nuevas: D629.
+Próximo incremento concreto: correcciones del usuario; repartir el costo de detonate() si lo aprueba; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/effects/smoke_fluid.gd (_add_fire_mushroom), smoke_volume.gdshader (fire_broken), game/ui/gunner/night_vision.gd.
+```
+
+## Avance histórico — cámara nocturna del artillero (JUG-314), D628, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de la vista del artillero, JUG-314 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: suites gunner_view, he_burst, vehicle_effects, vehicle_explosion, bmis_hud, explosions, craters, vehicle_tow y vehicles.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: un vehículo, V y N hasta NOCHE. tools/capture_night_vision.gd -- <carpeta> he|titila|chapa|art|rafaga|fuego|estalla|propio|medida.
+Implementado y validado: escena oscura con lo que arde brillante, encandilamiento, reflejo, ganancia, chispas que titilan con disco, halo de los fuegos.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-314.md. No se corrió la suite completa.
+Evidencia: logs/jug314/.
+Limitaciones conocidas: en una ráfaga de 600 por minuto a 4x el brillo tapa el blanco; el fósforo blanco no recibe el aumento de brillo.
+Decisiones nuevas: D628.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/ui/gunner/night_vision.gd, gunner_screen.gdshader (mode 2), game/effects/he_sparks.gdshader y streak.gdshader (night_spark, twinkle).
+```
+
+## Avance histórico — artillería como flash y chispas de los HE (JUG-313), D627, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de explosiones, JUG-313 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: suite he_burst y suites de vehículos, explosiones, artillería, cráteres y destrucción.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: campo de pruebas de explosiones o laboratorio de vehículos. tools/capture_he_burst.gd -- <carpeta> sitios|formas|rafaga; tools/capture_explosion_styles.gd -- <carpeta> s=0,7,3.
+Implementado y validado: fogonazo corto de artillería; estallido HE de 25 y 30 mm con 420 chispas y forma según la superficie; reconocimiento de superficie con tiros reales.
+Implementado sin validar: aprobación del usuario; aspecto en mortero, granada, estallido en el aire y madera (sin captura propia).
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-313.md. No se corrió la suite completa.
+Evidencia: logs/jug313/.
+Limitaciones conocidas: el sonido de bala en una casa todavía intacta puede salir como tierra (ImpactSurface); no se tocó.
+Decisiones nuevas: D627.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/effects/he_burst_fx.gd (LOOKS), he_sparks.gdshader, burst_flash.gdshader, game/combat/explosion_effect.gd (FLASH_*), game/effects/smoke_fluid.gd (FIRE_JET_SECONDS, BLAST_FIRE_*).
+```
+
+## Avance histórico — escombros con peso y apoyo (JUG-312), D626, 28/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-312.
+Última entrega comprobada: suites de destrucción, bodegas, edificios, despeje, escaleras, defensa, creador, vehículos y vegetación.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: mapa con casas y «Bodega (pogreb)», artillería (F1). tools/capture_cellar_damage.gd -- <carpeta> <semilla> pozo; tools/capture_house_damage.gd -- <carpeta> <semilla> <plantas>; tools/measure_floating.gd -- <cellar|house> <semilla>.
+Implementado y validado: tierra de los costados que sigue al cráter, escalera hueca por debajo, equilibrio y quiebre de escombros, peso sobre pisos, cabios que se vuelcan, choque real con vehículos.
+Implementado sin validar: aprobación del usuario; soldados con la losa de la escalera cortada.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-312.md. No se corrió la suite completa.
+Evidencia: logs/jug312/.
+Limitaciones conocidas: las pilas grandes tardan unos segundos en quedar quietas.
+Decisiones nuevas: D626.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/destruction/debris_physics.gd, support_check.gd (_tip_rafters), cellar_stair.gd, structure_service.gd (_update_debris, _check_rubble_support), game/world/cellar_earth.gd (_build_sides).
+```
+
+## Avance histórico — casas sin pedazos en el aire y escalera de la bodega (JUG-311), D625, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-311.
+Última entrega comprobada: suites de destrucción, bodegas, edificios, despeje, escaleras, defensa y creador.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: mapa con casas y «Bodega (pogreb)», artillería (F1). tools/capture_house_damage.gd -- <carpeta> <semilla> <plantas>; tools/capture_cellar_damage.gd -- <carpeta> <semilla> escalera; tools/measure_floating.gd -- <cellar|house> <semilla>.
+Implementado y validado: apoyo celda a celda en casas y galpones (en otro hilo), marcos y puertas que caen, escalera de la bodega por peldaños, guardado de la escalera.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-311.md. No se corrió la suite completa.
+Evidencia: logs/jug311/.
+Limitaciones conocidas: puertas recostadas en vigas caídas; escombros grandes que tapan parte del pozo.
+Decisiones nuevas: D625.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/destruction/support_check.gd, cellar_stair.gd, structure_service.gd (_step_support, _check_last_rubble), house_props.gd.
+```
+
+## Avance histórico — nada flota en las bodegas rotas (JUG-310), D624, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-310.
+Última entrega comprobada: test_cellar_floating (nueva), test_cellar_damage, test_cellar_entrance y suites de destrucción, terreno, edificios y escaleras.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: mapa con «Bodega (pogreb)» y artillería (F1). tools/measure_floating.gd -- <cellar|house> <semilla> [detalle]; tools/capture_cellar_damage.gd -- <carpeta> <semilla> dentro.
+Implementado y validado: cascotes que bajan por la escalera, apoyo celda a celda, tierra que cae con el techo, cascotes ocultos con las plantas de arriba.
+Implementado sin validar: aprobación del usuario; tirones con la placa libre.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-310.md. No se corrió la suite completa.
+Evidencia: logs/jug310/antes/, logs/jug310/despues/, logs/jug310/cap/.
+Limitaciones conocidas: la escalera no se rompe; en las casas quedan algunos pedazos de cielorraso y vigas sin apoyo.
+Decisiones nuevas: D624.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/destruction/structure_graph.gd (_support_reach), cellar_vault.gd, fragment_field.gd, structure_service.gd (set_cutaways), game/world/cellar_earth.gd, tests/float_probe.gd.
+```
+
+## Avance histórico — bodegas jugables y destructibles (JUG-309), D623, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-309.
+Última entrega comprobada: test_cellar_damage (nueva), test_cellar_entrance y suites de destrucción, edificios, despeje, escaleras y creador.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: mapa con «Bodega (pogreb)» y artillería (F1). tools/capture_cellar_damage.gd -- <carpeta> <semilla> [entrada]; tools/bench_hitches.gd -- bodega.
+Implementado y validado: orden de entrar desde afuera, entrada destructible, cráter de una hondura, techo de 8 impactos, derrumbe con pozo transitable, paredes de la bóveda, guardado.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-309.md. No se corrió la suite completa.
+Evidencia: logs/jug309/cap/, logs/jug309/bench_bodega.txt.
+Limitaciones conocidas: la escalera de la bodega no se rompe; la bodega derrumbada deja de ser un edificio.
+Decisiones nuevas: D623.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/world/cellar_earth.gd, game/destruction/cellar_vault.gd, cellar_structure.gd, structure_service.gd, game/maps/crater_service.gd, game/world/building.gd (order_point).
+```
+
+## Avance histórico — entradas de las bodegas (JUG-308), D622, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-308.
+Última entrega comprobada: test_cellar_entrance (nueva) y suites de edificios, despeje, escaleras y creador.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: creador, objeto «Bodega (pogreb)». tools/capture_cellars.gd -- <carpeta> <semillas>; tools/capture_cellar_editor.gd -- <carpeta>.
+Implementado y validado: dos tipos de entrada, montículo con el suelo del mapa, ladera, paso de los soldados hasta la bóveda.
+Implementado sin validar: aprobación del aspecto por el usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-308.md. No se corrió la suite completa.
+Evidencia: logs/jug308/antes-y-despues.png, logs/jug308/final/, logs/jug308/creador3/.
+Limitaciones conocidas: la bodega no se rompe con explosiones; los mapas guardados conservan la altura vieja en laderas.
+Decisiones nuevas: D622.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/world/cellar_spec.gd, cellar_entrance.gd, cellar_generator.gd, game/maps/terrain_skin.gd, map_object_builder.gd, game/ai/room_clearing.gd (_standable).
+```
+
+## Avance histórico — cascotes del tamaño y el color de la pared (JUG-307), D621, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), JUG-307, tras las casas rurales (JUG-306).
+Última entrega comprobada: test_debris_look y suites de destrucción, edificios, trincheras y creador.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: cualquier mapa con casas y artillería (F1). tools/capture_house_rubble.gd -- <carpeta>.
+Implementado y validado: ladrillos, tablas, adobe y pedazos de tejado según la pared; trozos grandes con hiladas; guardado con el mapa.
+Implementado sin validar: aprobación del aspecto por el usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-307.md. No se corrió la suite completa.
+Evidencia: logs/jug307/antes-y-despues.png, logs/jug307/p3/.
+Limitaciones conocidas: el borde del agujero en la pared sigue en escalones de 25 cm; vallas y cajones no cambian.
+Decisiones nuevas: D621.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/destruction/debris_look.gd, debris.gdshader, fragment_field.gd, rubble_field.gd, structure_service.gd.
+```
+
+## Avance histórico — casas rurales con texturas y carpintería modelada (JUG-306), D618–D620, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios (doc 26), primer paso: casas rurales, JUG-306.
+Última entrega comprobada: test_house_models (15) y suites de edificios.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: cualquier mapa con casas, o el creador. tools/capture_house_models.gd -- <carpeta> [vista …].
+Implementado y validado: diez superficies propias, veinte piezas modeladas, tejados con vuelo; se ocultan por planta y caen al romperse la casa.
+Implementado sin validar: aprobación del aspecto por el usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-306.md. No se corrió la suite completa.
+Evidencia: logs/jug306/final/ (después), logs/jug306/antes/ (antes), logs/jug306/pueblo/, logs/jug306/draw/ (medidas).
+Limitaciones conocidas: unos 10 cuadros lentos más al bombardear casas; cuadro suelto de 417 ms en guiones de física, 1 de 13 corridas, sin causa conocida (ya visto en JUG-304).
+Decisiones nuevas: D618–D620.
+Próximo incremento concreto: correcciones del usuario sobre las casas; después, el bloque de paneles de 5 pisos y 2 secciones, por fuera.
+Punto de reanudación y archivos relevantes: game/world/house_surfaces.gd, house_surface.gdshader, house_kit.gd, house_trims.gd, tools/build_house_kit.py, tools/build_house_surfaces.py.
+```
+
+## Avance histórico — edificios de Europa del Este: investigación y plan, D617, 27/12/2026
+
+```text
+Hito y tarjeta activos: mejora de los edificios. Investigación y plan en docs/26-edificios-de-europa-del-este.md.
+Última entrega comprobada: solo documentos; sin cambios en el juego.
+Implementado y validado: nada de esta etapa.
+Pruebas ejecutadas y resultado: ninguna prueba del juego. Se dibujaron en Blender los 13 ejemplos del usuario.
+Evidencia: logs/jug306/antes/ (cuatro capturas de las casas de hoy).
+Limitaciones conocidas: siete de los ejemplos no traen licencia; faltan planos con medidas de escaleras y de las series de 9 pisos.
+Decisiones nuevas: D617.
+Próximo incremento concreto: respuestas del usuario a las cuatro preguntas del doc 26. No integrar los ejemplos ni empezar el modelado antes.
+Punto de reanudación y archivos relevantes: docs/26-edificios-de-europa-del-este.md, docs/19-casas-y-pueblos-ucranianos.md, game/world/house_builder.gd, tools/build_house_surfaces.py (texturas propias, borrador sin probar ni aprobar).
+```
+
+## Avance histórico — artillería sobre casas sin tirones, nombres únicos e investigación de XCOM (JUG-304, JUG-305), D594–D596, 27/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento de la destrucción (JUG-304) y nombres (JUG-305). Plan del sistema de rangos (doc 24; investigación en 22 y 23) y del mapa de Ucrania con misiones (doc 25), sin implementar.
+Última entrega comprobada: test_structures (24), test_identity, test_bmis_hud y regresiones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa con casas. tools/bench_hitches.gd -- casa | pueblo.
+Implementado y validado: rotura de casas repartida en pasos, efectos con presupuesto, nombres sin repetir, ficha con solo el nombre del líder.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-304.md y JUG-305.md. No se corrió la suite completa.
+Evidencia: logs/jug304/.
+Limitaciones conocidas: quedan cuadros de 25 a 40 ms con impactos directos; un cuadro suelto de 378 ms sin causa conocida, visto una vez.
+Decisiones nuevas: D594–D616.
+Próximo incremento concreto: pedir al usuario la aprobación de los planes, ya sin preguntas abiertas: docs/24-rangos-veterania-y-fuerzas-especiales.md (versión 4) y docs/25-mapa-de-ucrania-y-misiones.md (versión 3). No implementar hasta que lo apruebe; el primer paso sería dibujar Ucrania (necesita permiso para descargar datos).
+Punto de reanudación y archivos relevantes: game/destruction/structure_service.gd, destructible_structure.gd, game/world/solid_field.gd (effort), game/units/identity/, docs/22-investigacion-xcom.md, docs/23-investigacion-mods-y-otros-juegos.md, docs/24-rangos-veterania-y-fuerzas-especiales.md, docs/25-mapa-de-ucrania-y-misiones.md.
+```
+
+## Avance histórico — HUD completo: unidad en alambre, órdenes de infantería y comandante (JUG-301 a 303), D584–D593, 27/12/2026
+
+```text
+Hito y tarjeta activos: HUD nuevo, etapas 3, 4 y 5 (doc 21), JUG-301, JUG-302 y JUG-303.
+Última entrega comprobada: test_identity (16), test_bmis_orders (37), test_support_calls (19), test_bmis_hud (64) y regresiones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: jugar cualquier mapa. tools/capture_unit_panel.gd y tools/capture_hud_orders.gd -- <carpeta> [prefijo].
+Implementado y validado: vehículo en alambre por daño, nombre y jerarquía, doce teclas de infantería con sus páginas, artillería, morteros y cortina de humo.
+Implementado sin validar: prueba a mano del usuario.
+Pruebas ejecutadas y resultado: ver docs/tareas/JUG-303.md. No se corrió la suite completa.
+Evidencia: logs/jug301/ (capturas).
+Limitaciones conocidas: jerarquía fija hasta el sistema de veteranía; drones sin hacer; el laboratorio de vehículos conserva su HUD.
+Decisiones nuevas: D584–D593.
+Próximo incremento concreto: correcciones del usuario; después, llevar el HUD al laboratorio de vehículos y seguir con los vehículos rojos.
+Punto de reanudación y archivos relevantes: game/ui/bmis/, game/ui/target_picker.gd, game/ui/infantry_orders.gd, game/combat/support_call_service.gd, game/units/identity/.
+```
+
+## Avance histórico — municiones del Bradley e imagen de la mira (JUG-300), D581–D583, 27/12/2026
 
 ```text
 Hito y tarjeta activos: HUD nuevo, etapa 2 (correcciones del usuario), JUG-300.
