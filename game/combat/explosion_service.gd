@@ -146,9 +146,16 @@ func reseed(rng_seed: int) -> void:
 ## la explosión de suelo (terrones, polvo y humo de tierra); lo que se ve lo dibuja VehicleDamageEffects.
 ## JUG-260: `incoming`: hacia dónde venía el proyectil (fuego indirecto); solo cambia el dibujo (la mariposa revienta a
 ## los costados de la trayectoria y la tierra sale algo más hacia adelante). Cero: sin dirección.
+## Medidas (herramientas): µs de cada etapa de la última explosión.
+var stage_usec: Dictionary[String, int] = {}
+
+
 func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id: String = "", on_metal: bool = false,
 		incoming: Vector3 = Vector3.ZERO, passes_through: bool = false) -> ExplosionReport:
+	var began := Time.get_ticks_usec()
 	var report := _resolve(definition, ground_point, _rng)
+	stage_usec["metralla"] = Time.get_ticks_usec() - began
+	began = Time.get_ticks_usec()
 	if passes_through:
 		report.carry = incoming
 	report.source_id = source_id
@@ -162,10 +169,14 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 	for entity_id in report.blast_ids:
 		var victim := _registry.get_entity(entity_id) as Soldier
 		_apply(report, victim, "blast", definition.blast_damage, victim.get_aim_point())
+	stage_usec["  onda"] = Time.get_ticks_usec() - began
+	var cut := Time.get_ticks_usec()
 	for entity_id: String in report.fragment_hits:
 		var victim := _registry.get_entity(entity_id) as Soldier
 		for point: Vector3 in report.fragment_points[entity_id]:
 			_apply(report, victim, "fragment", definition.fragment_damage, point)
+	stage_usec["  esquirlas"] = Time.get_ticks_usec() - cut
+	cut = Time.get_ticks_usec()
 	for entity_id: String in report.amputations:
 		var maimed := _registry.get_entity(entity_id) as Soldier
 		if maimed != null:
@@ -175,6 +186,8 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 		if torn != null:
 			for zone: String in report.devastations[entity_id]:
 				torn.health.amputate(zone, report.origin)
+	stage_usec["  miembros"] = Time.get_ticks_usec() - cut
+	cut = Time.get_ticks_usec()
 	for entity_id: String in report.knockdowns:
 		var knocked := _registry.get_entity(entity_id) as Soldier
 		if knocked != null and knocked.is_capable():
@@ -184,12 +197,14 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 		var shaken := _registry.get_entity(entity_id) as Soldier
 		if shaken != null and shaken.is_capable():
 			shaken.stagger(report.staggers[entity_id])
+	stage_usec["  derribos"] = Time.get_ticks_usec() - cut
 	if _suppression != null:
 		for entity_id: String in report.pressure_by_id:
 			var soldier := _registry.get_entity(entity_id) as Soldier
 			if soldier != null and soldier.is_capable():
 				_suppression.add_pressure(soldier, report.pressure_by_id[entity_id])
 	var t0 := Time.get_ticks_usec()
+	stage_usec["bajas"] = t0 - began
 	if gas != null:
 		gas.add_blast(report.origin, definition.charge_kg)
 	if report.airburst:
@@ -199,6 +214,7 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 	elif _effects_parent != null and not on_metal:
 		var mud := mud_amount(report.origin)
 		last_effect = ExplosionEffect.spawn(_effects_parent, report.origin, definition, solids, hash(report.explosion_id), incoming, mud, passes_through)
+		last_effect.clods.rest_sink = clod_rest
 		if mud > 0.0 and mud_splats != null:
 			_splash_mud(last_effect, report.origin)
 		if smoke != null and definition.missile_blast:
@@ -211,7 +227,10 @@ func detonate(definition: ExplosiveDefinition, ground_point: Vector3, source_id:
 				last_effect.clods.impact_sink = smoke.add_earth_puff
 				last_effect.impacts.impact_sink = smoke.add_impact_dust
 	last_effect_usec = Time.get_ticks_usec() - t0
+	stage_usec["dibujo"] = last_effect_usec
+	began = Time.get_ticks_usec()
 	exploded.emit(report)
+	stage_usec["escuchan"] = Time.get_ticks_usec() - began
 	return report
 
 
@@ -253,6 +272,8 @@ var ground_mud: Callable
 var ground_hard: Callable
 ## JUG-273: barro que queda pegado donde cae (puede faltar).
 var mud_splats: MudSplats
+## JUG-319: los terrones que caen dentro de una trinchera se quedan (func(punto, tamaño, color) -> bool).
+var clod_rest: Callable
 ## Salpicaduras de un proyectil chico (25 mm) en el barro.
 const SHELL_MUD_SPLATS: int = 5
 

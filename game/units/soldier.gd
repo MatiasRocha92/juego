@@ -360,11 +360,15 @@ func is_readying_weapon() -> bool:
 func _physics_process(delta: float) -> void:
 	if _clock != null and is_capable() and concussion.is_active():
 		# JUG-067: el fusil lo recoge sin supresión, o antes si le ordenan moverse.
+		var stood := global_position
 		var event := concussion.step(self, _clock.tick, delta, not suppression.is_suppressed() or locomotion.is_moving)
 		if event == Concussion.Event.TO_PRONE:
 			_knock_to_prone(delta)
 		elif event == Concussion.Event.PICKUP and _visual != null and _visual.is_inside_tree():
 			_visual.play_prone_pickup()
+		# JUG-319: la onda lo sacó de donde pisaba (al borde de una trinchera): cae hasta el fondo, no queda en el aire.
+		if not _ground_dirty and not global_position.is_equal_approx(stood):
+			ground_changed()
 	locomotion.concussion_factor = concussion.speed_factor()
 	if _clock != null and is_capable() and recovery.is_active():
 		recovery.step(self, _clock.tick, delta)

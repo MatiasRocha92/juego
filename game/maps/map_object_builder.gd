@@ -170,7 +170,7 @@ static func footprint_half(item: MapData.MapObject) -> Vector2:
 ## casas y bodegas no se escalan.
 static func object_scale(item: MapData.MapObject) -> float:
 	var definition := MapObjectCatalog.get_definition(item.definition_id)
-	if definition == null or is_building_kind(definition.kind) or definition.kind == "trench" or definition.kind == "position":
+	if definition == null or is_building_kind(definition.kind) or definition.kind in ["trench", "position", "shelter"]:
 		return 1.0
 	return clampf(float(item.params.get("scale", 1.0)), MIN_OBJECT_SCALE, MAX_OBJECT_SCALE)
 
@@ -302,7 +302,7 @@ static func add(parent: Node, map: MapData, item: MapData.MapObject, gameplay: b
 	if definition == null:
 		return null
 	var root: Node3D
-	if is_building_kind(definition.kind) or definition.kind in ["gate", "minefield", "trench", "position"]:
+	if is_building_kind(definition.kind) or definition.kind in ["gate", "minefield", "trench", "position", "shelter"]:
 		root = Node3D.new()
 	else:
 		root = StaticBody3D.new()
@@ -328,6 +328,9 @@ static func add(parent: Node, map: MapData, item: MapData.MapObject, gameplay: b
 			_build_minefield(root, sized, map, item, gameplay)
 		"trench":
 			_build_trench(root, map, item, gameplay)
+		"shelter":
+			if not gameplay:
+				_build_shelter_marker(root, sized)
 		"position":
 			# Solo existe como plantilla de piezas (MapObjectCatalog.PRESETS); un objeto suelto así no dibuja nada.
 			pass
@@ -777,6 +780,19 @@ static func _build_trench(root: Node3D, map: MapData, item: MapData.MapObject, g
 	# La banda está en coordenadas del mundo menos la posición: deshacer el giro del nodo.
 	band.rotation_degrees.y = -item.yaw_degrees
 	root.add_child(band)
+
+
+## JUG-320: el refugio en el creador: la loma y, del lado de la trinchera (−z), la puerta.
+static func _build_shelter_marker(root: Node3D, definition: MapObjectCatalog.Definition) -> void:
+	var size := definition.size
+	for part: Array in [[Vector3(0, size.y * 0.5, 0), size, definition.color],
+			[Vector3(0, size.y + 0.12, 0.15), Vector3(size.x * 0.7, 0.24, size.z * 0.7), definition.color.darkened(0.12)],
+			[Vector3(0, size.y * 0.45, -size.z * 0.5 - 0.02), Vector3(TrenchShelter.DOOR, size.y * 0.9, 0.06), ShelterCurtain.CLOTHS[0]]]:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = SharedMeshes.box(part[1])
+		mesh.position = part[0]
+		mesh.material_override = SharedMeshes.color_material(part[2])
+		root.add_child(mesh)
 
 
 ## JUG-175: datos de la trinchera o del pozo construido por `add` en la partida ({} si no lo es).

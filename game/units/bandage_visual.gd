@@ -277,49 +277,58 @@ func _any_shown() -> bool:
 ## sectores, entre las alturas `from` y `to` del hueso (m): el contorno del pantalón ahí. Con la pose
 ## de reposo (`Skin.get_bind_pose`). Sectores sin vértices: los vecinos o LEG_RADIUS.
 static func _profile(skeleton: Skeleton3D, bone: int, from: float, to: float) -> PackedFloat32Array:
-	var radii := PackedFloat32Array()
-	radii.resize(SECTORS)
-	radii.fill(0.0)
-	for child in skeleton.get_children():
-		var part := child as MeshInstance3D
-		if part == null or part.skin == null or not (part.mesh is ArrayMesh) or not part.visible:
+	var found: Array[PackedFloat32Array] = []
+	for part in BodyMeshData.parts_of(skeleton):
+		var data := BodyMeshData.of(part, skeleton)
+		found.append(radii(data, data.bind_of(skeleton.get_bone_name(bone)), from, to))
+	return _filled(found)
+
+
+## Radio en cada sector (0: sin vértices) de la malla `data` alrededor del hueso de la piel `bind`. Sirve en otro hilo.
+static func radii(data: BodyMeshData, bind: int, from: float, to: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(SECTORS)
+	if bind < 0:
+		return out
+	var to_bone := data.bind_poses[bind]
+	for arrays in data.surfaces:
+		if arrays[Mesh.ARRAY_BONES] == null:
 			continue
-		var skin := part.skin
-		var bind := -1
-		for b in skin.get_bind_count():
-			if skin.get_bind_bone(b) == bone or skin.get_bind_name(b) == skeleton.get_bone_name(bone):
-				bind = b
-				break
-		if bind < 0:
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if vertices.is_empty() or bones.is_empty():
 			continue
-		var to_bone := skin.get_bind_pose(bind)
-		var mesh := part.mesh as ArrayMesh
-		for surface in mesh.get_surface_count():
-			var arrays := mesh.surface_get_arrays(surface)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-			if vertices.is_empty() or bones.is_empty():
+		@warning_ignore("integer_division")
+		var per := bones.size() / vertices.size()
+		for v in vertices.size():
+			var weight := 0.0
+			for k in per:
+				if bones[v * per + k] == bind:
+					weight += weights[v * per + k]
+			if weight < MIN_WEIGHT:
 				continue
-			var per := bones.size() / vertices.size()
-			for v in vertices.size():
-				var weight := 0.0
-				for k in per:
-					if bones[v * per + k] == bind:
-						weight += weights[v * per + k]
-				if weight < MIN_WEIGHT:
-					continue
-				var p := to_bone * vertices[v]
-				if p.y < from or p.y > to:
-					continue
-				var sector := posmod(floori((atan2(p.z, p.x) + PI) / TAU * SECTORS), SECTORS)
-				radii[sector] = maxf(radii[sector], Vector2(p.x, p.z).length())
+			var p := to_bone * vertices[v]
+			if p.y < from or p.y > to:
+				continue
+			var sector := posmod(floori((atan2(p.z, p.x) + PI) / TAU * SECTORS), SECTORS)
+			out[sector] = maxf(out[sector], Vector2(p.x, p.z).length())
+	return out
+
+
+## El contorno de todas las piezas; los sectores vacíos toman el de al lado.
+static func _filled(found: Array[PackedFloat32Array]) -> PackedFloat32Array:
+	var radii_all := PackedFloat32Array()
+	radii_all.resize(SECTORS)
+	for each in found:
+		for i in SECTORS:
+			radii_all[i] = maxf(radii_all[i], each[i])
 	for i in SECTORS:
-		if radii[i] <= 0.0:
-			var a := radii[posmod(i - 1, SECTORS)]
-			var b := radii[posmod(i + 1, SECTORS)]
-			radii[i] = maxf(a, b) if maxf(a, b) > 0.0 else LEG_RADIUS - CLEARANCE
-	return radii
+		if radii_all[i] <= 0.0:
+			var a := radii_all[posmod(i - 1, SECTORS)]
+			var b := radii_all[posmod(i + 1, SECTORS)]
+			radii_all[i] = maxf(a, b) if maxf(a, b) > 0.0 else LEG_RADIUS - CLEARANCE
+	return radii_all
 
 
 ## Una vuelta: tubo abierto a lo largo del Y del hueso, centrado en 0, `height` de alto, a

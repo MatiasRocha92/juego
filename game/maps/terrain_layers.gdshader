@@ -84,6 +84,10 @@ uniform float mud_berm_m = 0.17;
 uniform int cut_count = 0;
 uniform vec4 cut_rect[MAX_CUTS];
 uniform vec2 cut_dir[MAX_CUTS];
+// JUG-319: recortes de las trincheras: distancia con signo al borde (TerrainCutMask), un texel en vez de una lista.
+uniform bool has_cut_mask = false;
+uniform sampler2D cut_mask : filter_linear, repeat_disable;
+uniform vec4 cut_mask_rect = vec4(0.0, 0.0, 0.25, 129.0);
 uniform bool has_scorch = false;
 uniform sampler2D scorch_map : filter_linear, repeat_disable;
 uniform vec4 scorch_rect = vec4(0.0, 0.0, 1.0, 1.0);
@@ -403,6 +407,9 @@ void fragment() {
 	float wet_mud = 0.0;
 	vec4 wet_marks = vec4(0.0);
 	if (has_fine && !fine_patch && in_fine_cell(world_position.xz, CAMERA_POSITION_WORLD.xz)) {
+		discard;
+	}
+	if (has_cut_mask && textureLod(cut_mask, ((world_position.xz - cut_mask_rect.xy) / cut_mask_rect.z + 0.5) / cut_mask_rect.w, 0.0).r < 0.5) {
 		discard;
 	}
 	for (int i = 0; i < cut_count; i++) {

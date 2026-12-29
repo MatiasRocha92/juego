@@ -363,6 +363,12 @@ var road_bank_slope: float = MapData.Road.DEFAULT_BANK_SLOPE
 var road_berm: float = 0.0
 ## JUG-176 (D389): hondura de las trincheras que se trazan (el ancho va en `road_width`: fondo + taludes).
 var trench_depth: float = Trench.DEPTH
+## JUG-319: tipo de la próxima trinchera (TrenchStyle.Kind).
+var trench_style: int = TrenchStyle.Kind.HAND
+var _trench_style_list: OptionButton
+## JUG-320 (D634): con tablas y troncos desde el principio.
+var trench_braced: bool = false
+var _trench_braced_check: CheckBox
 var _trench_width_slider: HSlider
 var _trench_depth_slider: HSlider
 ## Nodo elegido del camino elegido (−1: ninguno; RePág/AvPág y «Altura» cambian todo el camino).
@@ -1410,6 +1416,8 @@ func finish_road() -> MapData.Road:
 	road.shoulder_texture = road_shoulder_texture
 	road.graded = road_flatten and not road.is_trench()
 	road.trench_depth = trench_depth
+	road.trench_style = trench_style
+	road.trench_braced = trench_braced and road.is_trench()
 	road.ditch = road_ditch
 	road.bank_slope = road_bank_slope
 	road.berm = road_berm
@@ -1655,6 +1663,27 @@ func set_trench_width(floor_width: float) -> void:
 	_update_road_preview(Vector3.INF)
 
 
+## JUG-319 (D633): a mano o con excavadora; el ancho pasa a ser el de ese tipo.
+func set_trench_style(style: int) -> void:
+	trench_style = clampi(style, 0, TrenchStyle.SHAPES.size() - 1)
+	road_width = TrenchStyle.default_width(trench_style) + 2.0 * Trench.BATTER
+	if _trench_width_slider != null:
+		_trench_width_slider.set_value_no_signal(TrenchStyle.default_width(trench_style))
+	_change_chosen_road("trench_style", func(road: MapData.Road) -> void:
+		if road.is_trench():
+			road.trench_style = trench_style
+			road.width = road_width)
+	_update_road_preview(Vector3.INF)
+
+
+## JUG-320 (D634): ya reforzada con tablas y troncos.
+func set_trench_braced(on: bool) -> void:
+	trench_braced = on
+	_change_chosen_road("trench_braced", func(road: MapData.Road) -> void:
+		if road.is_trench():
+			road.trench_braced = on)
+
+
 ## JUG-176 (D389): hondura de la trinchera.
 func set_trench_depth(depth: float) -> void:
 	trench_depth = clampf(depth, Trench.MIN_DEPTH, Trench.DEPTH)
@@ -1698,6 +1727,12 @@ func choose_road(road_id: String) -> void:
 		road_shoulder = road.shoulder
 		road_shoulder_texture = road.shoulder_texture
 		trench_depth = road.trench_depth
+		trench_style = road.trench_style
+		trench_braced = road.trench_braced
+		if _trench_braced_check != null:
+			_trench_braced_check.set_pressed_no_signal(road.trench_braced)
+		if _trench_style_list != null:
+			_trench_style_list.select(road.trench_style)
 		if _trench_width_slider != null:
 			_trench_width_slider.set_value_no_signal(road.trench_floor_width())
 			_trench_depth_slider.set_value_no_signal(road.trench_depth)
@@ -1752,6 +1787,8 @@ func _road_template() -> MapData.Road:
 	road.shoulder_texture = road_shoulder_texture
 	road.graded = road_flatten and not road.is_trench()
 	road.trench_depth = trench_depth
+	road.trench_style = trench_style
+	road.trench_braced = trench_braced and road.is_trench()
 	road.ditch = road_ditch
 	road.bank_slope = road_bank_slope
 	road.berm = road_berm
@@ -1780,6 +1817,14 @@ func place_object(point: Vector3, definition_id: String = "", yaw_degrees: float
 	if known != null and known.kind == "position":
 		var pieces := place_position(point, definition, place_yaw if is_nan(yaw_degrees) else yaw_degrees)
 		return pieces[0] if not pieces.is_empty() else null
+	# JUG-320: un refugio se pega a la trinchera más cercana, con la puerta hacia ella.
+	if known != null and known.kind == "shelter":
+		var spot := TrenchShelters.fit(roads.editor_trenches, point, ShelterKind.by_object(definition))
+		if spot.is_empty():
+			_say("El refugio va pegado a una trinchera: acércalo a una")
+			return null
+		point = spot["point"]
+		yaw_degrees = spot["yaw"]
 	var kind := "buildings" if known != null and MapObjectBuilder.is_building_kind(known.kind) else "objects"
 	if _blocked(target_layer(kind)):
 		return null
@@ -3780,7 +3825,15 @@ func _update_ghost(hit: Vector3) -> void:
 	item.z = hit.z
 	item.yaw_degrees = place_yaw
 	item.params = _params_for(object_definition_id)
+	# JUG-320: el refugio se ve ya pegado a la trinchera.
 	var known := MapObjectCatalog.get_definition(object_definition_id)
+	if known != null and known.kind == "shelter":
+		var spot := TrenchShelters.fit(roads.editor_trenches, hit, ShelterKind.by_object(object_definition_id))
+		if not spot.is_empty():
+			hit = spot["point"]
+			item.x = hit.x
+			item.z = hit.z
+			item.yaw_degrees = spot["yaw"]
 	if _ghost == null and known != null and known.kind == "position":
 		_ghost = _position_ghost(object_definition_id, snap_point(hit), place_yaw)
 		_ghost_key = key
@@ -3798,6 +3851,8 @@ func _update_ghost(hit: Vector3) -> void:
 		for mesh in _ghost.find_children("*", "MeshInstance3D", true, false):
 			HouseSurfaces.ghost(mesh as MeshInstance3D, GHOST_ALPHA)
 	_ghost.position = Vector3(hit.x, MapObjectBuilder.base_height(map, item), hit.z)
+	if known != null and known.kind == "shelter":
+		_ghost.rotation_degrees.y = item.yaw_degrees
 
 
 ## JUG-175: vista previa de una posición preparada: sus piezas, transparentes, donde quedarían.

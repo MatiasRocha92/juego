@@ -114,6 +114,13 @@ var mushroom: float = 0.0
 var _fire_seconds: float = FIRE_LIGHT_SECONDS
 var _fire_climb: float = 0.0
 var _fire_from: float = 0.0
+## JUG-317: lo que alumbra el humo (FireGlow): fuerza del destello y del fuego, media distancia (m por kg^(1/3)); y de noche el
+## alcance de las luces crece con `DayCycle.eye` (parte): el círculo de luz se pierde en la oscuridad en vez de cortarse.
+const GLOW_FLASH: float = 12.0
+const GLOW_FIRE: float = 7.0
+const GLOW_HALF_M: float = 2.2
+static var night_reach: float = 0.7
+var _root_kg: float = 1.0
 ## JUG-260: hacia dónde venía el proyectil (cero: sin dirección). La mariposa revienta a los costados de la trayectoria
 ## (la vaina se abre de lado) y la tierra sale algo más hacia adelante (FORWARD_BIAS).
 var incoming: Vector3 = Vector3.ZERO
@@ -192,7 +199,9 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 			start += Vector3.UP * SolidField.CELL
 	flash = OmniLight3D.new()
 	flash.light_color = FLASH_COLOR
-	flash.omni_range = 6.0 + 9.0 * root
+	_root_kg = root
+	var reach := 1.0 + night_reach * (DayCycle.eye - 1.0)
+	flash.omni_range = (6.0 + 9.0 * root) * reach
 	_flash_energy = 4.0 + 4.0 * root
 	flash.light_energy = _flash_energy * DayCycle.eye
 	# JUG-132 (D326): el destello y el fuego proyectan sombras de lo que está cerca (paredes, árboles,
@@ -204,7 +213,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	flash.global_position = start + Vector3.UP * (0.8 + 0.4 * root)
 	fire_light = OmniLight3D.new()
 	fire_light.light_color = FIRE_LIGHT_COLOR
-	fire_light.omni_range = 5.0 + 6.0 * root
+	fire_light.omni_range = (5.0 + 6.0 * root) * reach
 	_fire_energy = 2.0 + 2.5 * root
 	fire_light.light_energy = _fire_energy * DayCycle.eye
 	fire_light.shadow_enabled = shadowed
@@ -542,6 +551,7 @@ func _process(delta: float) -> void:
 		fire_light.visible = ft < 1.0
 		if ft >= 1.0:
 			_release_shadow()
+		_glow(t, ft)
 	if core != null:
 		core.visible = _age < _core_seconds
 		_flash_material.set_shader_parameter("now", _age)
@@ -558,3 +568,20 @@ func _release_shadow() -> void:
 
 func _exit_tree() -> void:
 	_release_shadow()
+	FireGlow.remove(get_instance_id())
+
+
+func _glow(t: float, ft: float) -> void:
+	if ft >= 1.0:
+		FireGlow.remove(get_instance_id())
+		return
+	var half := GLOW_HALF_M * _root_kg
+	var near := 6.0 * _root_kg + 5.0
+	var burning := GLOW_FIRE * (1.0 - ft) * (0.85 + 0.15 * sin(_age * 47.0))
+	var fires: Array = [[fire_light.global_position, near, burning, half]]
+	if t < 1.0:
+		fires.append([flash.global_position, near * 1.3, GLOW_FLASH * (1.0 - t) * (1.0 - t), half * 1.4])
+	if _fire_climb > 0.0:
+		# El hongo arde también más abajo, en el pie.
+		fires.append([fire_light.global_position.lerp(start_point, 0.6), near, burning * 0.6, half * 0.8])
+	FireGlow.put(get_instance_id(), fires)

@@ -40,6 +40,9 @@ var _scorch: Array = [null, Vector4.ZERO]
 ## Césped corto: sin pantalla no se arma (las pruebas lo prenden).
 var lawn_enabled: bool = DisplayServer.get_name() != "headless"
 var _lawn: Dictionary = {}
+## JUG-319: trozos de pasto alto que esperan rehacerse en un hilo, y el que se está armando.
+var _tall_dirty: Dictionary = {}
+var _tall_job: Dictionary = {}
 ## Trozo -> hay que rehacerlo aunque ya esté.
 var _lawn_dirty: Dictionary = {}
 ## Trozo -> {"task": id, "out": resultado}
@@ -127,6 +130,45 @@ func refresh(area: Rect2i) -> void:
 	refresh_lawn(area)
 
 
+## JUG-319: lo mismo para varias zonas (recortes que cambian en plena partida), pero el pasto alto se arma en un hilo y se
+## cambia cuando está: rehacer un trozo en el cuadro costaba varios ms, una vez por recorte.
+func refresh_soon(areas: Array[Rect2i]) -> void:
+	if data == null:
+		return
+	var last := ceili(float(data.size_m) / CHUNK_CELLS) - 1
+	for area in areas:
+		if area.size == Vector2i.ZERO:
+			continue
+		if not data.grass_density.is_empty():
+			for cz in range(maxi(0, (area.position.y - 1) / CHUNK_CELLS), mini(last, area.end.y / CHUNK_CELLS) + 1):
+				for cx in range(maxi(0, (area.position.x - 1) / CHUNK_CELLS), mini(last, area.end.x / CHUNK_CELLS) + 1):
+					_tall_dirty[Vector2i(cx, cz)] = true
+		refresh_lawn(area)
+
+
+func _collect_tall() -> void:
+	if not _tall_job.is_empty():
+		if not WorkerThreadPool.is_task_completed(_tall_job["task"]):
+			return
+		WorkerThreadPool.wait_for_task_completion(_tall_job["task"])
+		var key: Vector2i = _tall_job["key"]
+		if not _tall_dirty.has(key):
+			_apply_chunk(key, _tall_job["out"])
+		_tall_job = {}
+	if _tall_dirty.is_empty():
+		return
+	var next: Vector2i = _tall_dirty.keys()[0]
+	_tall_dirty.erase(next)
+	var out := {}
+	# Copias: el hilo principal los cambia (cráteres) mientras tanto.
+	var grass := data.grass_density.duplicate()
+	var heights := data.heights.duplicate()
+	var cuts := cutouts.duplicate()
+	var size := data.size_m
+	_tall_job = {"key": next, "out": out, "task": WorkerThreadPool.add_task(func() -> void:
+		out.merge(_tall_data(grass, heights, cuts, size, next.x, next.y)))}
+
+
 ## Matas en total (para las pruebas).
 func clump_count() -> int:
 	var total := 0
@@ -150,14 +192,14 @@ func _build_chunk(cx: int, cz: int) -> void:
 ## JUG-184: las matas de un trozo: {"buffer": datos de la MultiMesh (12 floats de transformación y 4 de
 ## color por mata), "points": dónde está cada una}. Solo lee el mapa: se puede llamar desde un hilo.
 func _chunk_data(cx: int, cz: int) -> Dictionary:
+	return _tall_data(data.grass_density, data.heights, cutouts, data.size_m, cx, cz)
+
+
+static func _tall_data(grass: PackedByteArray, heights: PackedFloat32Array, cuts: Array[Dictionary], size: int, cx: int, cz: int) -> Dictionary:
 	var buffer := PackedFloat32Array()
 	var points := PackedVector3Array()
 	# JUG-184: todo lo del mapa en variables locales: leer `data.…` en cada celda desde varios hilos los
 	# frenaba (en paralelo tardaba más que de a uno).
-	var grass := data.grass_density
-	var heights := data.heights
-	var cuts := cutouts
-	var size := data.size_m
 	var side := size + 1
 	var half := size * MapData.CELL_M * 0.5
 	if not grass.is_empty():
@@ -285,7 +327,11 @@ func lawn_positions() -> PackedVector3Array:
 
 
 func _process(delta: float) -> void:
-	if data == null or not lawn_enabled:
+	if data == null:
+		return
+	if not _tall_job.is_empty() or not _tall_dirty.is_empty():
+		_collect_tall()
+	if not lawn_enabled:
 		return
 	_collect_lawn()
 	var camera := get_viewport().get_camera_3d()
@@ -329,6 +375,9 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if not _tall_job.is_empty():
+		WorkerThreadPool.wait_for_task_completion(_tall_job["task"])
+		_tall_job = {}
 	_drop_lawn()
 
 

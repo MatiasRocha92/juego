@@ -205,13 +205,15 @@ func free_regions() -> void:
 func _parse_objects() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var nodes: Array[Node] = []
+	var used := {}
 	for child in root.get_children():
 		if child == terrain:
 			for part in terrain.get_children():
-				if part is StaticBody3D:
+				if part is StaticBody3D and not _add_loose_earth(part, list, used):
 					nodes.append(part)
-		else:
+		elif not (child.has_meta(LOOSE_EARTH_META) and _add_loose_earth(child, list, used)):
 			nodes.append(child)
+	_earth_cache = used
 	for node in nodes:
 		var source := NavigationMeshSourceGeometryData3D.new()
 		NavigationServer3D.parse_source_geometry_data(template, source, node)
@@ -219,6 +221,39 @@ func _parse_objects() -> Array[Dictionary]:
 			continue
 		list.append({"source": source, "bounds": source.get_bounds()})
 	return list
+
+
+## JUG-319: cuerpo hecho solo de mallas de colisión que cambian cambiando de forma (los trozos de las trincheras, los parches del
+## terreno): cada una se lee una vez y se guarda mientras siga siendo la misma. Leer todas en cada horneado costaba 12 ms con
+## 300 m de trincheras. False: tiene otra cosa (lo lee el servidor, como siempre).
+const LOOSE_EARTH_META: StringName = &"nav_loose_earth"
+var _earth_cache: Dictionary = {}
+
+
+func _add_loose_earth(body: Node, list: Array[Dictionary], used: Dictionary) -> bool:
+	if (body as CollisionObject3D).collision_layer & template.geometry_collision_mask == 0:
+		return false
+	var shapes: Array[CollisionShape3D] = []
+	for part in body.get_children():
+		if part is CollisionShape3D:
+			if (part as CollisionShape3D).disabled or ((part as CollisionShape3D).shape != null and not (part as CollisionShape3D).shape is ConcavePolygonShape3D):
+				return false
+			shapes.append(part)
+		elif part is CollisionObject3D:
+			return false
+	for part in shapes:
+		if part.shape == null:
+			continue
+		var key := part.shape.get_instance_id()
+		if not _earth_cache.has(key):
+			var source := NavigationMeshSourceGeometryData3D.new()
+			source.add_faces((part.shape as ConcavePolygonShape3D).get_faces(), part.global_transform)
+			# La forma se guarda con lo leído: así su número no lo hereda otra.
+			_earth_cache[key] = {"source": source, "bounds": source.get_bounds(), "shape": part.shape}
+		used[key] = _earth_cache[key]
+		if (_earth_cache[key]["source"] as NavigationMeshSourceGeometryData3D).has_data():
+			list.append(_earth_cache[key])
+	return true
 
 
 ## Hilo de trabajo: arma la geometría de la tesela `i` del horneado en curso y la hornea.

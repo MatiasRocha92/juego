@@ -80,6 +80,14 @@ uniform vec3 fire_hot_color = vec3(1.0, 0.66, 0.24);
 // JUG-315: 1 en el volumen con un hongo de fuego: las llamas se rompen en manchas, con hollín negro entre medio, y se
 // apagan de a pedazos.
 uniform float fire_broken = 0.0;
+// JUG-317 (el usuario: «no quiero que el humo iluminado desde dentro se vea blanco»): el humo alumbrado por el fuego va de
+// rojo oscuro a naranja y su brillo tiene tope, que baja de noche (de noche se ve más, pero nunca llega a amarillo ni blanco).
+uniform vec3 ember_dark = vec3(0.5, 0.05, 0.004);
+uniform vec3 ember_bright = vec3(1.0, 0.27, 0.025);
+uniform float ember_max = 1.1;
+uniform float ember_day = 0.18;
+// De noche las llamas del hongo, más naranjas (de día el amarillo del centro se pierde en la luz; de noche resaltaba)
+uniform vec3 fire_night_tint = vec3(1.0, 0.66, 0.5);
 uniform float detail = 0.32;
 uniform int max_steps = 96;
 // JUG-260: el polvo y el hollín de las explosiones también en rulos con sombra propia (antes, lisos: «parece líquido,
@@ -186,6 +194,9 @@ void fragment() {
 	float sun_phase = mix(1.0, hg, phase_mix);
 	vec3 color = vec3(0.0);
 	float transmittance = 1.0;
+	// JUG-317: 0 de día, 1 a oscuras.
+	float dark = 1.0 - clamp(dot(day_ambient, vec3(0.3, 0.55, 0.15)), 0.0, 1.0);
+	vec3 night_fire = mix(vec3(1.0), fire_night_tint, dark);
 	for (int i = 0; i < max_steps; i++) {
 		if (t >= t_far || transmittance < 0.02) {
 			break;
@@ -312,7 +323,7 @@ void fragment() {
 		float sigma = s_smoke + s_soot + s_dust;
 		if (sigma > 0.001) {
 			// Sombra propia hacia el sol y luz del cielo: precalculadas por celda en la simulación.
-			vec3 lit_amount = texture(light, p / volume_size + 0.5).rgb;
+			vec4 lit_amount = texture(light, p / volume_size + 0.5);
 			float sun_light = lit_amount.r;
 			float sky_light = lit_amount.g;
 			// Tierra seca o húmeda según la zona (ruido grande y quieto: cada chorro trae su tierra).
@@ -340,8 +351,13 @@ void fragment() {
 			vec3 lit = albedo * (sun_color * sun_light * 1.15 * sun_k * sun_phase + ambient * day_ambient * sky_k);
 			// JUG-128: el fuego de dentro ilumina el polvo y el hollín que lo envuelven (naranja).
 			float glow = clamp(lit_amount.b, 0.0, 1.5);
-			vec3 glow_rgb = mix(fire_color, fire_hot_color, smoothstep(0.6, 1.4, glow));
+			vec3 glow_rgb = mix(fire_color, fire_hot_color, smoothstep(0.6, 1.4, glow)) * night_fire;
 			lit += glow_rgb * glow * fire_glow * max(night_gain * 0.6, 1.0) * (0.3 + 0.7 * albedo.r / 0.5);
+			// JUG-317: la luz del fuego que atraviesa la nube, con el relieve de los rulos.
+			if (lit_amount.a > 0.002) {
+				float ember = 1.0 - exp(-lit_amount.a * mix(0.6, 1.4, clamp(albedo.r * 3.0, 0.0, 1.0)) * mix(1.0, lumps, 0.75));
+				lit += mix(ember_dark, ember_bright, ember) * ember * ember_max * mix(ember_day, 1.0, dark) * max(night_gain * 0.6, 1.0);
+			}
 			float absorb = 1.0 - exp(-sigma * this_step);
 			color += transmittance * absorb * lit;
 			transmittance *= 1.0 - absorb;
@@ -353,7 +369,7 @@ void fragment() {
 			if (fire_broken > 0.0) {
 				vec3 broken_rgb = mix(vec3(0.5, 0.05, 0.005), fire_color, smoothstep(0.05, 0.5, flames));
 				broken_rgb = mix(broken_rgb, fire_hot_color, smoothstep(0.6, 1.0, flames));
-				color += transmittance * broken_rgb * flames * flames * fire_strength * max(night_gain, 1.0) * this_step;
+				color += transmittance * broken_rgb * night_fire * flames * flames * fire_strength * max(night_gain, 1.0) * this_step;
 				t += this_step;
 				continue;
 			}

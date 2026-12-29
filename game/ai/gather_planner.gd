@@ -112,6 +112,9 @@ static func _fill_row(map: RID, candidates: Array[CoverCandidate], row: int, cou
 
 static func _in_room(map: RID, space: PhysicsDirectSpaceState3D, building: Building, room_id: String,
 		point: Vector3, count: int, others: Array[Vector3]) -> Array[Vector3]:
+	# JUG-320: un sitio con sus puestos dichos (el refugio): en ese orden, los que estén libres.
+	if building.room_spots.has(room_id):
+		return _on_spots(map, building, building.room_spots[room_id], count, others)
 	var bounds := building.room(room_id).bounds
 	var viewpoints := _viewpoints(building, room_id)
 	var scored: Array[Dictionary] = []
@@ -142,6 +145,26 @@ static func _in_room(map: RID, space: PhysicsDirectSpaceState3D, building: Build
 		if not _too_close(spots, entry["spot"]) and not _too_close(others, entry["spot"]) \
 				and FormationPlanner.is_reachable(map, anchor, entry["spot"]):
 			spots.append(entry["spot"])
+	return spots if spots.size() == count else ([] as Array[Vector3])
+
+
+const FIXED_SPACING: float = 0.5
+
+
+static func _on_spots(map: RID, building: Building, places: PackedVector3Array, count: int, others: Array[Vector3]) -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	for place in places:
+		if spots.size() == count:
+			break
+		var wanted := building.to_global(place)
+		var snapped := NavigationServer3D.map_get_closest_point(map, wanted)
+		if GroundMath.reach_distance(snapped, wanted) > MAX_GROUND_OFFSET:
+			continue
+		var free := true
+		for other in others:
+			free = free and GroundMath.reach_distance(other, snapped) > FIXED_SPACING
+		if free:
+			spots.append(snapped)
 	return spots if spots.size() == count else ([] as Array[Vector3])
 
 

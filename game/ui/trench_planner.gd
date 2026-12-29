@@ -7,6 +7,8 @@ extends Node3D
 ## - clic derecho o Intro acaba (con dos puntos o más) y emite `planned`; Esc o Retroceso con un solo
 ##   punto lo cancela (Retroceso quita el último punto).
 ## - Un tramo que cruza una casa o sale del mapa se ve en rojo y no se puede fijar.
+## - JUG-319 (D633): Tab cambia cómo se cava (`style`): a mano, o con excavadora (más rápida, lisa y con los quiebres
+##   redondeados: así se ve ya al trazarla).
 ## La previsualización solo se dibuja: no cambia el terreno ni protege a nadie.
 
 signal planned(points: PackedVector3Array)
@@ -20,6 +22,8 @@ const LIFT: float = 0.08
 
 var active: bool = false
 var points: PackedVector3Array = PackedVector3Array()
+## Cómo se cava lo que se traza (TrenchStyle.Kind); se acuerda del último.
+var style: int = TrenchStyle.Kind.HAND
 var camera: Camera3D
 var map: MapData
 ## Plantas de las casas (MapTerrain.cutouts de antes de las trincheras): ahí no se cava.
@@ -91,6 +95,10 @@ func _input(event: InputEvent) -> void:
 		elif key == KEY_ESCAPE:
 			cancel()
 			get_viewport().set_input_as_handled()
+		elif key == KEY_TAB:
+			style = (style + 1) % TrenchStyle.SHAPES.size()
+			_redraw()
+			get_viewport().set_input_as_handled()
 		elif key == KEY_BACKSPACE:
 			if points.size() > 0:
 				points.resize(points.size() - 1)
@@ -155,15 +163,20 @@ func _redraw() -> void:
 		line.append(_hover)
 	if line.size() >= 2:
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(1, line.size()):
-			var bad := i == line.size() - 1 and _hover.is_finite() and not next_ok
-			_band(line[i - 1], line[i], BAD_COLOR if bad else OK_COLOR)
+		if next_ok:
+			var route := TrenchStyle.route(line, style)
+			for i in range(1, route.size()):
+				_band(route[i - 1], route[i], OK_COLOR)
+		else:
+			for i in range(1, line.size()):
+				_band(line[i - 1], line[i], BAD_COLOR if i == line.size() - 1 else OK_COLOR)
 		_mesh.surface_end()
 	if _hover.is_finite():
-		var text := "Trinchera: clic para fijar un punto · clic derecho o Intro para acabar · Esc cancela"
+		var text := "Trinchera %s (Tab cambia): clic para fijar un punto · clic derecho o Intro para acabar · Esc cancela" % TrenchStyle.NAMES[style].to_lower()
 		if not points.is_empty():
 			var segment := Vector2(_hover.x - points[-1].x, _hover.z - points[-1].z).length()
-			text = "Tramo %.1f m · total %.1f m%s" % [segment, line_length(line), "" if next_ok else " · no se puede cavar ahí"]
+			text = "%s (Tab cambia) · tramo %.1f m · total %.1f m%s" % [TrenchStyle.NAMES[style], segment, line_length(line),
+				"" if next_ok else " · no se puede cavar ahí"]
 		_label.text = text
 		_label.position = camera.unproject_position(_hover) + Vector2(16, 12) if camera != null else Vector2.ZERO
 		_label.visible = true

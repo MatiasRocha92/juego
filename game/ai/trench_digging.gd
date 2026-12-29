@@ -28,6 +28,12 @@ signal job_finished(trench: Trench)
 signal worker_released(entity_id: String, reason: String)
 
 enum State { IDLE, GOING, DIGGING, WAITING }
+## JUG-320 (D634): qué obra se hace: cavar, reforzar con tablas y troncos (desde adentro, avanzando a los dos lados desde donde
+## está el que trabaja) o un refugio (parado en la trinchera, frente a la puerta: cava el hueco y lo arma; o lo repara).
+enum Job { DIG, BRACE, SHELTER }
+const BRACE_MIN_SECONDS: float = 4.0
+const BRACE_MAX_SECONDS: float = 9.0
+const BRACE_FRONT: int = 4
 
 const MIN_SECONDS: float = 3.0
 const MAX_SECONDS: float = 5.0
@@ -41,12 +47,15 @@ const EDGE_MARGIN: float = 0.4
 const SPRINT_DISTANCE: float = 6.0
 ## Si la orden de ir acaba más lejos que esto, no llega.
 const GIVE_UP_DISTANCE: float = 2.5
-const MAX_FAILS: int = 3
+const MAX_FAILS: int = 5
+const RETRY_SECONDS: float = 1.0
 const TEXT_RELEASED: String = "[TRINCHERA] %s deja de cavar: %s"
-const TEXT_DONE: String = "[TRINCHERA] %s terminada"
+const TEXT_DONE: Array[String] = ["[TRINCHERA] %s terminada", "[TRINCHERA] %s reforzada con tablas y troncos", "[TRINCHERA] refugio %s terminado"]
 
 ## Para pruebas: trabajo hecho en total (m de tira).
 var work_done: float = 0.0
+## JUG-320: los refugios (null: no hay).
+var shelters: TrenchShelters
 var _dispatcher: CommandDispatcher
 var _clock: SimulationClock
 var _service: TrenchService
@@ -64,15 +73,31 @@ func setup(dispatcher: CommandDispatcher, clock: SimulationClock, service: Trenc
 	_map = map
 
 
-## Segundos de obra de una trinchera de `length` m (D313).
-static func job_seconds(length: float) -> float:
+## Segundos de obra de una trinchera de `length` m (D313). JUG-319: con excavadora, la mitad (TrenchStyle.TIME_SHARE).
+static func job_seconds(length: float, style: int = TrenchStyle.Kind.HAND) -> float:
 	var t := clampf((length - SHORT_LENGTH) / (LONG_LENGTH - SHORT_LENGTH), 0.0, 1.0)
-	return lerpf(MIN_SECONDS, MAX_SECONDS, t)
+	return lerpf(MIN_SECONDS, MAX_SECONDS, t) * TrenchStyle.TIME_SHARE[style]
+
+
+## JUG-320: segundos de reforzar `sections` tiras.
+static func brace_seconds(sections: int) -> float:
+	var t := clampf((sections * Trench.SECTION - SHORT_LENGTH) / (LONG_LENGTH * 1.5 - SHORT_LENGTH), 0.0, 1.0)
+	return lerpf(BRACE_MIN_SECONDS, BRACE_MAX_SECONDS, t)
+
+
+## ¿Queda algo de `job` por hacer en `trench`?
+func has_work(trench: Trench, job: Job) -> bool:
+	match job:
+		Job.BRACE:
+			return trench.sections_to_brace() > 0
+		Job.SHELTER:
+			return shelters != null and trench.roofed and (not shelters.is_finished(trench) or shelters.needs_repair(trench))
+	return trench.remaining_sections() > 0
 
 
 ## Uno de `soldiers` (el que ya la cavaba o, si no, el más cercano) cava `trench`; los demás montan
 ## guardia en la cobertura alrededor. Devuelve {"digger": entity_id o "", "guards": [entity_id...]}.
-func assign(trench: Trench, soldiers: Array[Soldier]) -> Dictionary:
+func assign(trench: Trench, soldiers: Array[Soldier], job: Job = Job.DIG) -> Dictionary:
 	var able: Array[Soldier] = []
 	for soldier in soldiers:
 		if is_instance_valid(soldier) and soldier.is_capable() and not soldier.surrendered:
@@ -97,10 +122,12 @@ func assign(trench: Trench, soldiers: Array[Soldier]) -> Dictionary:
 		if soldier != digger:
 			release(soldier.entity_id, "")
 			guards.append(soldier.entity_id)
+	if digger != null and digger.entity_id == current:
+		(_workers[current] as Dictionary)["job"] = job
 	if digger != null and digger.entity_id != current:
 		release(digger.entity_id, "")
 		_workers[digger.entity_id] = {"soldier": digger, "trench": trench, "state": State.IDLE, "command_id": "",
-			"fails": 0, "spot": Vector3.ZERO}
+			"fails": 0, "spot": Vector3.ZERO, "job": job, "total": 0, "wait": 0.0}
 		_reserved[trench.trench_id] = digger.entity_id
 	out["digger"] = digger.entity_id if digger != null else current
 	_guard(trench, able, guards)
@@ -206,7 +233,9 @@ func _physics_process(delta: float) -> void:
 				if current.is_empty():
 					worker["state"] = State.IDLE
 			State.IDLE:
-				_start(entity_id, worker)
+				worker["wait"] = float(worker["wait"]) - delta
+				if float(worker["wait"]) <= 0.0:
+					_start(entity_id, worker)
 			State.GOING:
 				_going(entity_id, worker)
 			State.DIGGING:
@@ -216,10 +245,11 @@ func _physics_process(delta: float) -> void:
 func _start(entity_id: String, worker: Dictionary) -> void:
 	var trench: Trench = worker["trench"]
 	var soldier: Soldier = worker["soldier"]
-	if trench.remaining_sections() == 0:
-		_finish(trench)
+	var job: Job = worker["job"]
+	if not has_work(trench, job):
+		_finish(trench, job)
 		return
-	var spot := _edge_point(trench, soldier.global_position)
+	var spot := _work_point(trench, soldier.global_position, job)
 	worker["spot"] = spot
 	var distance := GroundMath.flat_distance(soldier.global_position, spot)
 	if distance <= ARRIVE_DISTANCE:
@@ -254,6 +284,8 @@ func _failed(entity_id: String, worker: Dictionary) -> void:
 	worker["fails"] = int(worker["fails"]) + 1
 	worker["state"] = State.IDLE
 	worker["command_id"] = ""
+	# JUG-320: la navegación puede estar rehaciéndose (obra recién terminada, cráter): se espera un poco.
+	worker["wait"] = RETRY_SECONDS
 	if int(worker["fails"]) >= MAX_FAILS:
 		release(entity_id, "no llega a la trinchera")
 
@@ -273,14 +305,29 @@ func _begin_digging(entity_id: String, worker: Dictionary) -> void:
 	soldier.posture.request(Posture.Stance.CROUCHED)
 
 
-## Cava todas las tiras que quedan, cada una a su ritmo (su hondura / job_seconds): acaban juntas.
+## A mano cava todas las tiras que quedan, cada una a su ritmo (su hondura / job_seconds): acaban juntas. JUG-319: la
+## excavadora avanza de una punta a la otra (la más cercana al que la dirige) y deja cada tramo terminado.
 func _digging(worker: Dictionary, delta: float) -> void:
 	# Agachado para cavar (si al llegar aún frenaba, la postura no cambió: se repite).
 	var soldier: Soldier = worker["soldier"]
 	if soldier.posture.target_stance == Posture.Stance.STANDING:
 		soldier.posture.request(Posture.Stance.CROUCHED)
 	var trench: Trench = worker["trench"]
-	var seconds := job_seconds(trench.length)
+	match worker["job"] as Job:
+		Job.BRACE:
+			_bracing(trench, worker, delta)
+			return
+		Job.SHELTER:
+			if not trench.shelter.has("faction"):
+				trench.shelter["faction"] = (worker["soldier"] as Soldier).faction_id
+			_sheltering(trench, delta)
+			return
+	var seconds := job_seconds(trench.length, trench.style)
+	if trench.style == TrenchStyle.Kind.MACHINE:
+		_advance_machine(trench, soldier, delta / seconds)
+		if trench.remaining_sections() == 0:
+			_finish(trench)
+		return
 	for k in trench.section_count():
 		if not trench.is_section_done(k):
 			work_done += _service.dig(trench, k, trench.max_depth(k) * delta / seconds)
@@ -288,8 +335,70 @@ func _digging(worker: Dictionary, delta: float) -> void:
 		_finish(trench)
 
 
-func _finish(trench: Trench) -> void:
-	_dispatcher.notify(TEXT_DONE % trench.trench_id)
+## Refuerza de a BRACE_FRONT tiras, las más cercanas al que trabaja.
+func _bracing(trench: Trench, worker: Dictionary, delta: float) -> void:
+	var left: Array[int] = []
+	for k in trench.section_count():
+		if trench.needs_brace(k):
+			left.append(k)
+	worker["total"] = maxi(int(worker["total"]), left.size())
+	if left.is_empty():
+		_finish(trench, Job.BRACE)
+		return
+	var at := _along(trench, (worker["soldier"] as Soldier).global_position)
+	left.sort_custom(func(a: int, b: int) -> bool: return absf(trench.section_distance(a) - at) < absf(trench.section_distance(b) - at))
+	var budget := delta / brace_seconds(worker["total"]) * int(worker["total"])
+	var front := mini(BRACE_FRONT, left.size())
+	for i in left.size():
+		if budget <= 0.0001:
+			break
+		var done := _service.brace(trench, left[i], budget / front if i < front else budget)
+		work_done += done
+		budget -= done
+	if trench.sections_to_brace() == 0:
+		_finish(trench, Job.BRACE)
+
+
+## Cava el hueco, lo arma, o repara uno dañado.
+func _sheltering(trench: Trench, delta: float) -> void:
+	var kind := ShelterKind.of(trench)
+	if trench.remaining_sections() > 0:
+		for k in trench.section_count():
+			if not trench.is_section_done(k):
+				work_done += _service.dig(trench, k, trench.max_depth(k) * delta / kind.dig_seconds)
+		return
+	var seconds := kind.repair_seconds if shelters.is_finished(trench) else kind.build_seconds
+	if shelters.build(trench, delta / seconds):
+		_finish(trench, Job.SHELTER)
+
+
+## La excavadora saca `share` del volumen de toda la trinchera, repartido en las MACHINE_FRONT tiras del frente.
+const MACHINE_FRONT: int = 3
+func _advance_machine(trench: Trench, soldier: Soldier, share: float) -> void:
+	var total := 0.0
+	var left: Array[int] = []
+	for k in trench.section_count():
+		total += trench.max_depth(k)
+		if not trench.is_section_done(k):
+			left.append(k)
+	if left.is_empty():
+		return
+	# Sigue por donde iba: la punta que ya está hecha (si no hay ninguna, la más cercana al que la dirige).
+	var last := trench.section_count() - 1
+	if left[0] == 0 and (left[-1] < last or _along(trench, soldier.global_position) > trench.length * 0.5):
+		left.reverse()
+	var budget := total * share
+	var front := mini(MACHINE_FRONT, left.size())
+	for i in left.size():
+		if budget <= 0.0001:
+			break
+		var done := _service.dig(trench, left[i], budget / front if i < front else budget)
+		work_done += done
+		budget -= done
+
+
+func _finish(trench: Trench, job: Job = Job.DIG) -> void:
+	_dispatcher.notify(TEXT_DONE[job] % trench.trench_id + (": caben %d soldados" % ShelterKind.of(trench).capacity if job == Job.SHELTER else ""))
 	for entity_id: String in _workers.keys():
 		if (_workers[entity_id] as Dictionary)["trench"] == trench:
 			release(entity_id, "")
@@ -304,6 +413,19 @@ func _nearest_point(trench: Trench, from: Vector3) -> Vector3:
 	if trench.is_section_open(k):
 		point.y -= trench.dug[k] - (trench.fill_left[k] + trench.fill_right[k]) * 0.3
 	return point
+
+
+## JUG-320: dónde se para el que hace `job`: para cavar, en el borde; para reforzar, en el fondo; para un refugio, en el fondo de
+## la trinchera de la que sale, frente a la puerta.
+func _work_point(trench: Trench, from: Vector3, job: Job) -> Vector3:
+	match job:
+		Job.BRACE:
+			return _nearest_point(trench, from)
+		Job.SHELTER:
+			var point := _map.on_ground(trench.points[0])
+			point.y -= trench.depth
+			return point
+	return _edge_point(trench, from)
 
 
 ## Punto para cavar: fuera del borde de la trinchera, del lado de `from`, frente a su punto más cercano (si

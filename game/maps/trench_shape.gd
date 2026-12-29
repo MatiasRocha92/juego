@@ -8,7 +8,7 @@ extends RefCounted
 ##   hasta su pie. Si alguna trinchera pone allí hueco (fondo o pared), manda el hueco más hondo; si no, el
 ##   parapeto más alto. Así curvas, codos, T y cruces son una sola superficie: las paredes se abren donde
 ##   cae el hueco de otra y los parapetos se juntan, sin cortes por tramo.
-## - Malla: filas a lo largo del eje cada ROW m (en cada codo, un abanico de filas que gira con el eje) y
+## - Malla: filas a lo largo del eje cada "row" m de su tipo (en cada codo, un abanico de filas que gira con el eje) y
 ##   columnas a través (en m desde el eje), en cada tramo de tiras abiertas. Cada vértice es de la trinchera
 ##   cuyo borde tiene más cerca y del tramo o codo de esa trinchera que tiene más cerca: cada triángulo se
 ##   recorta a lo que es de su trinchera y de los rasgos de sus filas (_clipped), así las mallas vecinas acaban
@@ -21,7 +21,6 @@ extends RefCounted
 ##   solo sube (terrones), el borde solo entra (nunca fuera del recorte del terreno) y el parapeto no pasa de
 ##   BERM_CAP veces su alto (de pie se sigue tirando por encima; agachado sigue tapando).
 
-const ROW: float = 0.4
 ## JUG-178 (D401): cuánto entra y sale la pared del final (m) y el radio de sus esquinas con las paredes de los
 ## lados (m).
 const END_WOBBLE: float = 0.14
@@ -32,7 +31,7 @@ const END_ROUND: float = 0.6
 ## Filas a menos de top + esto de una punta: sus columnas de pared buscan la pared del final.
 const END_ZONE: float = 1.2
 ## JUG-177 (D397): filas finas en las puntas y en las uniones (paredes de través).
-const DENSE_ROW: float = 0.09
+const DENSE_ROW: float = 0.1
 ## JUG-177: cuánto entra cada malla en la zona de la trinchera vecina (m).
 const OVERLAP: float = 0.15
 ## Paso del abanico de un codo (rad, unos 12°).
@@ -42,32 +41,21 @@ const OUTER_MARGIN: float = 0.15
 ## JUG-177: hasta dónde (m) una unión entre trincheras cambia la forma de la otra (curva de la esquina).
 const JOIN_REACH: float = 0.6
 const SEAM_DROP: float = 0.03
-## Labio de tierra suelta en el borde de arriba (m, con la trinchera honda del todo).
-const LIP: float = 0.03
 ## Pasos para hallar en una arista dónde empieza la otra trinchera.
 const CLIP_STEPS: int = 10
-## JUG-177 (D394): borde de arriba ± (m), pie de la pared hacia el fondo (m), tierra caída al pie (alto y ancho, m),
-## cambio de panza de la pared (exponente ±), tamaño del ruido de las líneas largas (m).
-const RIM_WOBBLE: float = 0.13
-const FLOOR_EDGE_WOBBLE: float = 0.14
+## JUG-177 (D394): tierra caída al pie de referencia (m) y tamaño del ruido de las líneas largas (m). Lo demás, en TrenchStyle.
 const FOOT_DEBRIS: float = 0.12
-const FOOT_DEBRIS_WIDTH: float = 0.32
-const WALL_SHAPE: float = 0.55
 const WOBBLE_SCALE: float = 2.6
-const WALL_BUMP: float = 0.12
 ## JUG-177 (D395): radio de la curva en las uniones (m, ± la variación) y charcos del fondo (tamaño y hondura, m).
 const FILLET: float = 1.5
 const FILLET_VARIATION: float = 0.35
-const PUDDLE_SCALE: float = 1.1
+const PUDDLE_LENGTH: float = 3.2
 const PUDDLE_DIP: float = 0.02
 ## Agua del barro del fondo (alfa del color): el charco es 1.
 const WET_MUD: float = 0.6
 const FLOOR_BUMP: float = 0.05
-const BERM_VARIATION: float = 0.3
 const BERM_CAP: float = 1.3
 const CLUMP: float = 0.08
-const FOOT_VARIATION: float = 0.3
-const CREST_VARIATION: float = 0.35
 const LOOSE_FULL: float = 0.35
 const TABLE_STEP: float = 0.25
 ## Tamaño del ruido (m): el del borde y la pared, el de los terrones y el de las manchas.
@@ -75,6 +63,9 @@ const SHAPE_SCALE: float = 1.6
 const CLOD_SCALE: float = 0.35
 const MOTTLE_SCALE: float = 0.8
 const JOINT: int = 100000
+## JUG-321: la bajada a un refugio hondo empieza a tanto del eje de la trinchera, del lado de enfrente, y termina a tanto del frente (m).
+const SINK_START: float = 0.5
+const SINK_CLEAR: float = 0.38
 
 const FLOOR_SHADE: Color = Color(0.6, 0.55, 0.5)
 const WET_SHADE: Color = Color(0.5, 0.46, 0.42)
@@ -84,6 +75,19 @@ const BERM_SHADE: Color = Color(0.9, 0.84, 0.76)
 const DRY_BERM: Color = Color(0.9, 0.84, 0.76, 0.0)
 const LOOSE_SHADE: Color = Color(1.0, 0.94, 0.85)
 const CLOD_SHADE: Color = Color(0.72, 0.65, 0.58)
+
+## Hombro limpio de la excavadora: apenas sobre el suelo (m).
+const SHOULDER_LIFT: float = 0.02
+## [altura sobre el suelo, Kind, tierra suelta, agua, tierra removida, orilla que se deshace] donde no hay nada.
+const SMOOTH_TURN: float = 0.5
+const SMOOTH_REACH: float = 3.5
+const EDGE_SLACK: float = 0.002
+## Lo recortado del terreno sin hueco ni montón encima: tierra suelta a ras.
+const ON_CUT: Array = [0.0, 0, 0.6, 0.0, 0.0, 0.0, 0.05]
+const NOTHING: Array = [0.0, 0, 0.0, 0.0, 0.0, 0.0]
+## JUG-319: largo (m) de cada trozo que se arma y se cambia por separado. Múltiplo de los pasos de fila: la fila del borde es
+## la misma para los dos trozos.
+const CHUNK: float = 6.0
 
 enum Kind { NONE, FLOOR, WALL, BERM }
 
@@ -109,6 +113,29 @@ class Line:
 	var cuts: Array[Dictionary] = []
 	## JUG-177: desfase del ruido de esta trinchera (su borde no copia el de las demás).
 	var seed: float = 0.0
+	## JUG-319: medidas de su tipo (TrenchStyle).
+	var look: Dictionary = {}
+	## JUG-320: 1 donde la pared de ese lado tiene tablas: recta y lisa.
+	var brace_left: PackedFloat32Array = PackedFloat32Array()
+	var brace_right: PackedFloat32Array = PackedFloat32Array()
+	var braced: bool = false
+
+	func _segment(s: float) -> int:
+		for i in a.size():
+			if s <= starts[i] + lengths[i] + 0.0001:
+				return i
+		return a.size() - 1
+
+	func point_on(s: float) -> Vector2:
+		var i := _segment(s)
+		return a[i] + dirs[i] * (s - starts[i])
+
+	func dir_at(s: float) -> Vector2:
+		return dirs[_segment(s)]
+
+	func left_at(s: float) -> Vector2:
+		var dir := dir_at(s)
+		return Vector2(dir.y, -dir.x)
 
 
 ## Caras (triángulos en el mundo, mirando hacia arriba) y un color por vértice de la trinchera `trench`,
@@ -122,6 +149,7 @@ static func build(map: MapData, trench: Trench, all: Array[Trench], base_cutouts
 ## con sus tablas de hondura y tierra caída, y las plantas. `build_prepared` puede correr en otro hilo.
 ## JUG-188 (D423): `line_cache` (opcional): líneas ya armadas por [id de la trinchera, revisión]; quien la pasa
 ## las reutiliza entre llamadas mientras la trinchera no cambie (las líneas solo se leen después).
+## JUG-319: se puede llamar desde un hilo con copias (`Trench.snapshot`) y un mapa que nadie cambia.
 static func prepare(map: MapData, trench: Trench, all: Array[Trench], base_cutouts: Array[Dictionary],
 		line_cache: Variant = null) -> Dictionary:
 	_noise_at(Vector2.ZERO, 1.0, 0)
@@ -148,11 +176,18 @@ static func prepare(map: MapData, trench: Trench, all: Array[Trench], base_cutou
 	return {"map": ground, "lines": lines, "houses": houses, "runs": _runs(trench)}
 
 
-static func build_prepared(context: Dictionary) -> Dictionary:
+## JUG-319: con `chunk` >= 0, solo el trozo de CHUNK m que empieza en chunk · CHUNK (las filas son las mismas que armando
+## la trinchera entera: los trozos se juntan sin rendija).
+static func build_prepared(context: Dictionary, chunk: int = -1) -> Dictionary:
 	var faces := PackedVector3Array()
 	var colors := PackedColorArray()
-	# JUG-179 (D404): tierra removida por vértice (0–1): donde una explosión levantó el fondo, color de cráter.
-	var soils := PackedFloat32Array()
+	# JUG-179 (D404), JUG-319: por vértice: tierra removida (0–1: donde una explosión levantó el fondo, color de cráter),
+	# hondura bajo el suelo de antes (m, las capas de tierra), orilla que se deshace (0–1) y distancia a lo largo (m).
+	var extras := PackedVector4Array()
+	# Las filas de al lado, del trozo vecino: solo para que las normales del borde sean las mismas en los dos.
+	var ghost_faces := PackedVector3Array()
+	var ghost_colors := PackedColorArray()
+	var ghost_extras := PackedVector4Array()
 	var map: MapData = context["map"]
 	var lines: Array[Line] = context["lines"]
 	var houses: Array[Dictionary] = context["houses"]
@@ -161,28 +196,59 @@ static func build_prepared(context: Dictionary) -> Dictionary:
 	var dense := _dense_spans(lines, context["runs"])
 	var walls := _wall_columns(own)
 	for run: Vector2 in context["runs"]:
+		if chunk >= 0 and (run.y <= chunk * CHUNK or run.x >= (chunk + 1) * CHUNK):
+			continue
 		var rows := _rows(own, run.x, run.y, dense)
+		# De qué trozo es la franja entre cada fila y la anterior.
+		var owners := PackedInt32Array()
+		owners.resize(rows.size())
+		for n in range(1, rows.size()):
+			var middle := clampf((float(rows[n][3]) + float(rows[n - 1][3])) * 0.5, run.x + 0.01, run.y - 0.01)
+			owners[n] = floori(middle / CHUNK)
+		owners[0] = owners[mini(1, rows.size() - 1)]
 		var grid: Array = []
-		for row: Array in rows:
-			var center: Vector2 = row[0]
-			var left: Vector2 = row[1]
+		grid.resize(rows.size())
+		for n in rows.size():
+			if chunk >= 0:
+				var wanted := false
+				for k in range(maxi(1, n - 1), mini(rows.size(), n + 3)):
+					wanted = wanted or owners[k] == chunk
+				if not wanted:
+					continue
+			var center: Vector2 = rows[n][0]
+			var left: Vector2 = rows[n][1]
 			var cells: Array = []
 			for u in _row_columns(lines, center, left, columns, walls):
 				cells.append(_vertex(map, lines, houses, center + left * u))
-			grid.append(cells)
+			grid[n] = cells
 		for n in range(1, grid.size()):
+			if grid[n - 1] == null or grid[n] == null:
+				continue
 			var r0: Array = grid[n - 1]
 			var r1: Array = grid[n]
+			var mine := chunk < 0 or owners[n] == chunk
+			var target_faces := faces if mine else ghost_faces
+			var target_colors := colors if mine else ghost_colors
+			var target_extras := extras if mine else ghost_extras
 			# Rasgos de estas dos filas (y el codo entre dos tramos seguidos): lo demás es de otras filas.
-			var f0: int = rows[n - 1][2]
-			var f1: int = rows[n][2]
-			var accepted: Array[int] = [f0, f1]
-			if f0 != f1 and f0 < JOINT and f1 < JOINT:
-				accepted.append(JOINT + maxi(f0, f1))
+			var accepted := _accepted(own, rows[n - 1][2], rows[n][2])
 			for c in columns.size() - 1:
-				_clipped(faces, colors, soils, map, lines, houses, [r0[c], r0[c + 1], r1[c + 1]], accepted)
-				_clipped(faces, colors, soils, map, lines, houses, [r0[c], r1[c + 1], r1[c]], accepted)
-	return {"faces": faces, "colors": colors, "soil": soils, "grid": height_grid(faces), "normals": vertex_normals(faces)}
+				_clipped(target_faces, target_colors, target_extras, map, lines, houses, [r0[c], r0[c + 1], r1[c + 1]], accepted)
+				_clipped(target_faces, target_colors, target_extras, map, lines, houses, [r0[c], r1[c + 1], r1[c]], accepted)
+			if mine:
+				faces = target_faces
+				colors = target_colors
+				extras = target_extras
+			else:
+				ghost_faces = target_faces
+				ghost_colors = target_colors
+				ghost_extras = target_extras
+	var count := faces.size()
+	var smooth := faces.duplicate()
+	smooth.append_array(ghost_faces)
+	var normals := vertex_normals(smooth)
+	normals.resize(count)
+	return {"faces": faces, "colors": colors, "extras": extras, "grid": height_grid(faces), "normals": normals}
 
 
 ## JUG-178 (D402): normales por vértice (se calculan con la malla, en otro hilo en la partida; el hilo principal
@@ -216,7 +282,8 @@ static func vertex_normals(faces: PackedVector3Array) -> PackedVector3Array:
 	return normals
 
 
-## La malla de tierra de una superficie de `build`/`build_prepared` (null si no tiene caras).
+## La malla de tierra de una superficie de `build`/`build_prepared` (null si no tiene caras). JUG-319: con índices (antes,
+## cada triángulo llevaba sus tres vértices) y con versiones más simples para de lejos.
 static func make_mesh(shape: Dictionary, material: Material) -> ArrayMesh:
 	var faces: PackedVector3Array = shape.get("faces", PackedVector3Array())
 	if faces.is_empty():
@@ -224,23 +291,46 @@ static func make_mesh(shape: Dictionary, material: Material) -> ArrayMesh:
 	var normals: PackedVector3Array = shape.get("normals", PackedVector3Array())
 	if normals.size() != faces.size():
 		normals = vertex_normals(faces)
+	var colors: PackedColorArray = shape.get("colors", PackedColorArray())
+	# JUG-179 (D404): la tierra removida va en UV.x; JUG-319: la hondura en UV.y, la orilla y el largo en UV2.
+	var extras: PackedVector4Array = shape.get("extras", PackedVector4Array())
+	var soils: PackedFloat32Array = shape.get("soil", PackedFloat32Array())
+	var known := {}
+	var indices := PackedInt32Array()
+	indices.resize(faces.size())
+	var vertex := PackedVector3Array()
+	var normal := PackedVector3Array()
+	var color := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	for i in faces.size():
+		var key := [Vector3i((faces[i] * 500.0).round()), Vector3i((normals[i] * 60.0).round())]
+		var at: int = known.get(key, -1)
+		if at < 0:
+			at = vertex.size()
+			known[key] = at
+			vertex.append(faces[i])
+			normal.append(normals[i])
+			color.append(colors[i] if i < colors.size() else Color.WHITE)
+			if i < extras.size():
+				uv.append(Vector2(extras[i].x, extras[i].y))
+				uv2.append(Vector2(extras[i].z, extras[i].w))
+			else:
+				uv.append(Vector2(soils[i] if i < soils.size() else 0.0, 0.0))
+				uv2.append(Vector2.ZERO)
+		indices[i] = at
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = faces
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = shape.get("colors", PackedColorArray())
-	# JUG-179 (D404): la tierra removida va en UV.x (trench_earth.gdshader).
-	var soils: PackedFloat32Array = shape.get("soil", PackedFloat32Array())
-	if soils.size() == faces.size():
-		var uvs := PackedVector2Array()
-		uvs.resize(faces.size())
-		for i in faces.size():
-			uvs[i] = Vector2(soils[i], 0.0)
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
-	return mesh
+	arrays[Mesh.ARRAY_VERTEX] = vertex
+	arrays[Mesh.ARRAY_NORMAL] = normal
+	arrays[Mesh.ARRAY_COLOR] = color
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, material)
+	importer.generate_lods(40.0, 0.0, [])
+	return importer.get_mesh()
 
 
 ## JUG-177 (D392): alto de la superficie en el centro de cada celda de SolidField (rejilla del mundo) que
@@ -321,7 +411,7 @@ static func _cached_line(trench: Trench, line_cache: Variant) -> Line:
 	if not (line_cache is Dictionary):
 		return _line(trench)
 	var cache: Dictionary = line_cache
-	var key := Vector2i(trench.get_instance_id(), trench.revision)
+	var key := [trench.source_id if trench.source_id != 0 else trench.get_instance_id(), trench.revision, hash(trench.gone)]
 	if not cache.has(key):
 		cache[key] = _line(trench)
 	return cache[key]
@@ -337,6 +427,13 @@ static func _rough_bounds(trench: Trench) -> Rect2:
 static func _line(trench: Trench) -> Line:
 	var line := Line.new()
 	line.trench = trench
+	line.look = TrenchStyle.ROOFED if trench.roofed else TrenchStyle.shape(trench.style)
+	var planked_left := PackedFloat32Array()
+	var planked_right := PackedFloat32Array()
+	for k in trench.section_count():
+		planked_left.append(1.0 if trench.brace_left[k] > 0.0 else 0.0)
+		planked_right.append(1.0 if trench.brace_right[k] > 0.0 else 0.0)
+		line.braced = line.braced or trench.brace_left[k] > 0.0 or trench.brace_right[k] > 0.0
 	line.half = trench.width * 0.5
 	line.top = trench.half_top()
 	line.foot = line.top + Trench.BERM_WIDTH
@@ -362,9 +459,41 @@ static func _line(trench: Trench) -> Line:
 		line.fill_left.append(trench.sample(trench.fill_left, s))
 		line.fill_right.append(trench.sample(trench.fill_right, s))
 		line.dug.append(trench.sample(trench.dug, s))
-	for rect in TrenchService.rects_of(trench):
-		line.cuts.append(rect["cut"])
+		if line.braced:
+			line.brace_left.append(trench.sample(planked_left, s))
+			line.brace_right.append(trench.sample(planked_right, s))
+	for index in TrenchChunk.count_of(trench):
+		for cut: Dictionary in TrenchChunk.cuts_of(trench, index)["cut"]:
+			line.cuts.append(cut)
 	return line
+
+
+## Hondura de la línea en `s`, y tierra caída contra la pared del lado `side`.
+static func depth_on(line: Line, s: float) -> float:
+	return _table(line.depth, s)
+
+
+static func fill_on(line: Line, s: float, side: float) -> float:
+	return _table(line.fill_left if side > 0.0 else line.fill_right, s)
+
+
+## JUG-320: cuánto queda de tosca la pared del lado `side` en `s`: 1 tierra a la vista, 0 con tablas.
+static func rough_on(line: Line, s: float, side: float) -> float:
+	return 1.0 - _table(line.brace_left if side > 0.0 else line.brace_right, s) if line.braced else 1.0
+
+
+## Medidas de `p` respecto de `line` (ver _query).
+static func query(line: Line, p: Vector2) -> Array:
+	return _query(line, p)
+
+
+## Superficie en `p` (x, z): [altura sobre el suelo, Kind, tierra suelta, agua, tierra removida, orilla].
+static func surface(lines: Array[Line], houses: Array[Dictionary], p: Vector2) -> Array:
+	return _union(lines, houses, p, _queries(lines, p))
+
+
+static func noise(p: Vector2, scale: float, channel: int) -> float:
+	return _noise_at(p, scale, channel)
 
 
 static func _table(values: PackedFloat32Array, s: float) -> float:
@@ -378,8 +507,8 @@ static func _columns(line: Line) -> PackedFloat32Array:
 	var h := line.half
 	var top := line.top
 	var batter := top - h
-	var side: Array[float] = [h * 0.45, h * 0.72, h * 0.87, h, h + batter / 3.0, h + batter * 2.0 / 3.0, top,
-		top + 0.08, top + 0.17, top + Trench.BERM_CREST + 0.05, top + 0.6, top + 0.85, line.foot, line.foot + OUTER_MARGIN]
+	var side: Array[float] = [h * 0.4, h * 0.65, h * 0.85, h, h + batter * 0.25, h + batter * 0.5, h + batter * 0.75, top,
+		top + 0.08, top + 0.17, top + 0.36, top + 0.56, top + 0.8, top + 1.08, top + 1.35, line.foot, line.foot + OUTER_MARGIN]
 	var out := PackedFloat32Array()
 	for n in range(side.size() - 1, -1, -1):
 		out.append(-side[n])
@@ -394,9 +523,9 @@ static func _columns(line: Line) -> PackedFloat32Array:
 ## borde de arriba, y dos más pasado el borde. Así la pared (que entra y sale con el ruido) siempre tiene sus
 ## vértices encima: con columnas fijas, una pared casi vertical que se corre se veía en dientes de sierra.
 static func _wall_columns(line: Line) -> Dictionary:
-	var parts: Array = [[0, 0.45], [0, 0.72], [0, 0.87], [1, 0.0], [1, 1.0 / 3.0], [1, 2.0 / 3.0], [1, 1.0], [2, 0.08], [2, 0.17]]
+	var parts: Array = [[0, 0.4], [0, 0.65], [0, 0.85], [1, 0.0], [1, 0.25], [1, 0.5], [1, 0.75], [1, 1.0], [2, 0.08], [2, 0.17]]
 	var out := {}
-	var per_side := 14
+	var per_side := 17
 	for k in parts.size():
 		out[per_side - 1 - k] = [-1.0, parts[k][0], parts[k][1]]
 		out[per_side + 1 + k] = [1.0, parts[k][0], parts[k][1]]
@@ -472,14 +601,14 @@ static func _u_at_distance(line: Line, center: Vector2, toward: Vector2, target:
 ## JUG-177 (D394): borde de arriba en `s` del lado `side` (m desde el eje): entra y sale a lo largo.
 static func _rim(line: Line, s: float, side: float) -> float:
 	var at := Vector2(s, side * 17.3 + line.seed)
-	var rim := line.top + RIM_WOBBLE * (0.65 * _noise_at(at, WOBBLE_SCALE, 1) + 0.35 * _noise_at(at, SHAPE_SCALE * 0.4, 14))
+	var rim := line.top + float(line.look["rim"]) * rough_on(line, s, side) * (0.55 * _noise_at(at, WOBBLE_SCALE, 1) + 0.45 * _noise_at(at, SHAPE_SCALE * 0.4, 14))
 	return minf(rim, line.top + TrenchService.CUT_MARGIN - 0.08)
 
 
 ## Pie de la pared (borde del fondo) en `s` del lado `side`: entra hacia el fondo, más donde es más honda.
 static func _edge(line: Line, s: float, side: float, share: float, rim: float) -> float:
 	var at := Vector2(s, side * 17.3 + line.seed)
-	var edge := line.half - FLOOR_EDGE_WOBBLE * (0.5 + 0.5 * _noise_at(at, WOBBLE_SCALE, 15)) * share
+	var edge := line.half - float(line.look["edge"]) * rough_on(line, s, side) * (0.5 + 0.3 * _noise_at(at, WOBBLE_SCALE, 15) + 0.35 * _noise_at(at, SHAPE_SCALE * 0.45, 18)) * share
 	return clampf(edge, line.half * 0.55, rim - 0.1)
 
 
@@ -511,46 +640,60 @@ static func _rows(line: Line, s_a: float, s_b: float, dense: Array[Vector2] = []
 	var first := _segment_at(line, s_a)
 	var last := _segment_at(line, s_b)
 	var start_center := line.a[first] + line.dirs[first] * (s_a - line.starts[first])
-	for t in _steps_along(-ext, 0.0, s_a, dense):
+	for t in _steps_along(-ext, 0.0, s_a, dense, line.look["row"]):
 		if t < 0.0:
-			rows.append([start_center + line.dirs[first] * t, _left(line.dirs[first]), first])
+			rows.append([start_center + line.dirs[first] * t, _left(line.dirs[first]), first, s_a + t])
 	for i in range(first, last + 1):
 		var from := maxf(s_a, line.starts[i]) - line.starts[i]
 		var to := minf(s_b, line.starts[i] + line.lengths[i]) - line.starts[i]
-		if i > first:
+		var steps_here := _steps_along(from, to, line.starts[i], dense, line.look["row"])
+		# JUG-319: en un codo suave, una sola fila en la bisectriz (la última de este tramo se quita y la pone el que sigue):
+		# las filas no se cruzan por adentro de la curva.
+		if i < last and _is_smooth(line, i + 1) and steps_here.size() > 1:
+			steps_here.resize(steps_here.size() - 1)
+			while steps_here.size() > 1 and to - steps_here[-1] < DENSE_ROW * 0.6:
+				steps_here.resize(steps_here.size() - 1)
+		if i > first and _is_smooth(line, i):
+			rows.append([line.a[i], (_left(line.dirs[i - 1]) + _left(line.dirs[i])).normalized(), JOINT + i, line.starts[i]])
+			steps_here.remove_at(0)
+			while not steps_here.is_empty() and steps_here[0] < DENSE_ROW * 0.6:
+				steps_here.remove_at(0)
+		elif i > first:
 			# Codo: abanico que gira de la izquierda del tramo anterior a la de este.
 			var before := _left(line.dirs[i - 1])
 			var after := _left(line.dirs[i])
 			var angle := before.angle_to(after)
 			var steps := maxi(1, ceili(absf(angle) / FAN_STEP))
 			for m in range(1, steps):
-				rows.append([line.a[i], before.rotated(angle * m / steps), JOINT + i])
-		for t in _steps_along(from, to, line.starts[i], dense):
-			rows.append([line.a[i] + line.dirs[i] * t, _left(line.dirs[i]), i])
+				rows.append([line.a[i], before.rotated(angle * m / steps), JOINT + i, line.starts[i]])
+		for t in steps_here:
+			rows.append([line.a[i] + line.dirs[i] * t, _row_left(line, i, t), i, line.starts[i] + t])
 	var end_center := line.a[last] + line.dirs[last] * (s_b - line.starts[last])
-	for t in _steps_along(0.0, ext, s_b, dense):
+	for t in _steps_along(0.0, ext, s_b, dense, line.look["row"]):
 		if t > 0.0:
-			rows.append([end_center + line.dirs[last] * t, _left(line.dirs[last]), last])
+			rows.append([end_center + line.dirs[last] * t, _left(line.dirs[last]), last, s_b + t])
 	if segments == 0:
 		return []
 	return rows
 
 
 ## JUG-177 (D397): pasos de `from` a `to` (m en el tramo que empieza en `offset` a lo largo de la línea): cada
-## ROW m, y cada DENSE_ROW m dentro de `dense` (tramos a lo largo), donde hay paredes de través.
-static func _steps_along(from: float, to: float, offset: float, dense: Array[Vector2]) -> PackedFloat32Array:
+## `row` m, y cada DENSE_ROW m dentro de `dense` (tramos a lo largo), donde hay paredes de través.
+## JUG-319: siempre en los mismos puntos de la línea (múltiplos del paso contados desde su principio): al cambiar un tramo, las
+## filas de los demás trozos no se corren.
+static func _steps_along(from: float, to: float, offset: float, dense: Array[Vector2], row: float) -> PackedFloat32Array:
 	var out := PackedFloat32Array([from])
 	var t := from
 	while t < to - 0.0001:
-		var step := ROW
 		var s := offset + t
+		var next := (floorf(s / row + 0.001) + 1.0) * row
 		for span in dense:
 			if s >= span.x - 0.0001 and s < span.y:
-				step = DENSE_ROW
+				next = minf(next, (floorf(s / DENSE_ROW + 0.001) + 1.0) * DENSE_ROW)
 				break
-			if s < span.x and s + ROW > span.x:
-				step = maxf(span.x - s, DENSE_ROW)
-		t = minf(t + step, to)
+			if s < span.x and next > span.x:
+				next = maxf(ceilf(span.x / DENSE_ROW) * DENSE_ROW, s + DENSE_ROW * 0.5)
+		t = minf(next - offset, to)
 		if to - t < DENSE_ROW * 0.5:
 			t = to
 		out.append(t)
@@ -605,6 +748,53 @@ static func _dense_spans(lines: Array[Line], runs: Array) -> Array[Vector2]:
 	return merged
 
 
+## JUG-319: hacia dónde va la fila a `t` m del principio del tramo `i`: junto a un codo suave gira de a poco hasta la
+## bisectriz, así las filas de una curva se abren como un abanico y no se cruzan por adentro.
+static func _row_left(line: Line, i: int, t: float) -> Vector2:
+	var left := _left(line.dirs[i])
+	var reach := minf(line.lengths[i] * 0.5, 1.2)
+	if t < reach and _is_smooth(line, i):
+		return (_left(line.dirs[i - 1]) + left).normalized().lerp(left, t / reach).normalized()
+	if line.lengths[i] - t < reach and _is_smooth(line, i + 1):
+		return (_left(line.dirs[i + 1]) + left).normalized().lerp(left, (line.lengths[i] - t) / reach).normalized()
+	return left
+
+
+## ¿Es suave el codo del punto `i` (menos de SMOOTH_TURN)?
+static func _is_smooth(line: Line, i: int) -> bool:
+	return i > 0 and i < line.a.size() and absf(line.dirs[i - 1].angle_to(line.dirs[i])) < SMOOTH_TURN
+
+
+## JUG-319: rasgos (tramos y codos) que puede cubrir la franja entre dos filas: los suyos y, siguiendo la curva por codos
+## suaves, los de al lado hasta SMOOTH_REACH m.
+static func _accepted(line: Line, f0: int, f1: int) -> Array[int]:
+	var out: Array[int] = [f0, f1]
+	if f0 != f1 and f0 < JOINT and f1 < JOINT:
+		out.append(JOINT + maxi(f0, f1))
+	var low := (f0 - JOINT if f0 >= JOINT else f0)
+	var high := (f1 - JOINT if f1 >= JOINT else f1)
+	if f1 >= JOINT and _is_smooth(line, high):
+		high -= 1
+	# El tramo entero entre dos codos seguidos (uno corto no tiene filas propias).
+	for between in range(low, high + 1):
+		out.append(between)
+	var far := 0.0
+	var k := low
+	while k > 0 and _is_smooth(line, k) and far < SMOOTH_REACH:
+		out.append(JOINT + k)
+		out.append(k - 1)
+		k -= 1
+		far += line.lengths[k]
+	far = 0.0
+	k = high + 1
+	while k < line.a.size() and _is_smooth(line, k) and far < SMOOTH_REACH:
+		out.append(JOINT + k)
+		out.append(k)
+		far += line.lengths[k]
+		k += 1
+	return out
+
+
 static func _point_on(line: Line, s: float) -> Vector2:
 	var i := _segment_at(line, s)
 	return line.a[i] + line.dirs[i] * (s - line.starts[i])
@@ -637,6 +827,10 @@ static func _query(line: Line, p: Vector2) -> Array:
 		var t := rel.dot(line.dirs[i])
 		var tc := clampf(t, 0.0, line.lengths[i])
 		var distance := p.distance_to(line.a[i] + line.dirs[i] * tc)
+		# JUG-319: en el borde justo de un codo (la fila donde empieza o termina un tramo) gana el tramo, no el codo: con
+		# tramos cortos se perdían pedazos de la superficie.
+		if t >= -EDGE_SLACK and t <= line.lengths[i] + EDGE_SLACK:
+			distance -= EDGE_SLACK * 0.1
 		if distance < best:
 			best = distance
 			best_i = i
@@ -655,16 +849,17 @@ static func _query(line: Line, p: Vector2) -> Array:
 	elif best_t > line.lengths[best_i] and best_i == last:
 		s_ext = line.starts[best_i] + best_t
 		lateral = absf(u)
-	elif best_t < 0.0:
+	elif best_t < -EDGE_SLACK:
 		feature = JOINT + best_i
-	elif best_t > line.lengths[best_i]:
+	elif best_t > line.lengths[best_i] + EDGE_SLACK:
 		feature = JOINT + best_i + 1
 	var total := line.trench.length
 	# JUG-178 (D401): la pared del final, a pala: entra y sale a lo ancho (END_WOBBLE, sin pasar del recorte)
 	# y se junta con las de los lados en una esquina redondeada (máximo suave), no en ángulo recto.
-	var to_start := line.top - s_ext + END_WOBBLE * _noise_at(Vector2(u, line.seed + 3.1), WOBBLE_SCALE * 0.6, 16)
-	var to_end := line.top - (total - s_ext) + END_WOBBLE * _noise_at(Vector2(u, line.seed + 9.7), WOBBLE_SCALE * 0.6, 16)
-	var d := _smooth_max(lateral, maxf(to_start, to_end), END_ROUND)
+	var wobble := 0.0 if line.trench.roofed else END_WOBBLE
+	var to_start := line.top - s_ext + wobble * _noise_at(Vector2(u, line.seed + 3.1), WOBBLE_SCALE * 0.6, 16)
+	var to_end := line.top - (total - s_ext) + wobble * _noise_at(Vector2(u, line.seed + 9.7), WOBBLE_SCALE * 0.6, 16)
+	var d := _smooth_max(lateral, maxf(to_start, to_end), END_ROUND if wobble > 0.0 else 0.08)
 	return [d, clampf(s_ext, 0.0, total), 1.0 if u >= 0.0 else -1.0, feature, best]
 
 
@@ -685,15 +880,17 @@ static func _noise_at(p: Vector2, scale: float, channel: int) -> float:
 
 ## Perfil de `line` en `p` (medido `q`): [altura sobre el suelo, Kind, tierra suelta 0–1, agua 0–1].
 ## `shrink` (m): cuánto se agranda el hueco en una unión con otra trinchera (esquina curva, JUG-177).
+## `sunk` (m): cuánto más baja el fondo aquí por la entrada de un refugio hondo (JUG-321, _sunk).
 ## Agua: 0 seco, WET_MUD barro mojado del fondo, 1 charco (va en el alfa del color; ver trench_earth.gdshader).
-static func _profile(line: Line, q: Array, p: Vector2, houses: Array[Dictionary], shrink: float = 0.0) -> Array:
+static func _profile(line: Line, q: Array, p: Vector2, houses: Array[Dictionary], shrink: float = 0.0, sunk: float = 0.0) -> Array:
 	var d: float = q[0]
 	if d >= line.foot:
-		return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
+		return NOTHING
 	var s: float = q[1]
 	var depth := _table(line.depth, s)
 	if depth <= 0.001:
-		return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
+		return NOTHING
+	var look := line.look
 	var fl := _table(line.fill_left, s)
 	var fr := _table(line.fill_right, s)
 	var fill_side := fl if float(q[2]) > 0.0 else fr
@@ -706,51 +903,69 @@ static func _profile(line: Line, q: Array, p: Vector2, houses: Array[Dictionary]
 		# JUG-177 (D395): en las uniones el hueco se agranda (esquina redondeada) hasta el borde de arriba
 		# inclusive; más allá vuelve de a poco al parapeto. Sin pasar del recorte del terreno.
 		shrink = minf(shrink, maxf(0.0, line.top + TrenchService.CUT_MARGIN - 0.06 - rim))
-		d -= shrink * (1.0 - smoothstep(rim + shrink, rim + shrink + Trench.BERM_CREST, d))
+		d -= shrink * (1.0 - smoothstep(rim + shrink, rim + shrink + 0.5, d))
 	var edge := _edge(line, s, side, share, rim)
 	var along := Vector2(s, side * 17.3 + line.seed)
 	# Tierra caída al pie de la pared: el fondo sube junto a ella (sin arista recta entre fondo y pared).
-	var debris := FOOT_DEBRIS * share * (0.35 + 0.65 * (0.5 + 0.5 * _noise_at(along, SHAPE_SCALE * 0.6, 13)))
+	var rough := rough_on(line, s, side)
+	var foot_debris: float = float(look["debris"]) * rough
+	var debris := foot_debris * share * (0.25 + 0.75 * (0.5 + 0.5 * _noise_at(along, SHAPE_SCALE * 0.6, 13)))
 	if d <= edge:
 		var fill := lerpf((fl + fr) * 0.3, fill_side, d / edge)
-		var at_foot := debris * smoothstep(edge - FOOT_DEBRIS_WIDTH, edge, d)
-		var bump := FLOOR_BUMP * maxf(0.0, _noise_at(p, CLOD_SCALE, 2)) * clampf(depth / 0.3, 0.0, 1.0)
+		var at_foot := debris * smoothstep(edge - float(look["debris_width"]), edge, d)
+		var full_bump: float = look["floor_bump"]
+		var bump := full_bump * maxf(0.0, _noise_at(p, CLOD_SCALE, 2)) * clampf(depth / 0.3, 0.0, 1.0)
 		# Charcos en las partes bajas del fondo, lejos de la tierra caída.
-		var puddle := smoothstep(0.25, 0.55, _noise_at(p, PUDDLE_SCALE, 11)) * clampf(depth / 0.6, 0.0, 1.0) \
+		# JUG-319: alargados, por el medio del fondo.
+		var puddle := smoothstep(-0.12, 0.12, _noise_at(Vector2(s, line.seed), PUDDLE_LENGTH, 11) + 0.25 * _noise_at(p, 0.5, 17) + (float(look["puddle"]) - 1.0) * 0.4) \
+			* (1.0 - smoothstep(0.35, 0.8, d / edge)) * clampf(depth / 0.6, 0.0, 1.0) \
 			* (1.0 - clampf(fill / LOOSE_FULL + at_foot / FOOT_DEBRIS, 0.0, 1.0))
-		var height := -depth + fill + at_foot + bump * (1.0 - puddle) - PUDDLE_DIP * puddle
+		var height := -depth - sunk + fill + at_foot + bump * (1.0 - puddle) - PUDDLE_DIP * puddle
 		var loose := clampf(maxf(fill / LOOSE_FULL, maxf(bump / FLOOR_BUMP * 0.5, at_foot / FOOT_DEBRIS * 0.8)), 0.0, 1.0)
 		# JUG-179 (D404): lo que levantó una explosión (tierra caída) es tierra removida, como la del cráter.
 		var soil := smoothstep(SOIL_FROM, SOIL_FULL, fill)
-		return [minf(0.0, height), Kind.FLOOR, loose, lerpf(WET_MUD, 1.0, puddle) * (1.0 - soil), soil]
+		return [minf(0.0, height), Kind.FLOOR, loose, lerpf(WET_MUD, 1.0, puddle) * (1.0 - soil), soil, 0.0]
+	# JUG-319: el labio: terrones sueltos a pala, borde redondeado con la excavadora.
+	var lip := (float(look["lip"]) - float(look["round"])) * share
 	if d < rim:
-		var floor_edge := minf(0.0, -depth + fill_side + debris)
+		var floor_edge := minf(0.0, -depth - sunk + fill_side + debris)
 		var t := clampf((d - edge) / maxf(rim - edge, 0.01), 0.0, 1.0)
-		var shape := pow(t, 1.0 + WALL_SHAPE * _noise_at(along, WOBBLE_SCALE * 0.7, 3))
-		var bulge := WALL_BUMP * _noise_at(p, SHAPE_SCALE * 0.5, 4) * sin(PI * t) * share
-		var lip := LIP * share
+		var shape := pow(t, 1.0 + float(look["wall_power"]) * rough * _noise_at(along, WOBBLE_SCALE * 0.7, 3))
+		var bulge := float(look["wall_bump"]) * rough * _noise_at(p, SHAPE_SCALE * 0.5, 4) * sin(PI * t) * share
 		# JUG-179 (D404): la pared, seca (el barro oscuro, solo en el fondo); su parte baja tapada por la tierra
 		# caída, tierra removida.
 		var soil := smoothstep(SOIL_FROM, SOIL_FULL, fill_side) * (1.0 - smoothstep(0.2, 0.6, shape))
-		return [minf(lip, floor_edge * (1.0 - shape) + lip * shape + bulge), Kind.WALL, clampf(fill_side / LOOSE_FULL, 0.0, 1.0), 0.0, soil]
+		return [minf(maxf(lip, 0.0), floor_edge * (1.0 - shape) + lip * shape + bulge), Kind.WALL, clampf(fill_side / LOOSE_FULL, 0.0, 1.0), 0.0, soil, 0.0]
+	# JUG-320: la tierra de encima de un refugio la pone TrenchShelter.
+	if line.trench.roofed:
+		return NOTHING
 	if not houses.is_empty() and MapTerrain.in_cutout(houses, Vector3(p.x, 0, p.y)):
-		return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
+		return NOTHING
 	var dug := maxf(_table(line.dug, s), 0.01)
-	var factor := share * (1.0 - clampf(fill_side / dug, 0.0, 1.0))
+	# JUG-319: el montón está entero desde que la rampa baja un poco: rodea también la entrada.
+	var factor := minf(share * 2.2, 1.0) * (1.0 - clampf(fill_side / dug, 0.0, 1.0))
 	var full := line.trench.berm_height()
-	var height := full * factor * (1.0 + BERM_VARIATION * _noise_at(p, SHAPE_SCALE, 5))
-	var foot := line.top + Trench.BERM_WIDTH * (1.0 - FOOT_VARIATION * (0.5 + 0.5 * _noise_at(p, SHAPE_SCALE, 6)))
-	var crest := clampf(line.top + Trench.BERM_CREST * (1.0 + CREST_VARIATION * _noise_at(p, SHAPE_SCALE, 7)), rim + 0.05, foot - 0.2)
+	# La excavadora echa casi todo del lado izquierdo.
+	var spoil := 1.0 if line.trench.style == TrenchStyle.Kind.HAND or side > 0.0 else 0.55
+	var shoulder: float = look["shoulder"]
+	var height := full * factor * spoil * (1.0 + float(look["berm_vary"]) * _noise_at(p, SHAPE_SCALE, 5))
+	var foot := line.top + Trench.BERM_WIDTH * (1.0 - float(look["foot_vary"]) * (0.5 + 0.5 * _noise_at(p, SHAPE_SCALE, 6)))
+	var crest := clampf(line.top + float(look["crest"]) * (1.0 + float(look["crest_vary"]) * _noise_at(p, SHAPE_SCALE, 7)), rim + shoulder + 0.05, foot - 0.2)
 	if d >= foot:
-		return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
-	var rise := smoothstep(rim, crest, d) if d < crest else 1.0 - smoothstep(crest, foot, d)
-	var clods := CLUMP * maxf(0.0, _noise_at(p, CLOD_SCALE, 8)) * factor * minf(1.0, rise * 2.0)
-	# Junto al borde, un labio de tierra suelta (sin él el terreno asomaba en la arista).
-	var base := lerpf(LIP * share, height, rise) if d < crest else height * rise
+		return NOTHING
+	var rise := smoothstep(rim + shoulder, crest, d) if d < crest else 1.0 - smoothstep(crest, foot, d)
+	var clods := float(look["clump"]) * maxf(0.0, _noise_at(p, CLOD_SCALE, 8)) * factor * minf(1.0, rise * 2.0)
+	# Junto al borde, un labio de tierra suelta (sin él el terreno asomaba en la arista); con hombro, tierra pisada a ras.
+	var base := height * rise
+	if d < crest:
+		var near := lip if shoulder <= 0.0 else lerpf(lip, SHOULDER_LIFT * share, smoothstep(rim, rim + 0.16, d))
+		base = lerpf(near, height, rise)
 	var value := minf(base + clods, full * BERM_CAP)
-	if value <= 0.004:
-		return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
-	return [value, Kind.BERM, clampf(0.4 + 0.6 * rise + clods / CLUMP * 0.3, 0.0, 1.0), 0.0, 0.0]
+	if value <= 0.004 and d > rim + 0.16:
+		return NOTHING
+	# JUG-319: la orilla del montón se deshace en terrones sobre el pasto (el sombreador la recorta), nunca sobre el recorte.
+	var fade := (1.0 - clampf(value / 0.07, 0.0, 1.0)) * smoothstep(line.top + TrenchService.CUT_MARGIN + TrenchChunk.BEND_SLACK, line.top + TrenchService.CUT_MARGIN + TrenchChunk.BEND_SLACK + 0.15, d)
+	return [value, Kind.BERM, clampf(0.4 + 0.6 * rise + clods / CLUMP * 0.3, 0.0, 1.0), 0.0, 0.0, fade]
 
 
 ## Medidas de `p` respecto de cada línea (null si cae fuera de su caja).
@@ -787,6 +1002,7 @@ static func _owner(lines: Array[Line], queries: Array, favor_first: float = 0.0)
 ## esquinas redondeadas y desparejas en vez de aristas rectas. La misma cuenta en todas las mallas.
 static func _union(lines: Array[Line], houses: Array[Dictionary], p: Vector2, queries: Array) -> Array:
 	var shrink := _join_shrink(lines, queries, p)
+	var sunk := _sunk(lines, p)
 	var hole := INF
 	var hole_kind := Kind.NONE
 	var hole_loose := 0.0
@@ -794,19 +1010,21 @@ static func _union(lines: Array[Line], houses: Array[Dictionary], p: Vector2, qu
 	var hole_soil := 0.0
 	var berm := 0.0
 	var berm_loose := 0.0
+	var berm_fade := 0.0
 	for n in lines.size():
 		var q = queries[n]
 		if q == null or float(q[0]) >= lines[n].foot:
 			continue
-		var profile := _profile(lines[n], q, p, houses, shrink)
+		var profile := _profile(lines[n], q, p, houses, shrink, sunk)
 		var kind: int = profile[1]
 		if kind == Kind.NONE:
 			continue
 		var value: float = profile[0]
 		if kind == Kind.BERM:
-			if value > berm:
+			if value > berm or berm == 0.0:
 				berm = value
 				berm_loose = profile[2]
+				berm_fade = profile[5]
 		elif value < hole:
 			hole = value
 			hole_kind = kind
@@ -814,10 +1032,30 @@ static func _union(lines: Array[Line], houses: Array[Dictionary], p: Vector2, qu
 			hole_wet = profile[3]
 			hole_soil = profile[4]
 	if hole_kind != Kind.NONE:
-		return [hole, hole_kind, hole_loose, hole_wet, hole_soil]
-	if berm > 0.0:
-		return [berm, Kind.BERM, berm_loose, 0.0, 0.0]
-	return [0.0, Kind.NONE, 0.0, 0.0, 0.0]
+		return [hole, hole_kind, hole_loose, hole_wet, hole_soil, 0.0]
+	if berm != 0.0:
+		return [berm, Kind.BERM, berm_loose, 0.0, 0.0, berm_fade]
+	return NOTHING
+
+
+## JUG-321 (D635): cuánto más baja el fondo en `p` (m) por los refugios hondos (Trench.sink): desde el eje de la trinchera hasta la
+## puerta es una bajada de tierra pisada, sin cantos a los costados (llega a lo hondo SINK_CLEAR m antes del frente: el que entra
+## ya bajó cuando la cabeza llega al techo); adentro, entero.
+static func _sunk(lines: Array[Line], p: Vector2) -> float:
+	var out := 0.0
+	for line in lines:
+		if line.trench.sink <= 0.0 or not line.bounds.has_point(p):
+			continue
+		var rel := p - line.a[0]
+		var t := rel.dot(line.dirs[0])
+		if t <= -SINK_START:
+			continue
+		var front := maxf(line.trench.front, 0.1)
+		var share := clampf((t + SINK_START) / maxf(front - SINK_CLEAR + SINK_START, 0.3), 0.0, 1.0)
+		if t < front:
+			share *= 1.0 - smoothstep(0.65, line.half + 0.95, absf(rel.dot(_left(line.dirs[0]))))
+		out = maxf(out, line.trench.sink * share * clampf(_table(line.depth, front + 0.5) / line.trench.depth, 0.0, 1.0))
+	return out
 
 
 ## JUG-177: cuánto se agranda el hueco en `p` por la unión de las dos trincheras de borde más cercano.
@@ -826,6 +1064,7 @@ static func _join_shrink(lines: Array[Line], queries: Array, p: Vector2) -> floa
 		return 0.0
 	var first := INF
 	var second := INF
+	var rough := 1.0
 	for n in lines.size():
 		var q = queries[n]
 		if q == null:
@@ -834,6 +1073,12 @@ static func _join_shrink(lines: Array[Line], queries: Array, p: Vector2) -> floa
 		if float(q[0]) >= line.foot or _table(line.depth, float(q[1])) <= 0.001:
 			continue
 		var score := float(q[0]) - line.top
+		# JUG-320: la boca de un refugio no se redondea: la cierra su frente de tablas.
+		if line.trench.roofed and score < FILLET:
+			return 0.0
+		# JUG-320: ni la esquina con tablas.
+		if line.braced and score < FILLET:
+			rough = minf(rough, rough_on(line, float(q[1]), float(q[2])))
 		if score < first:
 			second = first
 			first = score
@@ -843,11 +1088,11 @@ static func _join_shrink(lines: Array[Line], queries: Array, p: Vector2) -> floa
 		return 0.0
 	var k := FILLET * (1.0 + FILLET_VARIATION * _noise_at(p, WOBBLE_SCALE, 12))
 	var h := maxf(k - (second - first), 0.0) / k
-	return h * h * k * 0.25
+	return h * h * k * 0.25 * rough
 
 
 ## Vértice en `p`: [posición, color, de esta trinchera (o de ninguna), con hueco o parapeto, p, rasgo de esta
-## trinchera más cercano].
+## trinchera más cercano, tierra removida, hondura bajo el suelo de antes, orilla que se deshace, distancia a lo largo].
 static func _vertex(map: MapData, lines: Array[Line], houses: Array[Dictionary], p: Vector2) -> Array:
 	var ground := map.height_at(Vector3(p.x, 0, p.y))
 	var queries := _queries(lines, p)
@@ -860,14 +1105,17 @@ static func _vertex(map: MapData, lines: Array[Line], houses: Array[Dictionary],
 	var mine := owner <= 0
 	if kind == Kind.NONE:
 		var inside := false
-		for line in lines:
-			if line.bounds.has_point(p) and MapTerrain.in_cutout(line.cuts, Vector3(p.x, 0, p.y)):
+		for n in lines.size():
+			var line := lines[n]
+			if queries[n] != null and float(queries[n][4]) < (line.top + TrenchService.CUT_MARGIN + TrenchChunk.BEND_SLACK) * 1.5 \
+					and MapTerrain.in_cutout(line.cuts, Vector3(p.x, 0, p.y)):
 				inside = true
 				break
+		result = ON_CUT
 		if not inside:
-			return [Vector3(p.x, ground - SEAM_DROP, p.y), DRY_BERM, mine, false, p, feature, 0.0]
+			return [Vector3(p.x, ground - SEAM_DROP, p.y), DRY_BERM, mine, false, p, feature, 0.0, 0.0, 1.0, 0.0]
 	return [Vector3(p.x, ground + float(result[0]), p.y), _color(kind, float(result[2]), p, float(result[3])), mine, true, p, feature,
-		float(result[4])]
+		float(result[4]), -float(result[0]) - (float(result[6]) if result.size() > 6 else 0.0), float(result[5]), float(queries[0][1]) if queries[0] != null else 0.0]
 
 
 ## ¿Queda `p` en las filas de rasgos `accepted` de la primera línea (y no es de otra trinchera)? Sin perfiles.
@@ -887,7 +1135,7 @@ static func _keeps(vertex: Array, accepted: Array[int]) -> bool:
 ## corta allí: las mallas vecinas (otra trinchera, o las filas del otro lado de un codo) acaban en la misma
 ## línea. Sin esto, un triángulo se tendía de través sobre la pared de otra trinchera (aletas en los cruces)
 ## o las filas de un codo se pisaban (grietas en el fondo).
-static func _clipped(faces: PackedVector3Array, colors: PackedColorArray, soils: PackedFloat32Array, map: MapData, lines: Array[Line], houses: Array[Dictionary],
+static func _clipped(faces: PackedVector3Array, colors: PackedColorArray, extras: PackedVector4Array, map: MapData, lines: Array[Line], houses: Array[Dictionary],
 		corners: Array, accepted: Array[int]) -> void:
 	var kept: Array[bool] = []
 	var count := 0
@@ -897,7 +1145,7 @@ static func _clipped(faces: PackedVector3Array, colors: PackedColorArray, soils:
 	if count == 0:
 		return
 	if count == 3:
-		_triangle(faces, colors, soils, corners[0], corners[1], corners[2])
+		_triangle(faces, colors, extras, corners[0], corners[1], corners[2])
 		return
 	var polygon: Array = []
 	for n in 3:
@@ -921,7 +1169,7 @@ static func _clipped(faces: PackedVector3Array, colors: PackedColorArray, soils:
 			edge[3] = true
 			polygon.append(edge)
 	for n in range(1, polygon.size() - 1):
-		_triangle(faces, colors, soils, polygon[0], polygon[n], polygon[n + 1])
+		_triangle(faces, colors, extras, polygon[0], polygon[n], polygon[n + 1])
 
 
 ## Tono por vértice; en el alfa, el agua (0 seco, WET_MUD barro mojado, 1 charco).
@@ -942,7 +1190,7 @@ static func _color(kind: int, loose: float, p: Vector2, wet: float = 0.0) -> Col
 
 ## Triángulo si tiene algún vértice de esta trinchera (no de otra) y alguno con hueco o parapeto; mirando hacia arriba ((b − a) ×
 ## (c − a) hacia abajo en Godot, como los parches de MapTerrain: el horneado de navegación solo pisa esas).
-static func _triangle(faces: PackedVector3Array, colors: PackedColorArray, soils: PackedFloat32Array, a: Array, b: Array, c: Array) -> void:
+static func _triangle(faces: PackedVector3Array, colors: PackedColorArray, extras: PackedVector4Array, a: Array, b: Array, c: Array) -> void:
 	if not (bool(a[2]) or bool(b[2]) or bool(c[2])):
 		return
 	if not (bool(a[3]) or bool(b[3]) or bool(c[3])):
@@ -957,4 +1205,4 @@ static func _triangle(faces: PackedVector3Array, colors: PackedColorArray, soils
 	for vertex: Array in order:
 		faces.append(vertex[0])
 		colors.append(vertex[1])
-		soils.append(float(vertex[6]))
+		extras.append(Vector4(vertex[6], vertex[7], vertex[8], vertex[9]))

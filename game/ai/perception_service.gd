@@ -27,6 +27,8 @@ const RAYS_PER_CANDIDATE: int = 2
 const VISION_MASK: int = 1
 ## JUG-061: nubes de humo que tapan la vista (null: ninguna).
 var smoke: SmokeService
+## JUG-320: lo que tapa la vista sin chocar (las cortinas de los refugios): (desde, hasta) -> bool.
+var screens: Array[Callable] = []
 
 ## Mayor número de rayos lanzados en un tick y barridos por soldado, para pruebas y medidas.
 var peak_rays_per_tick: int = 0
@@ -166,4 +168,9 @@ func _clear_from(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -
 		_ray_query = PhysicsRayQueryParameters3D.create(from, to, VISION_MASK)
 	_ray_query.from = from
 	_ray_query.to = to
-	return space.intersect_ray(_ray_query).is_empty() and (smoke == null or not smoke.blocks(from, to))
+	if not space.intersect_ray(_ray_query).is_empty() or (smoke != null and smoke.blocks(from, to)):
+		return false
+	for screen in screens:
+		if screen.call(from, to):
+			return false
+	return true

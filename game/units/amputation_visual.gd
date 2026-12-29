@@ -56,8 +56,60 @@ static var _bone: StandardMaterial3D
 ## Sin tipo: puede tener trozos ya liberados (se cerró el laboratorio) y un Array[RigidBody3D] no
 ## los admite.
 static var _pieces: Array = []
-## Triángulos de cada miembro en la malla de reposo ("malla|hueso" → Dictionary), compartidos.
-static var _piece_cache: Dictionary = {}
+## Tramo del hueso (m) donde se mide el radio del corte.
+const CUT_FROM: float = 0.0
+const CUT_TO: float = 0.06
+## JUG-318: trozos que entran al mundo por cuadro, entre todos los soldados (una explosión arranca decenas a la vez).
+const PIECES_PER_FRAME: int = 3
+static var _added_frame: int = -1
+static var _added: int = 0
+## Trozos cuya pose se está calculando en otro hilo.
+var _posing: Array[PieceJob] = []
+
+
+## JUG-318: la pose de un trozo en el momento en que se arranca. `run` va en otro hilo: solo toca lo suyo.
+class PieceJob extends RefCounted:
+	var task: int = -1
+	var source: Dictionary
+	var material: Material
+	var matrices: Array[Transform3D] = []
+	var to_world: Transform3D
+	var joint: Vector3
+	var radius: float
+	var origin: Vector3
+	var world: Node
+	var posed := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var center := Vector3.ZERO
+	var bounds := AABB()
+
+	func run() -> void:
+		var vertices: PackedVector3Array = source["vertices"]
+		var rest_normals: PackedVector3Array = source["normals"]
+		var binds: PackedInt32Array = source["bones"]
+		var weights: PackedFloat32Array = source["weights"]
+		var per: int = source["per"]
+		posed.resize(vertices.size())
+		normals.resize(vertices.size())
+		for v in vertices.size():
+			var p := Vector3.ZERO
+			var n := Vector3.ZERO
+			for k in per:
+				var w := weights[v * per + k]
+				if w <= 0.0:
+					continue
+				var m := matrices[binds[v * per + k]]
+				p += m * vertices[v] * w
+				n += m.basis * rest_normals[v] * w
+			p = to_world * p
+			posed[v] = p
+			normals[v] = (to_world.basis * n).normalized()
+			center += p
+		center /= maxf(vertices.size(), 1)
+		bounds = AABB(posed[0] - center, Vector3.ZERO)
+		for v in posed.size():
+			posed[v] -= center
+			bounds = bounds.expand(posed[v])
 
 var _skeleton: Skeleton3D
 ## Huesos encogidos (ids).
@@ -67,6 +119,7 @@ var _zones: Array[String] = []
 
 func configure(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
+	set_process(false)
 
 
 ## Le falta `zone` desde una explosión en `origin`; el trozo va a `world` (null: sin trozo).
@@ -142,7 +195,13 @@ func _add_stump(bone: int) -> void:
 
 ## Radio del miembro donde empieza (de la malla), o CAP_RADIUS_FALLBACK.
 func _limb_radius(bone: int) -> float:
-	var profile := BandageVisual._profile(_skeleton, bone, 0.0, 0.06)
+	var found: Array[PackedFloat32Array] = []
+	for part in BodyMeshData.parts_of(_skeleton):
+		var data := BodyMeshData.of(part, _skeleton)
+		data.wait()
+		if data.cut_radii.has(_skeleton.get_bone_name(bone)):
+			found.append(data.cut_radii[_skeleton.get_bone_name(bone)])
+	var profile := BandageVisual._filled(found)
 	var total := 0.0
 	for r in profile:
 		total += r
@@ -153,59 +212,74 @@ func _limb_radius(bone: int) -> float:
 	return clampf(radius, 0.025, limit) if radius > 0.0 else CAP_RADIUS_FALLBACK
 
 
-## El trozo arrancado como cuerpo rígido, con la pose actual y el material del cuerpo.
+## El trozo arrancado: guarda la pose de ahora y la aplica a la malla en otro hilo; entra al mundo uno o dos cuadros
+## después (`_process`).
 func _spawn_piece(bone: int, origin: Vector3, world: Node) -> void:
-	var source := _piece_source(bone)
-	if source.is_empty():
+	for part in BodyMeshData.parts_of(_skeleton):
+		var data := BodyMeshData.of(part, _skeleton)
+		data.wait()
+		var source: Dictionary = data.pieces.get(_skeleton.get_bone_name(bone), {})
+		if source.is_empty():
+			continue
+		var job := PieceJob.new()
+		job.source = source
+		job.material = data.materials[source["surface"]]
+		# Matriz de cada hueso de la piel: pose actual × pose de unión (de la malla al hueso).
+		for b in data.bind_poses.size():
+			var id := data.bind_bones[b]
+			job.matrices.append(_skeleton.get_bone_global_pose(id) * data.bind_poses[b] if id >= 0 else Transform3D.IDENTITY)
+		job.to_world = _skeleton.global_transform
+		job.joint = job.to_world * _skeleton.get_bone_global_pose(bone).origin
+		job.radius = _limb_radius(bone)
+		job.origin = origin
+		job.world = world
+		job.task = WorkerThreadPool.add_task(job.run, true, "miembro arrancado")
+		_posing.append(job)
+		set_process(true)
 		return
-	var part: MeshInstance3D = source["part"]
-	var skin: Skin = part.skin
-	var vertices: PackedVector3Array = source["vertices"]
-	var normals: PackedVector3Array = source["normals"]
-	var binds: PackedInt32Array = source["bones"]
-	var weights: PackedFloat32Array = source["weights"]
-	var per: int = source["per"]
-	# Matriz de cada hueso de la piel: pose actual × pose de unión (de la malla al hueso).
-	var matrices: Array[Transform3D] = []
-	for b in skin.get_bind_count():
-		var id := skin.get_bind_bone(b)
-		if id < 0:
-			id = _skeleton.find_bone(skin.get_bind_name(b))
-		matrices.append(_skeleton.get_bone_global_pose(id) * skin.get_bind_pose(b) if id >= 0 else Transform3D.IDENTITY)
-	var to_world := _skeleton.global_transform
-	var posed := PackedVector3Array()
-	var posed_normals := PackedVector3Array()
-	posed.resize(vertices.size())
-	posed_normals.resize(vertices.size())
-	var center := Vector3.ZERO
-	for v in vertices.size():
-		var p := Vector3.ZERO
-		var n := Vector3.ZERO
-		for k in per:
-			var w := weights[v * per + k]
-			if w <= 0.0:
-				continue
-			var m := matrices[binds[v * per + k]]
-			p += m * vertices[v] * w
-			n += m.basis * normals[v] * w
-		p = to_world * p
-		posed[v] = p
-		posed_normals[v] = (to_world.basis * n).normalized()
-		center += p
-	center /= maxf(vertices.size(), 1)
-	var bounds := AABB(posed[0] - center, Vector3.ZERO)
-	for v in posed.size():
-		posed[v] -= center
-		bounds = bounds.expand(posed[v])
+
+
+func _process(_delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _added_frame:
+		_added_frame = frame
+		_added = 0
+	while not _posing.is_empty() and _added < PIECES_PER_FRAME:
+		var job := _posing[0]
+		if job.task >= 0:
+			if not WorkerThreadPool.is_task_completed(job.task):
+				return
+			WorkerThreadPool.wait_for_task_completion(job.task)
+		_posing.pop_front()
+		if is_instance_valid(job.world) and job.world.is_inside_tree():
+			_added += 1
+			_add_piece(job)
+	if _posing.is_empty():
+		set_process(false)
+
+
+func _exit_tree() -> void:
+	for job in _posing:
+		if job.task >= 0:
+			WorkerThreadPool.wait_for_task_completion(job.task)
+			job.task = -1
+
+
+## El trozo ya con su pose, como cuerpo rígido con el material del cuerpo.
+func _add_piece(job: PieceJob) -> void:
+	var source := job.source
+	var world := job.world
+	var center := job.center
+	var bounds := job.bounds
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = posed
-	arrays[Mesh.ARRAY_NORMAL] = posed_normals
+	arrays[Mesh.ARRAY_VERTEX] = job.posed
+	arrays[Mesh.ARRAY_NORMAL] = job.normals
 	arrays[Mesh.ARRAY_TEX_UV] = source["uvs"]
 	arrays[Mesh.ARRAY_INDEX] = source["indices"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, source["material"])
+	mesh.surface_set_material(0, job.material)
 	var piece := RigidBody3D.new()
 	piece.name = "AmputatedPiece"
 	piece.collision_layer = RAGDOLL_LAYER
@@ -223,21 +297,19 @@ func _spawn_piece(bone: int, origin: Vector3, world: Node) -> void:
 	shape.position = bounds.get_center()
 	piece.add_child(shape)
 	# La tapa del corte, donde se unía (el principio del hueso).
-	var joint := to_world * _skeleton.get_bone_global_pose(bone).origin
 	var cut := MeshInstance3D.new()
 	var flesh := SphereMesh.new()
-	var radius := _limb_radius(bone)
-	flesh.radius = radius
-	flesh.height = radius * 2.0 * CAP_DEPTH
+	flesh.radius = job.radius
+	flesh.height = job.radius * 2.0 * CAP_DEPTH
 	flesh.radial_segments = 10
 	flesh.rings = 5
 	flesh.material = _flesh_material()
 	cut.mesh = flesh
-	cut.position = joint - center
+	cut.position = job.joint - center
 	piece.add_child(cut)
 	world.add_child(piece)
 	piece.global_position = center
-	var away := center - origin
+	var away := center - job.origin
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 	piece.linear_velocity = away * PIECE_SPEED + Vector3.UP * PIECE_UP_SPEED
@@ -253,48 +325,19 @@ func _spawn_piece(bone: int, origin: Vector3, world: Node) -> void:
 	_pieces = alive
 
 
-## Triángulos del miembro (`bone` y sus hijos) en la malla de reposo de la parte con piel que lo
-## tiene; {} si no hay. Se guarda por malla y hueso.
-func _piece_source(bone: int) -> Dictionary:
-	var subtree := {}
-	var pending: Array[int] = [bone]
-	while not pending.is_empty():
-		var b: int = pending.pop_back()
-		subtree[_skeleton.get_bone_name(b)] = true
-		for child in _skeleton.get_bone_children(b):
-			pending.append(child)
-	for child in _skeleton.get_children():
-		var part := child as MeshInstance3D
-		if part == null or part.skin == null or not (part.mesh is ArrayMesh) or not part.visible:
-			continue
-		var key := "%d|%s" % [part.mesh.get_instance_id(), _skeleton.get_bone_name(bone)]
-		if _piece_cache.has(key):
-			var cached: Dictionary = _piece_cache[key]
-			if cached.is_empty():
-				continue
-			var hit := cached.duplicate()
-			hit["part"] = part
-			return hit
-		var found := _extract(part, subtree)
-		_piece_cache[key] = found
-		if not found.is_empty():
-			var hit := found.duplicate()
-			hit["part"] = part
-			return hit
-	return {}
-
-
-static func _extract(part: MeshInstance3D, subtree: Dictionary) -> Dictionary:
-	var skin := part.skin
+## Triángulos del miembro (los huesos de `subtree`) en la malla de reposo `data`; {} si no los tiene. Lo llama
+## BodyMeshData en otro hilo.
+static func extract(data: BodyMeshData, subtree: Dictionary) -> Dictionary:
 	var in_limb := {}
-	for b in skin.get_bind_count():
-		if subtree.has(String(skin.get_bind_name(b))):
+	for b in data.bind_names.size():
+		if subtree.has(data.bind_names[b]):
 			in_limb[b] = true
 	if in_limb.is_empty():
 		return {}
-	var mesh := part.mesh as ArrayMesh
-	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
+	for surface in data.surfaces.size():
+		var arrays := data.surfaces[surface]
+		if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_INDEX] == null:
+			continue
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
@@ -339,8 +382,14 @@ static func _extract(part: MeshInstance3D, subtree: Dictionary) -> Dictionary:
 			continue
 		return {"vertices": out_vertices, "normals": out_normals, "uvs": out_uvs, "bones": out_bones,
 			"weights": out_weights, "indices": out_indices, "per": per,
-			"material": part.get_active_material(surface)}
+			"surface": surface}
 	return {}
+
+
+## JUG-318: al cargar, los sombreadores de la carne y del hueso (ver DevastationVisual.warm_up).
+static func warm_up() -> void:
+	_flesh_material().get_rid()
+	_bone_material().get_rid()
 
 
 static func _flesh_material() -> StandardMaterial3D:

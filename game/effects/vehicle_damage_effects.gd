@@ -174,8 +174,6 @@ const SHOT_BACK_M: float = 3.0
 const SHOT_AHEAD_M: float = 1.2
 ## JUG-235: hasta dónde (m, sobre la normal) una chapa visible delante tapa el punto elegido.
 const SURFACE_COVER_M: float = 0.6
-## JUG-235: tiempo por cuadro (µs) para armar las rejillas de la chapa visible de los vehículos nuevos.
-const SURFACE_WARM_BUDGET_USEC: int = 2500
 const SCORCH_FADE_M: float = 220.0
 
 ## JUG-229: tamaño de las marcas (m). Agujero: lado del decal por mm de calibre (el hueco ocupa ~9 % del lado:
@@ -1583,8 +1581,8 @@ func _outermost(surface: VehicleVisibleSurface, found: Dictionary) -> Dictionary
 	return outer
 
 
-## JUG-235: prepara `vehicle` (VehicleBlastDamage lo llama al registrarlo): sus rejillas de chapa visible se arman de a
-## poco en _process (SURFACE_WARM_BUDGET_USEC por cuadro), no en su primer impacto.
+## JUG-235: prepara `vehicle` (VehicleBlastDamage lo llama al registrarlo): sus rejillas de chapa visible se arman en
+## otro hilo (JUG-318), no en su primer impacto.
 func prepare_vehicle(vehicle: Node3D) -> void:
 	if not snap_to_visible:
 		return
@@ -2164,9 +2162,13 @@ func burnt_material() -> ShaderMaterial:
 
 # --- Cada cuadro ----------------------------------------------------------------------------
 
+func _exit_tree() -> void:
+	VehicleVisibleSurface.finish_warm()
+
+
 func _process(delta: float) -> void:
 	_now += delta
-	VehicleVisibleSurface.warm_step(SURFACE_WARM_BUDGET_USEC)
+	VehicleVisibleSurface.warm_step()
 	_flush_pending()
 	_step_photo_flash()
 	_flash_material.set_shader_parameter("now", _now)

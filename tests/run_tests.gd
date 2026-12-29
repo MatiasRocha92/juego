@@ -124,8 +124,12 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_tree_craters.gd",
 	"res://tests/suites/test_vehicle_trees.gd",
 	"res://tests/suites/test_roads.gd",
+	"res://tests/suites/test_smooth_blasts.gd",
 	"res://tests/suites/test_trenches.gd",
 	"res://tests/suites/test_trench_digging.gd",
+	"res://tests/suites/test_trench_styles.gd",
+	"res://tests/suites/test_trench_shelters.gd",
+	"res://tests/suites/test_shelter_entry.gd",
 	"res://tests/suites/test_blast_effects.gd",
 	"res://tests/suites/test_gas.gd",
 	"res://tests/suites/test_structures.gd",
@@ -183,6 +187,7 @@ func _run() -> void:
 	HudSettings.persistent = false
 	# JUG-191: los tramos de camino rotos, también en el mismo cuadro.
 	RoadNetwork.async_damage = false
+	VehicleBlastDamage.spread = false
 	var catcher := ErrorCatcher.new()
 	OS.add_logger(catcher)
 	var checks := 0

@@ -1111,12 +1111,26 @@ func _build_road_section(roads: VBoxContainer) -> void:
 	trench_box.name = "TrenchControls"
 	roads.add_child(trench_box)
 	_rule(trench_box, func() -> bool: return editor.road_kind == MapData.Road.KIND_TRENCH)
+	# JUG-319 (D633): los dos tipos.
+	trench_box.add_child(_field_label("Cómo está cavada"))
+	editor._trench_style_list = _fit(OptionButton.new())
+	for style_name in TrenchStyle.NAMES:
+		editor._trench_style_list.add_item(style_name)
+	editor._trench_style_list.select(editor.trench_style)
+	editor._trench_style_list.item_selected.connect(editor.set_trench_style)
+	trench_box.add_child(editor._trench_style_list)
 	# JUG-176 (D389): ancho del fondo y hondura de cada trinchera.
 	editor._trench_width_slider = _slider_row(trench_box, "Ancho del fondo", Trench.MIN_WIDTH, Trench.MAX_WIDTH, Trench.WIDTH, 0.1,
 		editor.set_trench_width, "%.1f m")
 	editor._trench_depth_slider = _slider_row(trench_box, "Hondura", Trench.MIN_DEPTH, Trench.DEPTH, editor.trench_depth, 0.1,
 		editor.set_trench_depth, "%.1f m")
-	trench_box.add_child(_hint("Trinchera cavada a pala, con parapeto de tierra removida; en el creador se ve como quedará al probar el mapa. Las que se tocan por la punta (mismo ancho y hondura) forman una sola; la punta que cae sobre otra se abre a ella (T); las que se cruzan se abren las dos. Se sale trepando por los lados o por las rampas de las puntas. Hondura máxima 1,2 m (de pie se tira por encima del parapeto). Se pega solo a otras trincheras."))
+	editor._trench_braced_check = CheckBox.new()
+	editor._trench_braced_check.text = "Reforzada con tablas y troncos"
+	editor._trench_braced_check.button_pressed = editor.trench_braced
+	editor._trench_braced_check.tooltip_text = "Las paredes aguantan mucho más las explosiones"
+	editor._trench_braced_check.toggled.connect(editor.set_trench_braced)
+	trench_box.add_child(editor._trench_braced_check)
+	trench_box.add_child(_hint("A mano: despareja, con terrones, charcos y tierra a los dos lados. Con excavadora: curva, lisa y con la tierra amontonada más atrás. En el creador se ve como quedará al probar el mapa. Las que se tocan por la punta (mismo tipo, ancho y hondura) forman una sola; la punta que cae sobre otra se abre a ella (T); las que se cruzan se abren las dos. Se sale trepando por los lados o por las rampas de las puntas. Hondura máxima 1,2 m (de pie se tira por encima del parapeto). Se pega solo a otras trincheras. Los refugios están en Objetos: se pegan a la trinchera más cercana."))
 	# Lo de la carpeta (ancho, superficie, banquina, terraplén, puente): no vale para la trinchera.
 	var paved := VBoxContainer.new()
 	paved.name = "PavedRoadControls"

@@ -92,6 +92,7 @@ func build(map: MapData) -> void:
 		remove_child(child)
 		child.queue_free()
 	_chunks.clear()
+	_masks.clear()
 	# JUG-103: la colisión recortada guardada era del mapa anterior.
 	_collision = PackedFloat32Array()
 	_cut_cache.clear()
@@ -468,7 +469,7 @@ func _set_cutouts_changed(list: Array[Dictionary]) -> void:
 	var unused := {}
 	var by_key := {}
 	for k in old.size():
-		var key := str(old[k])
+		var key := old[k]
 		if not by_key.has(key):
 			by_key[key] = []
 		(by_key[key] as Array).append(k)
@@ -476,7 +477,7 @@ func _set_cutouts_changed(list: Array[Dictionary]) -> void:
 	var cache: Array[Dictionary] = []
 	var changed: Array[Dictionary] = []
 	for cut in list:
-		var key := str(cut)
+		var key := cut
 		var reuse := -1
 		if by_key.has(key) and not (by_key[key] as Array).is_empty():
 			reuse = (by_key[key] as Array).pop_back()
@@ -488,6 +489,7 @@ func _set_cutouts_changed(list: Array[Dictionary]) -> void:
 			changed.append(cut)
 	for k: int in unused:
 		changed.append(old[k])
+		_drop_patch(old_cache[k])
 	cutouts = list
 	_cut_cache = cache
 	if grass != null:
@@ -502,8 +504,7 @@ func _set_cutouts_changed(list: Array[Dictionary]) -> void:
 	_update_collision_rects(rects)
 	_apply_chunk_materials(changed)
 	if grass != null and grass.data != null:
-		for rect in rects:
-			grass.refresh(rect)
+		grass.refresh_soon(rects)
 	var touched := Rect2i()
 	for rect in rects:
 		touched = rect if touched.size == Vector2i.ZERO else touched.merge(rect)
@@ -528,6 +529,8 @@ func _update_collision_rects(rects: Array[Rect2i]) -> void:
 			continue
 		_copy_heights(area)
 		dirty.append(area)
+	var cuts: Array[int] = []
+	var areas: Array[Rect2i] = []
 	for k in cutouts.size():
 		var cut_rect := _cut_cache[k]["rect"] as Rect2i
 		var grown := cut_rect.grow(1)
@@ -536,30 +539,40 @@ func _update_collision_rects(rects: Array[Rect2i]) -> void:
 			if grown.intersects(rect):
 				touched = rect if touched.size == Vector2i.ZERO else touched.merge(rect)
 		if touched.size != Vector2i.ZERO:
-			_rebuild_cut(k, touched)
+			cuts.append(k)
+			areas.append(touched)
 			dirty.append(cut_rect)
+	_rebuild_cuts(cuts, areas)
 	var uploaded := {}
 	for area in dirty:
 		_upload_collision(area, uploaded)
-	_set_patches(_all_patch_faces())
+	_sync_patches()
 
 
 ## JUG-118: zonas sin pasto además de las plantas (el parapeto de las trincheras). Solo rehace el pasto.
 func set_grass_clear(list: Array[Dictionary]) -> void:
 	if list == grass_clear:
 		return
-	var touched := _cutout_area(grass_clear)
+	var before := grass_clear
 	grass_clear = list
 	if grass == null:
 		return
 	grass.cutouts = _grass_cutouts()
-	var now := _cutout_area(list)
-	if touched.size == Vector2i.ZERO:
-		touched = now
-	elif now.size != Vector2i.ZERO:
-		touched = touched.merge(now)
-	if grass.data != null and touched.size != Vector2i.ZERO:
-		grass.refresh(touched)
+	if grass.data == null:
+		return
+	# JUG-319: solo el pasto de las franjas que entran o salen (antes, la caja de todas las trincheras del mapa).
+	var kept := {}
+	for cut in before:
+		kept[cut] = true
+	var rects: Array[Rect2i] = []
+	for cut in list:
+		if kept.has(cut):
+			kept.erase(cut)
+		else:
+			rects.append(_cut_grid_rect(cut))
+	for cut: Dictionary in kept:
+		rects.append(_cut_grid_rect(cut))
+	grass.refresh_soon(rects)
 
 
 func _grass_cutouts() -> Array[Dictionary]:
@@ -614,30 +627,38 @@ func _update_collision(area: Rect2i = Rect2i()) -> void:
 	var full := area.size == Vector2i.ZERO or _collision.size() != data.heights.size() or _cut_cache.size() != cutouts.size()
 	if full:
 		_collision = data.heights.duplicate()
+		for cache in _cut_cache:
+			_drop_patch(cache)
 		_cut_cache.clear()
 		for k in cutouts.size():
 			_cut_cache.append({"rect": _cut_grid_rect(cutouts[k])})
+		var every: Array[int] = []
+		var whole: Array[Rect2i] = []
 		for k in cutouts.size():
-			_rebuild_cut(k)
+			every.append(k)
+			whole.append(Rect2i())
+		_rebuild_cuts(every, whole)
 		_upload_collision(Rect2i())
-		_set_patches(_all_patch_faces())
+		_sync_patches()
 		return
 	# JUG-184: solo la zona cambiada y las plantas que la tocan; a la física, solo sus teselas.
 	area = area.intersection(Rect2i(0, 0, data.side(), data.side()))
 	if area.size == Vector2i.ZERO:
 		return
 	_copy_heights(area)
-	var dirty := area
-	var rebuilt := false
+	var uploaded := {}
+	var cuts: Array[int] = []
+	var areas: Array[Rect2i] = []
 	for k in cutouts.size():
 		var cut_rect := _cut_cache[k]["rect"] as Rect2i
 		if cut_rect.grow(1).intersects(area):
-			_rebuild_cut(k, area)
-			dirty = dirty.merge(cut_rect)
-			rebuilt = true
-	_upload_collision(dirty)
-	if rebuilt:
-		_set_patches(_all_patch_faces())
+			cuts.append(k)
+			areas.append(area)
+	_rebuild_cuts(cuts, areas)
+	_upload_collision(area, uploaded)
+	for k in cuts:
+		_upload_collision(_cut_cache[k]["rect"], uploaded)
+	_sync_patches()
 
 
 ## JUG-184: copia a la colisión las alturas del mapa de la zona de vértices `area` (fila a fila).
@@ -650,11 +671,22 @@ func _copy_heights(area: Rect2i) -> void:
 			_collision[start + k] = data.heights[start + k]
 
 
-func _all_patch_faces() -> PackedVector3Array:
-	var faces := PackedVector3Array()
-	for cache in _cut_cache:
-		faces.append_array(cache.get("faces", PackedVector3Array()) as PackedVector3Array)
-	return faces
+## JUG-319: rehace varias plantas a la vez, repartidas en los hilos de trabajo (solo leen); los pozos se escriben aquí.
+func _rebuild_cuts(cuts: Array[int], areas: Array[Rect2i]) -> void:
+	if cuts.is_empty():
+		return
+	var pits: Array[PackedInt32Array] = []
+	pits.resize(cuts.size())
+	if cuts.size() == 1:
+		pits[0] = _rebuild_cut(cuts[0], areas[0])
+	else:
+		var group := WorkerThreadPool.add_group_task(func(n: int) -> void: pits[n] = _rebuild_cut(cuts[n], areas[n]),
+			cuts.size(), -1, true)
+		WorkerThreadPool.wait_for_group_task_completion(group)
+	var side := data.side()
+	for list in pits:
+		for index in list:
+			_collision[index] = data.heights[index] - PIT_DEPTH - (PIT_STAGGER if (index % side + index / side) % 2 == 1 else 0.0)
 
 
 ## JUG-184: celdas por lado de cada tesela de colisión (una sola tesela si el lado no es múltiplo).
@@ -694,7 +726,10 @@ func _upload_collision(area: Rect2i, done: Dictionary = {}) -> void:
 var partial_cut_rebuilds: int = 0
 
 
-func _rebuild_cut(k: int, changed: Rect2i = Rect2i()) -> void:
+## Rehace las caras de la planta `k` en su caché y devuelve los vértices de sus pozos. Se puede llamar desde un hilo (cada
+## uno, otra planta).
+func _rebuild_cut(k: int, changed: Rect2i = Rect2i()) -> PackedInt32Array:
+	var pits := PackedInt32Array()
 	var cut := cutouts[k]
 	var rect: Rect2i = _cut_cache[k]["rect"]
 	var half: Vector2 = cut["half"]
@@ -720,7 +755,7 @@ func _rebuild_cut(k: int, changed: Rect2i = Rect2i()) -> void:
 			var local := cut_local(cut, data.vertex_position(ix, iz))
 			if absf(local.x) < half.x - CUT_EDGE and absf(local.y) < half.y - CUT_EDGE:
 				var index := data.index_of(ix, iz)
-				_collision[index] = data.heights[index] - PIT_DEPTH - (PIT_STAGGER if (ix + iz) % 2 == 1 else 0.0)
+				pits.append(index)
 				if partial:
 					continue
 				for dz in [-1, 0]:
@@ -750,6 +785,8 @@ func _rebuild_cut(k: int, changed: Rect2i = Rect2i()) -> void:
 	entry["cell_faces"] = pieces_of
 	entry["near"] = near_cuts
 	entry["faces"] = faces
+	entry["fresh"] = true
+	return pits
 
 
 ## Caras de la celda `cell` fuera de las plantas que la tocan (de `candidates`).
@@ -820,19 +857,35 @@ static func _side_of(cut: Dictionary, polygon: Array) -> int:
 	return -1 if all_inside else 0
 
 
-func _set_patches(faces: PackedVector3Array) -> void:
-	for child in _patches.get_children():
-		_patches.remove_child(child)
-		child.queue_free()
-	if faces.is_empty():
-		return
-	var shape := ConcavePolygonShape3D.new()
-	shape.backface_collision = true
-	shape.set_faces(faces)
-	var collider := CollisionShape3D.new()
-	collider.name = "Patch"
-	collider.shape = shape
-	_patches.add_child(collider)
+## JUG-319: un parche por planta (antes, una sola forma con las caras de todas: cada cambio las volvía a subir).
+func _sync_patches() -> void:
+	for entry in _cut_cache:
+		if not bool(entry.get("fresh", false)):
+			continue
+		entry["fresh"] = false
+		var faces: PackedVector3Array = entry["faces"]
+		if faces.is_empty():
+			_drop_patch(entry)
+			continue
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(faces)
+		var collider: CollisionShape3D = entry.get("patch")
+		if collider == null:
+			collider = CollisionShape3D.new()
+			collider.shape = shape
+			_patches.add_child(collider)
+			entry["patch"] = collider
+		else:
+			collider.shape = shape
+
+
+func _drop_patch(entry: Dictionary) -> void:
+	var collider: CollisionShape3D = entry.get("patch")
+	entry.erase("patch")
+	if collider != null and is_instance_valid(collider):
+		_patches.remove_child(collider)
+		collider.queue_free()
 
 
 ## Trozo de malla que contiene (x, z) de `point` (null fuera del mapa).
@@ -843,9 +896,10 @@ func chunk_at(point: Vector3) -> MeshInstance3D:
 
 ## Caras de los parches (para las pruebas).
 func patch_faces() -> PackedVector3Array:
+	var faces := PackedVector3Array()
 	for child in _patches.get_children():
-		return ((child as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces()
-	return PackedVector3Array()
+		faces.append_array(((child as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces())
+	return faces
 
 
 ## Alturas de la colisión (con los pozos; para las pruebas).
@@ -935,18 +989,27 @@ func _apply_chunk_materials(only_near: Array[Dictionary] = []) -> void:
 		var bounds := Rect2(corner.x, corner.z, CHUNK_CELLS * MapData.CELL_M, CHUNK_CELLS * MapData.CELL_M)
 		if not only_near.is_empty():
 			var touches := false
+			var hard := false
 			for cut in only_near:
 				if bounds.grow((cut["half"] as Vector2).length()).has_point(cut["center"]):
 					touches = true
-					break
+					hard = hard or not bool(cut.get("soft", false))
 			if not touches:
+				continue
+			# JUG-319: solo cambiaron recortes de trincheras y el trozo ya tiene su máscara: se actualiza la máscara.
+			if not hard and _masks.has(key):
+				_update_mask(key, bounds, only_near)
 				continue
 		var rects: Array[Vector4] = []
 		var dirs: Array[Vector2] = []
+		var masked := false
 		for cut in cutouts:
 			var center: Vector2 = cut["center"]
 			var half: Vector2 = cut["half"]
 			if not bounds.grow(half.length()).has_point(center):
+				continue
+			if bool(cut.get("soft", false)):
+				masked = true
 				continue
 			if rects.size() == MAX_CUTS_PER_CHUNK:
 				if not _warned_cuts:
@@ -955,10 +1018,22 @@ func _apply_chunk_materials(only_near: Array[Dictionary] = []) -> void:
 				continue
 			rects.append(Vector4(center.x, center.y, half.x, half.y))
 			dirs.append(Vector2(cos(float(cut["yaw"])), sin(float(cut["yaw"]))))
-		if rects.is_empty():
+		if not masked:
+			_masks.erase(key)
+		if rects.is_empty() and not masked:
 			chunk.material_override = _material
 			continue
 		var material := _material.duplicate() as ShaderMaterial
+		if masked:
+			if not _masks.has(key):
+				_masks[key] = TerrainCutMask.new(bounds.position, bounds.size.x)
+				_update_mask(key, bounds, cutouts)
+			else:
+				_update_mask(key, bounds, only_near if not only_near.is_empty() else cutouts)
+			var mask: TerrainCutMask = _masks[key]
+			material.set_shader_parameter("has_cut_mask", true)
+			material.set_shader_parameter("cut_mask", mask.texture)
+			material.set_shader_parameter("cut_mask_rect", mask.rect())
 		material.set_shader_parameter("cut_count", rects.size())
 		while rects.size() < MAX_CUTS_PER_CHUNK:
 			rects.append(Vector4.ZERO)
@@ -969,6 +1044,18 @@ func _apply_chunk_materials(only_near: Array[Dictionary] = []) -> void:
 	if only_near.is_empty():
 		_skin = null
 		materials_changed.emit()
+
+
+## JUG-319: trozo -> TerrainCutMask (los que tienen trincheras).
+var _masks: Dictionary = {}
+
+
+func _update_mask(key: Vector2i, bounds: Rect2, changed: Array[Dictionary]) -> void:
+	var near: Array[Dictionary] = []
+	for cut in cutouts:
+		if bool(cut.get("soft", false)) and bounds.grow((cut["half"] as Vector2).length() + TerrainCutMask.RANGE).has_point(cut["center"]):
+			near.append(cut)
+	(_masks[key] as TerrainCutMask).update(changed, near)
 
 
 ## Rehace el material si cambiaron las capas de suelo. true si hay que rehacer los colores de todos los

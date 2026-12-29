@@ -51,8 +51,6 @@ const FLESH_COLOR: Color = Color(0.30, 0.03, 0.03)
 const DARK_FLESH_COLOR: Color = Color(0.14, 0.01, 0.01)
 const BONE_COLOR: Color = Color(0.86, 0.82, 0.72)
 
-## Posición y hueso dominante de cada vértice de una malla con piel (id de malla → datos).
-static var _rest_cache: Dictionary = {}
 static var _flesh: StandardMaterial3D
 static var _bone: StandardMaterial3D
 
@@ -64,9 +62,35 @@ var _rng := RandomNumberGenerator.new()
 ## Agujeros hechos: {"zone", "center" (malla), "normal", "radius", "recess", "removed"
 ## (triángulos; 0 hasta rehacer la malla)}.
 var _holes: Array[Dictionary] = []
-## Malla compartida de la que sale la propia, por pieza (id de MeshInstance3D → ArrayMesh).
-var _sources: Dictionary = {}
-var _dirty: bool = false
+## JUG-318: agujeros pedidos que faltan ubicar y el cálculo en marcha (en otro hilo).
+var _asked: Array[Dictionary] = []
+var _job: CarveJob
+
+
+## Ubica los agujeros pedidos y recorta los triángulos de todos. `run` va en otro hilo: solo lee BodyMeshData y lo suyo.
+class CarveJob extends RefCounted:
+	var task: int = -1
+	var body: Array[BodyMeshData] = []
+	var asked: Array[Dictionary] = []
+	var holes: Array[Dictionary] = []
+	## Los nuevos, para colgarles la cavidad.
+	var placed: Array[Dictionary] = []
+	## Por pieza y superficie: los índices que quedan.
+	var kept: Array = []
+
+	func run() -> void:
+		for ask in asked:
+			var hole := DevastationVisual._place(body[0], ask)
+			if hole.is_empty():
+				continue
+			hole.merge(ask)
+			hole["removed"] = 0
+			hole["recess"] = DevastationVisual._rim_recess(body[0], ask["cut_bones"], hole["center"], hole["normal"], ask["radius"])
+			holes.append(hole)
+			placed.append(hole)
+		if not holes.is_empty():
+			for data in body:
+				kept.append(DevastationVisual._cut(data, holes))
 
 
 func configure(skeleton: Skeleton3D, seed_value: int) -> void:
@@ -78,23 +102,65 @@ func holes() -> Array[Dictionary]:
 	return _holes
 
 
-## La malla propia se rehace en un `_process` posterior (todos los agujeros a la vez, un soldado
-## por cuadro): una explosión que destroza a varios no se nota de golpe.
+## Los agujeros se calculan en otro hilo (todos los pedidos a la vez) y la malla propia se cambia en un cuadro
+## posterior, un soldado por cuadro: una explosión que destroza a varios no se nota de golpe.
 func _process(_delta: float) -> void:
-	if not _dirty:
+	if _job != null:
+		if not WorkerThreadPool.is_task_completed(_job.task) or Engine.get_process_frames() == _rebuilt_frame:
+			return
+		_rebuilt_frame = Engine.get_process_frames()
+		_finish()
+	if _asked.is_empty():
 		set_process(false)
-		return
-	var frame := Engine.get_process_frames()
-	if frame == _rebuilt_frame:
-		return
-	_rebuilt_frame = frame
-	_dirty = false
-	_rebuild()
+	else:
+		_start()
+
+
+func _start() -> void:
+	_job = _new_job()
+	_job.task = WorkerThreadPool.add_task(_job.run, true, "cuerpo destrozado")
+
+
+func _new_job() -> CarveJob:
+	var job := CarveJob.new()
+	for part in BodyMeshData.parts_of(_skeleton):
+		var data := BodyMeshData.of(part, _skeleton)
+		data.wait()
+		job.body.append(data)
+	job.asked = _asked.duplicate()
+	_asked.clear()
+	job.holes.assign(_holes.map(func(hole: Dictionary) -> Dictionary: return hole.duplicate()))
+	return job
+
+
+func _finish() -> void:
+	var job := _job
+	_job = null
+	if job.task >= 0:
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	_apply(job)
+
+
+func _apply(job: CarveJob) -> void:
+	_holes = job.holes
+	for hole in job.placed:
+		_add_cavity(hole["anchor"], hole["center"] + hole["normal"] * (hole["recess"] - CAVITY_MARGIN), hole["normal"],
+			hole["radius"], hole["zone"] == LimbLoss.FACE)
+	var parts := BodyMeshData.parts_of(_skeleton)
+	for k in mini(job.kept.size(), parts.size()):
+		parts[k].mesh = _carved_mesh(job.body[k], job.kept[k])
+
+
+func _exit_tree() -> void:
+	if _job != null and _job.task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_job.task)
+		_job = null
 
 
 ## Abre la cara o el tronco (zona de LimbLoss) desde una explosión en `origin` (mundo).
 func carve(zone: String, origin: Vector3) -> void:
-	if _skeleton == null or _holes.any(func(hole: Dictionary) -> bool: return hole["zone"] == zone):
+	var same := func(hole: Dictionary) -> bool: return hole["zone"] == zone
+	if _skeleton == null or _holes.any(same) or _asked.any(same) or (_job != null and _job.asked.any(same)):
 		return
 	var face := zone == LimbLoss.FACE
 	if not face and zone != LimbLoss.TORSO:
@@ -111,24 +177,15 @@ func carve(zone: String, origin: Vector3) -> void:
 		shift = HALF_FACE_SHIFT * (1.0 if _rng.randf() < 0.5 else -1.0)
 	elif not face:
 		shift = _rng.randf_range(-TORSO_SHIFT, TORSO_SHIFT)
-	var parts := _parts()
+	var parts := BodyMeshData.parts_of(_skeleton)
 	if parts.is_empty():
 		return
-	var part := parts[0]
-	var data := _rest_data(_source_of(part), part.skin)
-	var hole := _place(data, part, bones, anchor, origin, face, shift)
-	if hole.is_empty():
-		return
+	# La explosión, en el espacio de reposo de la malla (por el hueso que lleva la cavidad), con la pose de ahora.
+	var bind := _bind_pose(parts[0], _skeleton.get_bone_name(anchor))
+	var to_rest := (_skeleton.global_transform * _skeleton.get_bone_global_pose(anchor) * bind).affine_inverse()
 	var cut_bones: Array[String] = bones if face else TORSO_CUT_BONES
-	hole["zone"] = zone
-	hole["radius"] = radius
-	hole["phases"] = phases
-	hole["cut_bones"] = cut_bones
-	hole["removed"] = 0
-	hole["recess"] = _rim_recess(data, cut_bones, hole["center"], hole["normal"], radius)
-	_holes.append(hole)
-	_add_cavity(anchor, hole["center"] + hole["normal"] * (hole["recess"] - CAVITY_MARGIN), hole["normal"], radius, face)
-	_dirty = true
+	_asked.append({"zone": zone, "bones": bones, "cut_bones": cut_bones, "anchor": anchor, "from": to_rest * origin,
+		"height": FACE_HEIGHT if face else _rng.randf_range(0.35, 0.75), "shift": shift, "radius": radius, "phases": phases})
 	set_process(true)
 
 
@@ -138,8 +195,8 @@ const RIM_PERCENTILE: float = 0.2
 
 ## Cuánto se hunde (m, ≤ 0, a lo largo de la normal) la malla alrededor del borde del agujero:
 ## el percentil RIM_PERCENTILE de los puntos del borde, del más hundido al menos.
-static func _rim_recess(data: Dictionary, bones: Array[String], center: Vector3, normal: Vector3, radius: float) -> float:
-	var positions: PackedVector3Array = data["positions"]
+static func _rim_recess(data: BodyMeshData, bones: Array[String], center: Vector3, normal: Vector3, radius: float) -> float:
+	var positions := data.positions
 	var inside := _mask(data, bones)
 	var depths: Array[float] = []
 	for v in positions.size():
@@ -156,21 +213,11 @@ static func _rim_recess(data: Dictionary, bones: Array[String], center: Vector3,
 	return minf(depths[int(depths.size() * RIM_PERCENTILE)], 0.0)
 
 
-## Mallas con piel del esqueleto (la unida, o las piezas si no se unieron).
-func _parts() -> Array[MeshInstance3D]:
-	var parts: Array[MeshInstance3D] = []
-	for child in _skeleton.get_children():
-		var part := child as MeshInstance3D
-		if part != null and part.skin != null and part.mesh is ArrayMesh and part.visible:
-			parts.append(part)
-	return parts
-
-
 ## Centro (en la malla de reposo) y normal del agujero; {} si la malla no tiene esos huesos.
-func _place(data: Dictionary, part: MeshInstance3D, bones: Array[String], anchor: int, origin: Vector3,
-		face: bool, shift: float) -> Dictionary:
-	var positions: PackedVector3Array = data["positions"]
-	var inside := _mask(data, bones)
+static func _place(data: BodyMeshData, ask: Dictionary) -> Dictionary:
+	var face: bool = ask["zone"] == LimbLoss.FACE
+	var positions := data.positions
+	var inside := _mask(data, ask["bones"])
 	var low := INF
 	var high := -INF
 	var axis := Vector3.ZERO
@@ -185,10 +232,7 @@ func _place(data: Dictionary, part: MeshInstance3D, bones: Array[String], anchor
 	if count == 0:
 		return {}
 	axis /= count
-	# La explosión, en el espacio de reposo de la malla (por el hueso que lleva la cavidad).
-	var bind := _bind_pose(part, _skeleton.get_bone_name(anchor))
-	var to_rest := (_skeleton.global_transform * _skeleton.get_bone_global_pose(anchor) * bind).affine_inverse()
-	var toward := to_rest * origin - axis
+	var toward: Vector3 = ask["from"] - axis
 	toward.y = 0.0
 	toward = toward.normalized() if toward.length() > 0.01 else Vector3.BACK
 	var front := Vector3.BACK
@@ -197,7 +241,7 @@ func _place(data: Dictionary, part: MeshInstance3D, bones: Array[String], anchor
 	# lado lo tapa el brazo).
 	direction.z = maxf(direction.z, 0.55 if face else TORSO_MIN_FRONT)
 	direction = Vector3(direction.x, 0.0, direction.z).normalized()
-	var height := low + (high - low) * (FACE_HEIGHT if face else _rng.randf_range(0.35, 0.75))
+	var height := low + (high - low) * float(ask["height"])
 	var best := -INF
 	var center := Vector3.ZERO
 	for v in positions.size():
@@ -215,81 +259,76 @@ func _place(data: Dictionary, part: MeshInstance3D, bones: Array[String], anchor
 		return {}
 	center.y = height
 	var side := Vector3.UP.cross(direction).normalized()
-	center += side * shift
+	center += side * float(ask["shift"])
 	return {"center": center, "normal": direction}
 
 
-func _source_of(part: MeshInstance3D) -> ArrayMesh:
-	var key := part.get_instance_id()
-	if not _sources.has(key):
-		_sources[key] = part.mesh
-	return _sources[key]
-
-
-## Malla propia de cada pieza: la compartida sin los triángulos de todos los agujeros (los
-## vértices se quedan; sólo cambian los índices).
-func _rebuild() -> void:
-	for hole in _holes:
+## Índices de cada superficie de `data` sin los triángulos de los agujeros (los vértices se quedan).
+static func _cut(data: BodyMeshData, holes: Array[Dictionary]) -> Array[PackedInt32Array]:
+	var positions := data.positions
+	var cuts: Array[Dictionary] = []
+	for hole in holes:
+		var normal: Vector3 = hole["normal"]
+		var side := Vector3.UP.cross(normal).normalized()
+		cuts.append({"hole": hole, "mask": _mask(data, hole["cut_bones"]), "side": side, "up": normal.cross(side).normalized()})
 		hole["removed"] = 0
-	for part in _parts():
-		var source := _source_of(part)
-		var data := _rest_data(source, part.skin)
-		var positions: PackedVector3Array = data["positions"]
-		var cuts: Array[Dictionary] = []
-		for hole in _holes:
-			var normal: Vector3 = hole["normal"]
-			var side := Vector3.UP.cross(normal).normalized()
-			cuts.append({"hole": hole, "mask": _mask(data, hole["cut_bones"]), "side": side,
-				"up": normal.cross(side).normalized()})
-		var mesh := ArrayMesh.new()
-		var offset := 0
-		for surface in source.get_surface_count():
-			var arrays := source.surface_get_arrays(surface)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			var kept := PackedInt32Array()
-			for t in range(0, indices.size(), 3):
-				var a := offset + indices[t]
-				var b := offset + indices[t + 1]
-				var c := offset + indices[t + 2]
-				var mid := (positions[a] + positions[b] + positions[c]) / 3.0
-				var cut := false
-				for entry in cuts:
-					var hole: Dictionary = entry["hole"]
-					var radius: float = hole["radius"]
-					var away: Vector3 = mid - (hole["center"] as Vector3)
-					# Rápido: lejos del todo (el borde irregular llega a radio × (1 + EDGE_JITTER)).
-					if away.length_squared() > radius * radius * (1.0 + EDGE_JITTER) * (1.0 + EDGE_JITTER):
-						continue
-					var mask: PackedByteArray = entry["mask"]
-					if mask[a] + mask[b] + mask[c] < 2:
-						continue
-					var phases: Vector2 = hole["phases"]
-					var angle := Vector2(away.dot(entry["side"]), away.dot(entry["up"])).angle()
-					var edge := radius * (1.0 + EDGE_JITTER * (0.6 * sin(3.0 * angle + phases.x)
-						+ 0.4 * sin(5.0 * angle + phases.y)))
-					# Sólo la capa de delante (no lo que hay al otro lado de la cabeza o del pecho).
-					if away.length() < edge and away.dot(hole["normal"]) > -radius * 0.9:
-						hole["removed"] = int(hole["removed"]) + 1
-						cut = true
-						break
-				if cut:
+	var out: Array[PackedInt32Array] = []
+	var offset := 0
+	for arrays in data.surfaces:
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for t in range(0, indices.size(), 3):
+			var a := offset + indices[t]
+			var b := offset + indices[t + 1]
+			var c := offset + indices[t + 2]
+			var mid := (positions[a] + positions[b] + positions[c]) / 3.0
+			var cut := false
+			for entry in cuts:
+				var hole: Dictionary = entry["hole"]
+				var radius: float = hole["radius"]
+				var away: Vector3 = mid - (hole["center"] as Vector3)
+				# Rápido: lejos del todo (el borde irregular llega a radio × (1 + EDGE_JITTER)).
+				if away.length_squared() > radius * radius * (1.0 + EDGE_JITTER) * (1.0 + EDGE_JITTER):
 					continue
-				kept.append(indices[t])
-				kept.append(indices[t + 1])
-				kept.append(indices[t + 2])
-			offset += vertices.size()
-			arrays[Mesh.ARRAY_INDEX] = kept
-			mesh.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays, [], {},
-				source.surface_get_format(surface) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-			mesh.surface_set_material(surface, source.surface_get_material(surface))
-			mesh.surface_set_name(surface, source.surface_get_name(surface))
-		part.mesh = mesh
+				var mask: PackedByteArray = entry["mask"]
+				if mask[a] + mask[b] + mask[c] < 2:
+					continue
+				var phases: Vector2 = hole["phases"]
+				var angle := Vector2(away.dot(entry["side"]), away.dot(entry["up"])).angle()
+				var edge := radius * (1.0 + EDGE_JITTER * (0.6 * sin(3.0 * angle + phases.x)
+					+ 0.4 * sin(5.0 * angle + phases.y)))
+				# Sólo la capa de delante (no lo que hay al otro lado de la cabeza o del pecho).
+				if away.length() < edge and away.dot(hole["normal"]) > -radius * 0.9:
+					hole["removed"] = int(hole["removed"]) + 1
+					cut = true
+					break
+			if cut:
+				continue
+			kept.append(indices[t])
+			kept.append(indices[t + 1])
+			kept.append(indices[t + 2])
+		offset += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		out.append(kept)
+	return out
+
+
+## Malla propia: la compartida con los índices `kept`.
+static func _carved_mesh(data: BodyMeshData, kept: Array[PackedInt32Array]) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for surface in data.surfaces.size():
+		var arrays := data.surfaces[surface].duplicate()
+		arrays[Mesh.ARRAY_INDEX] = kept[surface]
+		mesh.add_surface_from_arrays(data.primitives[surface] as Mesh.PrimitiveType, arrays, [], {},
+			data.formats[surface] & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		mesh.surface_set_material(surface, data.materials[surface])
+		mesh.surface_set_name(surface, data.surface_names[surface])
+	BodyMeshData.share(mesh, data)
+	return mesh
 
 
 ## La cavidad (carne y hueso) colgada de `anchor`; `top` es lo de más arriba del cuenco.
 func _add_cavity(anchor: int, top: Vector3, normal: Vector3, radius: float, face: bool) -> void:
-	var parts := _parts()
+	var parts := BodyMeshData.parts_of(_skeleton)
 	if parts.is_empty():
 		return
 	var bind := _bind_pose(parts[0], _skeleton.get_bone_name(anchor))
@@ -381,43 +420,10 @@ static func _bind_pose(part: MeshInstance3D, bone_name: String) -> Transform3D:
 	return Transform3D.IDENTITY
 
 
-## Posición de reposo y hueso dominante (índice de la piel, -1 sin hueso) de cada vértice (todas las
-## superficies seguidas).
-static func _rest_data(mesh: ArrayMesh, skin: Skin) -> Dictionary:
-	var key := mesh.get_instance_id()
-	if _rest_cache.has(key):
-		return _rest_cache[key]
-	var positions := PackedVector3Array()
-	var dominant := PackedInt32Array()
-	var names := PackedStringArray()
-	for b in skin.get_bind_count():
-		names.append(String(skin.get_bind_name(b)))
-	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-		var per := bones.size() / maxi(vertices.size(), 1)
-		positions.append_array(vertices)
-		for v in vertices.size():
-			var best := -1
-			var weight := 0.0
-			for k in per:
-				if weights[v * per + k] > weight:
-					weight = weights[v * per + k]
-					best = bones[v * per + k]
-			dominant.append(best if best < names.size() else -1)
-	var data := {"positions": positions, "dominant": dominant, "names": names}
-	if _rest_cache.size() > 64:
-		_rest_cache.clear()
-	_rest_cache[key] = data
-	return data
-
-
 ## 1 en los vértices cuyo hueso dominante está en `bones`.
-static func _mask(data: Dictionary, bones: Array[String]) -> PackedByteArray:
-	var names: PackedStringArray = data["names"]
-	var dominant: PackedInt32Array = data["dominant"]
+static func _mask(data: BodyMeshData, bones: Array[String]) -> PackedByteArray:
+	var names := data.bind_names
+	var dominant := data.dominant
 	var allowed := PackedByteArray()
 	allowed.resize(names.size() + 1)
 	for b in names.size():
@@ -428,6 +434,12 @@ static func _mask(data: Dictionary, bones: Array[String]) -> PackedByteArray:
 		var bone := dominant[v]
 		mask[v] = allowed[bone] if bone >= 0 else 0
 	return mask
+
+
+## JUG-318: al cargar, los sombreadores de la carne y del hueso (compilarlos con la primera cavidad costaba 16 ms).
+static func warm_up() -> void:
+	_flesh_material().get_rid()
+	_bone_material().get_rid()
 
 
 static func _flesh_material() -> StandardMaterial3D:

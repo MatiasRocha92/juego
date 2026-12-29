@@ -128,7 +128,7 @@ func _check_digging(lab: MapLab) -> void:
 	var in_floor := digger != null and not hit.is_empty() and absf(feet.y - (hit["position"] as Vector3).y) < 0.15 and edge < 1.2
 	var expected := TrenchDigging.job_seconds(trench.length)
 	check(digger != null and guards.size() == 2 and guarding == 2 and finished[0] and trench.remaining_sections() == 0
-			and absf(dig_seconds - expected) < 0.3 and rebuilt < 12 and in_floor and lab.digging.workers_of(trench).is_empty()
+			and absf(dig_seconds - expected) < 0.3 and rebuilt < 12 * TrenchChunk.count_of(trench) and in_floor and lab.digging.workers_of(trench).is_empty()
 			and dig_start >= 0 and dig_start / 60.0 < start_limit,
 		("DG-03: empieza a cavar a los %.1f s (a %.1f m del borde; límite %.1f s); " % [dig_start / 60.0, walk, start_limit]) + "la cava %s solo; %d de guardia (con orden de cobertura %d); terminada %s: %.1f s cavando (esperado %.1f s para %.1f m); geometría rehecha %d veces; junto al borde, en el suelo %s" % [
 			digger_id, guards.size(), guarding, finished[0], dig_seconds, expected, trench.length, rebuilt, in_floor])

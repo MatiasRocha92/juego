@@ -90,8 +90,15 @@ var debris_evasion := DebrisEvasion.new()
 ## JUG-117: trincheras (T: trazar una; en el laboratorio se cava al momento hasta JUG-118).
 var trenches := TrenchService.new()
 var trench_planner := TrenchPlanner.new()
+var trench_litter := TrenchLitter.new()
 ## JUG-119: los soldados cavan las trincheras trazadas.
 var digging := TrenchDigging.new()
+## JUG-320 (D634): refugios de las trincheras, su colocación y el menú de T.
+var shelters := TrenchShelters.new()
+var shelter_planner := ShelterPlanner.new()
+var trench_menu := TrenchMenu.new()
+## Los edificios que conocen el despeje, las puertas y el humo (la misma lista en los tres).
+var _houses: Array[Building] = []
 var _structure_label: Label
 var _stress_view: bool = false
 ## JUG-105: la navegación se vuelve a hornear tras los cráteres, agrupando los de NAV_REBAKE_FRAMES.
@@ -115,8 +122,9 @@ var restored_houses: int = 0
 ## JUG-175 (C-12): trincheras y pozos del creador, hasta que exista TrenchService (se cavan al empezar).
 var _author_trenches: Array[Dictionary] = []
 ## JUG-184: en mapas de más de NAV_SINGLE_BAKE_MAX m la navegación (y la de pareja) va por teselas
-## (NavTiles): de una vez, Godot se cerraba al hornear 512 m. Los de hasta 256 m siguen como antes.
-const NAV_SINGLE_BAKE_MAX: int = 256
+## (NavTiles): de una vez, Godot se cerraba al hornear 512 m. JUG-319: también los de 192 y 256 m: cada
+## bomba volvía a leer y hornear el mapa entero (pausas de 45 a 100 ms).
+const NAV_SINGLE_BAKE_MAX: int = 160
 ## Caja alrededor de una casa que cambió: lo que hay que volver a hornear (escombros incluidos).
 const STRUCTURE_NAV_REACH: float = 24.0
 ## Al abrir la partida se hornean primero las teselas a esta distancia de las apariciones (se espera) y el
@@ -216,6 +224,7 @@ func _start_battle() -> void:
 		_heavy_index = HEAVY_155_INDEX
 	# JUG-099: sin esto, las puertas cerradas de las casas del mapa no se abrían nunca.
 	var houses: Array[Building] = dispatcher.buildings.duplicate()
+	_houses = houses
 	door_breaching.name = "DoorBreaching"
 	$Services.add_child(door_breaching)
 	door_breaching.setup(units, houses, clock, hearing)
@@ -389,13 +398,21 @@ func _start_battle() -> void:
 	$Services.add_child(trenches)
 	trenches.cover = cover
 	trenches.soldiers = units
+	trenches.solids = solids
 	trenches.setup(explosions, terrain, map, navigation_region, craters)
+	# JUG-319 (D633): lo que cae adentro.
+	trench_litter.ground = func(point: Vector3) -> float: return trenches.ground_height(map, point)
+	$World.add_child(trench_litter)
+	trenches.litter = trench_litter
+	explosions.clod_rest = func(at: Vector3, size: float, color: Color) -> bool:
+		return trench_litter.keep(at, size, color, map.height_at(at)) if not is_nan(trenches.surface_height(at)) else false
 	trenches.trench_destroyed.connect(func(trench: Trench) -> void:
 		digging.cancel(trench)
 		hud.add_log("[TRINCHERA] %s desaparece entre los cráteres" % trench.trench_id))
 	digging.name = "TrenchDigging"
 	$Services.add_child(digging)
 	digging.setup(dispatcher, clock, trenches, map)
+	_start_shelters(splinters)
 	# JUG-177 (D393): solo la zona que cambió (antes, la trinchera entera tras cada bomba).
 	trenches.geometry_changed.connect(func(box: AABB) -> void:
 		solids.invalidate(box)
@@ -404,6 +421,7 @@ func _start_battle() -> void:
 		structures.disturb(above)
 		structures.fragments.wake_in(above)
 		tree_breaker.ground_changed(above)
+		trench_litter.ground_changed(above)
 		leaf_fall.ground_changed(above.grow(TrenchService.EXACT_MARGIN_M)))
 	trenches.navigation_dirty.connect(func() -> void:
 		if _nav_rebake_in < 0:
@@ -417,6 +435,15 @@ func _start_battle() -> void:
 	trench_planner.obstacles = TrenchObstacles.build(map)
 	add_child(trench_planner)
 	trench_planner.planned.connect(_on_trench_planned)
+	shelters.obstacles = trench_planner.obstacles
+	shelter_planner.name = "ShelterPlanner"
+	shelter_planner.camera = tactical_camera.camera
+	shelter_planner.map = map
+	shelter_planner.shelters = shelters
+	add_child(shelter_planner)
+	shelter_planner.planned.connect(_on_shelter_planned)
+	$Presentation/HudLayer.add_child(trench_menu)
+	trench_menu.chosen.connect(_on_trench_action)
 	# JUG-118: en una partida de un mapa del creador las coberturas no se dibujan hasta pulsar F4 (con
 	# trincheras y paredes rotas llenaban la vista de líneas).
 	cover_debug.visible = false
@@ -432,6 +459,8 @@ func _start_battle() -> void:
 		mud_splats.restore(map.battle.get("mud_splats", {}))
 		vegetation.restore(map.battle.get("leaf_loss", {}))
 		trenches.restore_field(map.battle.get("trenches", []))
+		shelters.restore()
+		trench_litter.restore(map.battle.get("trench_litter", []))
 		roads.restore_field(map.battle.get("road_damage", []))
 		field_props.restore_state(map.battle.get("field_props", []))
 		tree_breaker.restore(map.battle.get("trees", {}))
@@ -442,11 +471,13 @@ func _start_battle() -> void:
 	for road in map.roads:
 		if road.is_trench() and road.points.size() >= 2:
 			_author_trenches.append({"line": TrenchBand.polyline(road.points), "ramp_start": Trench.RAMP, "ramp_end": Trench.RAMP,
-				"join": true, "road_id": road.road_id, "width": road.trench_floor_width(), "depth": road.trench_depth})
+				"join": true, "road_id": road.road_id, "width": road.trench_floor_width(), "depth": road.trench_depth,
+				"style": road.trench_style, "braced": road.trench_braced})
 	# JUG-175 (D384): las trincheras del creador, ya cavadas. Con un campo guardado que ya las tiene, vienen de
 	# él (con su daño); un campo guardado antes de ponerlas no las tiene: se cavan igual.
 	if not TrenchService.has_author_trenches(map.battle.get("trenches", [])):
 		author_trenches = trenches.add_author_trenches(_author_trenches)
+		_place_author_shelters()
 	_author_trenches.clear()
 	if with_vehicles:
 		_spawn_vehicles()
@@ -657,20 +688,30 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	# JUG-117: T traza una trinchera. JUG-119: con soldados seleccionados y el cursor sobre una trinchera
 	# sin terminar, esos soldados pasan a cavarla (o siguen la obra parada).
 	if event.is_pressed() and not event.is_echo() and event is InputEventKey and (event as InputEventKey).keycode == KEY_T \
-			and not trench_planner.active:
+			and not trench_planner.active and not shelter_planner.active:
 		var pointed := trenches.trench_at(_ground_under_mouse())
-		if pointed != null and pointed.remaining_sections() > 0 and not selected_diggers().is_empty():
+		var shelter_stub := shelters.stub_at(_ground_under_mouse())
+		if shelter_stub != null:
+			pointed = shelter_stub
+		var ready_units := not selected_diggers().is_empty()
+		if pointed != null and pointed.roofed and not shelters.is_finished(pointed) and ready_units:
+			_build_shelter(pointed)
+		elif pointed != null and not pointed.roofed and pointed.remaining_sections() > 0 and ready_units:
 			_dig(pointed)
+		elif pointed != null and (shelters.is_finished(pointed) or (not pointed.roofed and pointed.is_dug())):
+			# JUG-320: sobre una trinchera hecha, qué hacerle.
+			trench_menu.open_at(pointed, ready_units, shelters.needs_repair(pointed), get_viewport().get_mouse_position())
 		else:
-			trench_planner.begin()
-			hud.add_log("Trinchera: clic para fijar puntos, clic derecho o Intro para acabar, Esc para cancelar")
+			_begin_tracing()
 		get_viewport().set_input_as_handled()
 		return
 	# JUG-118/119: Supr sobre una trinchera: si tiene obra o algo planeado, la cancela (lo cavado se queda);
 	# si no, la borra (el terreno vuelve a estar entero).
 	if event.is_pressed() and not event.is_echo() and event is InputEventKey and (event as InputEventKey).keycode == KEY_DELETE \
 			and not trench_planner.active:
-		var trench := trenches.trench_at(_ground_under_mouse())
+		var trench := shelters.stub_at(_ground_under_mouse())
+		if trench == null:
+			trench = trenches.trench_at(_ground_under_mouse())
 		if trench != null:
 			hud.add_log(delete_trench(trench))
 			get_viewport().set_input_as_handled()
@@ -1016,7 +1057,7 @@ static func destruction_lab_houses() -> Array[Dictionary]:
 ## JUG-117/119: trinchera trazada: queda planeada (banda en el suelo); la cava uno de los seleccionados y los
 ## demás montan guardia (D313).
 func _on_trench_planned(line: PackedVector3Array) -> void:
-	var trench := trenches.add_trench(line)
+	var trench := trenches.add_trench(line, trench_planner.style)
 	if trench == null:
 		return
 	trenches.mark_dirty(trench)
@@ -1038,8 +1079,123 @@ func selected_diggers() -> Array[Soldier]:
 func _dig(trench: Trench) -> void:
 	var job := digging.assign(trench, selected_diggers())
 	hud.add_log("[TRINCHERA] %s de %.1f m: la cava %s (%.0f s de obra, %d %% hecho); %d de guardia en la cobertura" % [
-		trench.trench_id, trench.length, job["digger"], TrenchDigging.job_seconds(trench.length),
+		trench.trench_id, trench.length, job["digger"], TrenchDigging.job_seconds(trench.length, trench.style),
 		roundi(trench.done_fraction() * 100.0), (job["guards"] as Array).size()])
+
+
+func _begin_tracing() -> void:
+	trench_planner.begin()
+	hud.add_log("Trinchera: clic para fijar puntos, clic derecho o Intro para acabar, Tab cambia entre a mano y con excavadora, Esc para cancelar")
+
+
+# --- JUG-320: refugios y refuerzo ----------------------------------------------------------------------
+
+func _start_shelters(splinters: SplinterField) -> void:
+	shelters.name = "TrenchShelters"
+	$Services.add_child(shelters)
+	shelters.structures = structures
+	shelters.splinters = splinters
+	shelters.setup(trenches, map, $World, navigation_region, explosions, craters)
+	digging.shelters = shelters
+	perception.screens.append(shelters.blocks_sight)
+	shelters.opened.connect(func(shelter: TrenchShelter) -> void:
+		dispatcher.buildings.append(shelter)
+		_houses.append(shelter))
+	shelters.collapsed.connect(func(shelter: TrenchShelter) -> void:
+		digging.cancel(shelter.stub)
+		dispatcher.buildings.erase(shelter)
+		_houses.erase(shelter)
+		_inside_levels.erase(shelter)
+		if TrenchShelters.integrity_of(shelter.stub) <= 0.0:
+			hud.add_log("[REFUGIO] se hunde el refugio %s" % shelter.stub.trench_id))
+	shelters.changed.connect(func(box: AABB) -> void:
+		solids.invalidate(box)
+		if nav_tiles != null:
+			nav_tiles.mark_dirty(box.grow(1.0))
+		if vehicle_force != null:
+			vehicle_force.invalidate_area(box)
+		if _nav_rebake_in < 0:
+			_nav_rebake_in = NAV_REBAKE_FRAMES)
+	# Los que no entraron toman posiciones en la trinchera, junto a la puerta.
+	dispatcher.overflowed.connect(_seat_outside)
+	trenches.brace_broken.connect(func(trench: Trench, k: int, left: bool) -> void:
+		var s := trench.section_distance(k)
+		var inward := Vector3.UP.cross(trench.direction_at(s)) * (-1.0 if left else 1.0)
+		var at := map.on_ground(trench.point_at(s) - inward * trench.half_top() * 0.9)
+		for n in 5:
+			splinters.add(Transform3D(Basis.from_euler(Vector3(randf() * 3.0, randf() * 3.0, randf())), at + Vector3.DOWN * randf() * trench.depth),
+				Vector3(randf_range(0.2, 0.55), 0.03, 0.1), inward * randf_range(1.0, 4.0) + Vector3.UP * randf_range(0.5, 3.0), TrenchRevetment.WOOD[n % 4]))
+
+
+func _seat_outside(command: Command, actor_ids: Array[String], building: Building) -> void:
+	hud.add_log("[REFUGIO] caben %d: %d %s afuera, en la trinchera" % [building.capacity, actor_ids.size(), "queda" if actor_ids.size() == 1 else "quedan"])
+	var portal := building.portal(building.portal_ids()[0])
+	# Pasando la puerta, del lado contrario al que vienen: en la trinchera, angosta, taparían a los que faltan entrar.
+	var from := 0.0
+	for entity_id in actor_ids:
+		from += building.to_local(registry.get_entity(entity_id).global_position).dot(portal.along())
+	var point := building.to_global(portal.center - portal.normal * 1.0 - portal.along() * 3.0 * (1.0 if from >= 0.0 else -1.0))
+	var post := dispatcher.create_command(Command.Kind.OCCUPY_COVER_LINE, command.issuer_id, command.faction_id, actor_ids, point)
+	var result := dispatcher.submit(post)
+	if result.rejected_actor_ids.is_empty():
+		return
+	var rest := dispatcher.create_command(Command.Kind.MOVE, command.issuer_id, command.faction_id, result.rejected_actor_ids.duplicate(), point)
+	dispatcher.submit(rest)
+
+
+func _on_trench_action(action: TrenchMenu.Action, trench: Trench, kind_id: String = "") -> void:
+	if not trenches.trenches.has(trench):
+		return
+	match action:
+		TrenchMenu.Action.BRACE:
+			brace_trench(trench)
+		TrenchMenu.Action.SHELTER:
+			shelter_planner.begin(kind_id)
+			hud.add_log("Refugio: muévelo a lo largo de una trinchera y haz clic para ponerlo; clic derecho cancela")
+		TrenchMenu.Action.NEW_TRENCH:
+			_begin_tracing()
+		TrenchMenu.Action.REPAIR:
+			_build_shelter(trench)
+		TrenchMenu.Action.REMOVE:
+			hud.add_log(delete_trench(trench))
+
+
+## Uno de los seleccionados pone tablas y troncos en `trench`; los demás montan guardia.
+func brace_trench(trench: Trench) -> void:
+	var sections := trench.sections_to_brace()
+	var job := digging.assign(trench, selected_diggers(), TrenchDigging.Job.BRACE)
+	hud.add_log("[TRINCHERA] %s: %s la refuerza con tablas y troncos (%.0f m, %.0f s de obra)" % [
+		trench.trench_id, job["digger"], sections * Trench.SECTION, TrenchDigging.brace_seconds(sections)])
+
+
+func _on_shelter_planned(plan: Dictionary) -> void:
+	var stub := shelters.place(plan)
+	if stub == null:
+		return
+	if selected_diggers().is_empty():
+		hud.add_log("[REFUGIO] %s marcado: selecciona soldados y pulsa T sobre él para que lo hagan" % stub.trench_id)
+		return
+	_build_shelter(stub)
+
+
+func _build_shelter(stub: Trench) -> void:
+	var repair := shelters.is_finished(stub)
+	var kind := ShelterKind.of(stub)
+	var job := digging.assign(stub, selected_diggers(), TrenchDigging.Job.SHELTER)
+	hud.add_log("[REFUGIO] %s: lo %s %s (%.0f s de obra)" % [stub.trench_id, "repara" if repair else "hace", job["digger"],
+		kind.repair_seconds if repair else kind.dig_seconds + kind.build_seconds])
+
+
+## Los refugios puestos en el creador de mapas: cada uno, en la trinchera más cercana.
+func _place_author_shelters() -> void:
+	for item in map.objects:
+		var known := MapObjectCatalog.get_definition(item.definition_id)
+		if known == null or known.kind != "shelter":
+			continue
+		var plan := shelters.plan_at(Vector3(item.x, 0.0, item.z), ShelterKind.by_object(item.definition_id).id)
+		if shelters.place_built(plan, true) == null:
+			push_warning("Mapa %s: el refugio %s no se puede poner: %s" % [map.map_id, item.object_id, plan["reason"]])
+			hud.add_log("[REFUGIO] %s no se puede poner: %s" % [item.object_id, plan["reason"]])
 
 
 ## Supr sobre `trench`: con obra o algo planeado, la cancela (lo cavado se queda); si no, la borra.
@@ -1048,13 +1204,39 @@ func delete_trench(trench: Trench) -> String:
 	var has_plan := false
 	for k in trench.section_count():
 		has_plan = has_plan or trench.is_section_planned(k)
+	if trench.roofed:
+		digging.cancel(trench)
+		shelters.remove(trench)
+		_lift_buried(trench)
+		return "[REFUGIO] %s quitado" % trench.trench_id
 	if has_plan or not digging.workers_of(trench).is_empty():
 		digging.cancel(trench)
 		if trenches.cancel_planned(trench):
 			return "[TRINCHERA] %s: obra cancelada; queda lo cavado (Supr otra vez para borrarla)" % trench.trench_id
 		return "[TRINCHERA] %s: obra cancelada (no había nada cavado)" % trench.trench_id
+	# JUG-321: con sus refugios: sin ella quedarían enterrados.
+	for stub: Trench in trenches.trenches.duplicate():
+		if stub.roofed and GroundMath.flat_distance(trench.point_at(TrenchDigging._along(trench, stub.points[0])), stub.points[0]) < 0.3:
+			digging.cancel(stub)
+			shelters.remove(stub)
+			_lift_buried(stub)
 	trenches.remove_trench(trench)
+	_lift_buried(trench)
 	return "[TRINCHERA] %s borrada" % trench.trench_id
+
+
+## JUG-321 (D635): los que estaban en el hueco de `trench`, ya quitada, suben al terreno que volvió (o al fondo de otra
+## trinchera, si allí sigue habiendo una).
+func _lift_buried(trench: Trench) -> void:
+	for soldier in registry.soldiers():
+		var at := soldier.global_position
+		var s := TrenchDigging._along(trench, at)
+		if soldier.is_aboard() or GroundMath.flat_distance(trench.point_at(s), at) > trench.half_top() + 0.3:
+			continue
+		var ground := map.height_at(at)
+		var hollow := TrenchShape.height_at(map, trenches.trenches, Vector2(at.x, at.z))
+		if at.y < (ground if is_nan(hollow) else hollow) - 0.1:
+			soldier.global_position.y = (ground if is_nan(hollow) else hollow) + 0.05
 
 
 ## JUG-112 (D303): guarda en el mapa el campo de ahora (el terreno con sus cráteres pasa a ser el del
@@ -1072,6 +1254,7 @@ func save_field_to_map() -> String:
 	field["leaf_loss"] = vegetation.capture()
 	field["trees"] = tree_breaker.capture()
 	field["trenches"] = trenches.capture_field()
+	field["trench_litter"] = trench_litter.capture()
 	field["road_damage"] = roads.capture_field()
 	# JUG-173: vallas, portones, cajas, pozos y árboles rotos o despedidos.
 	field["field_props"] = field_props.capture_state()
@@ -1104,6 +1287,7 @@ func clear_saved_field() -> String:
 	vegetation.restore({})
 	terrain_ruts.setup(terrain, map)
 	# JUG-118: las trincheras se quitan también de la partida en curso.
+	shelters.clear_all()
 	trenches.clear_all()
 	var error := map.save(map_path) if not map_path.is_empty() else map.save()
 	return "Campo borrado del mapa (vuelve a estar como antes al volver a probarlo)" if error == OK \

@@ -590,7 +590,7 @@ func plan_steps(command: Command, actors: Array[Soldier]) -> Array[Step]:
 		if squad != null and not squad.clear_rooms:
 			return steps
 	for step in _route_steps(leader.global_position, command.target_position):
-		if not _recently_cleared(command.faction_id, step.building, step.room_id):
+		if step.building.home_faction != command.faction_id and not _recently_cleared(command.faction_id, step.building, step.room_id):
 			steps.append(step)
 	return steps
 

@@ -58,6 +58,12 @@ var _spot_cache: Dictionary = {}
 var _offered_tick: Dictionary = {}
 ## soldier_id → CoverCandidate que reserva (índice de `reserved_by`).
 var _held: Dictionary = {}
+## Sitios que faltan revisar tras cambiar el navmesh.
+var _recheck: Array[CoverCandidate] = []
+const RECHECKS_PER_STEP: int = 3
+## Sitios que se miran por paso, preguntando o no.
+const RECHECK_LOOKS: int = 60
+var _footing := CoverFooting.new()
 ## Puestos de autor (CoverPoint), en orden de ID.
 var _authored: Array[CoverCandidate] = []
 ## candidate_id → clave de `_spot_cache` (solo sitios generados).
@@ -95,6 +101,8 @@ func collect(root: Node) -> void:
 ## cuerpo no está en él). Devuelve cuántas superficies añadió.
 func add_generated(map: RID) -> int:
 	_map = map
+	_footing.set_map(map)
+	_footing.prepare(_surfaces)
 	var added := 0
 	for pending in _pending_volumes:
 		if not is_instance_valid(pending["node"]) or not (pending["node"] as Node).is_inside_tree():
@@ -110,6 +118,7 @@ func _add_faces(volume: CoverVolume, owner_id: String) -> int:
 		face["owner_id"] = owner_id
 		face["volume"] = volume
 		_surfaces.append(face)
+		_footing.prepare([face] as Array[Dictionary])
 		added += 1
 	return added
 
@@ -135,6 +144,7 @@ func prune_dead() -> int:
 		var volume: Variant = face.get("volume")
 		if face.has("volume") and (not is_instance_valid(volume) or not (volume as Node).is_inside_tree()):
 			gone[face["surface_id"]] = true
+			_footing.remove(face["surface_id"])
 		else:
 			kept.append(face)
 	if gone.is_empty():
@@ -152,16 +162,35 @@ func prune_dead() -> int:
 
 ## F8-4: el navmesh cambió (cráter, brecha, escombro): los sitios que no caían en él se vuelven a mirar, y
 ## los ofrecidos que ya no caen en él (y nadie reserva) se quitan.
+## JUG-318: las respuestas nuevas se preparan en un hilo (CoverFooting) y al llegar se revisan los sitios.
 func navigation_changed() -> void:
+	if _map.is_valid():
+		_footing.navigation_changed(_surfaces)
+
+
+## JUG-318: llegaron las respuestas del navmesh nuevo.
+func _footing_changed() -> void:
 	for key: String in _spot_cache.keys():
 		if _spot_cache[key] == null:
 			_spot_cache.erase(key)
-	if not _map.is_valid():
-		return
-	for candidate in _candidates.duplicate():
-		if candidate.surface_id.is_empty() or not candidate.reserved_by.is_empty():
+	_recheck.clear()
+	for candidate in _candidates:
+		if not candidate.surface_id.is_empty() and candidate.reserved_by.is_empty():
+			_recheck.append(candidate)
+
+
+## Mira si los siguientes sitios ofrecidos siguen cayendo en el navmesh nuevo. Los que el hilo no respondió se preguntan,
+## de a `asks` por paso (0,45 ms cada uno).
+func _step_recheck(asks: int) -> void:
+	var looked := 0
+	while asks > 0 and looked < RECHECK_LOOKS and not _recheck.is_empty():
+		looked += 1
+		var candidate: CoverCandidate = _recheck.pop_back()
+		if not _by_id.has(candidate.candidate_id) or not candidate.reserved_by.is_empty():
 			continue
-		if GroundMath.reach_distance(NavigationServer3D.map_get_closest_point(_map, candidate.position), candidate.position) > NAVMESH_TOLERANCE:
+		if not _footing.knows(candidate.surface_id, candidate.position):
+			asks -= 1
+		if not _footing.holds({"surface_id": candidate.surface_id}, candidate.position):
 			remove(candidate.candidate_id)
 
 
@@ -372,7 +401,14 @@ func is_in_cover(soldier: Soldier) -> bool:
 		and GroundMath.reach_distance(soldier.global_position, candidate.position) <= LEAVE_DISTANCE
 
 
+func _exit_tree() -> void:
+	_footing.finish()
+
+
 func _physics_process(_delta: float) -> void:
+	if _footing.step():
+		_footing_changed()
+	_step_recheck(RECHECKS_PER_STEP)
 	if _clock == null or _clock.tick % MAINTENANCE_INTERVAL_TICKS != 0:
 		return
 	prune_dead()
@@ -476,7 +512,7 @@ func _spot(face: Dictionary, offset: float, row: int) -> CoverCandidate:
 			return cached
 	var depth: float = face["depths"][row]
 	var position: Vector3 = face["center"] + face["normal"] * depth + face["along"] * offset
-	if not _map.is_valid() or GroundMath.reach_distance(NavigationServer3D.map_get_closest_point(_map, position), position) > NAVMESH_TOLERANCE:
+	if not _footing.holds(face, position):
 		_spot_cache[key] = null
 		return null
 	var candidate := CoverCandidate.new()
@@ -485,7 +521,7 @@ func _spot(face: Dictionary, offset: float, row: int) -> CoverCandidate:
 	candidate.position = position
 	candidate.normal = face["normal"]
 	for peek in CoverVolume.peeks_for(face, offset, depth):
-		if GroundMath.reach_distance(NavigationServer3D.map_get_closest_point(_map, peek), peek) <= NAVMESH_TOLERANCE:
+		if _footing.holds(face, peek):
 			candidate.peek_positions.append(peek)
 	_add(candidate)
 	_spot_cache[key] = candidate

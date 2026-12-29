@@ -136,6 +136,9 @@ func build(map_data: MapData, collision: bool = false) -> void:
 	_rebuild_chunks()
 	_build_join_meshes()
 	queue_trenches()
+	# JUG-318: el primer hueco en el asfalto cargaba aquí su textura (20 ms en plena explosión).
+	if with_collision and map.roads.any(func(road: MapData.Road) -> bool: return road.kind == MapData.Road.KIND_ASPHALT):
+		_chunk_mesh()
 
 
 func _process(_delta: float) -> void:
@@ -163,7 +166,8 @@ func pending_scatter() -> int:
 func _exit_tree() -> void:
 	_drop_scatter()
 	for job in _damage_jobs:
-		WorkerThreadPool.wait_for_task_completion(job["task"])
+		if job.has("task"):
+			WorkerThreadPool.wait_for_task_completion(job["task"])
 	_damage_jobs.clear()
 	for job in _trench_jobs:
 		WorkerThreadPool.wait_for_task_completion(job["task"])
@@ -357,8 +361,8 @@ func _rebuild_trenches(wait: bool) -> void:
 				line = TrenchBand.polyline(road.points)
 			lines[line_key] = line
 			pieces.append({"line": line, "ramp_start": Trench.RAMP, "ramp_end": Trench.RAMP, "join": true,
-				"width": road.trench_floor_width(), "depth": road.trench_depth})
-			signature.append([line_key, road.trench_floor_width(), road.trench_depth])
+				"width": road.trench_floor_width(), "depth": road.trench_depth, "style": road.trench_style, "braced": road.trench_braced})
+			signature.append([line_key, road.trench_floor_width(), road.trench_depth, road.trench_style, road.trench_braced])
 	for item in map.objects:
 		if MapObjectBuilder.TRENCH_SHAPES.has(item.definition_id):
 			var ramps := MapObjectBuilder.trench_ramps(item)
@@ -407,7 +411,8 @@ func _rebuild_trenches(wait: bool) -> void:
 	var used_cache := {}
 	for joined in TrenchService.join_pieces(pieces):
 		serial += 1
-		var trench := Trench.create("ED-%d" % serial, joined["line"])
+		var trench := Trench.create("ED-%d" % serial, TrenchStyle.route(joined["line"], int(joined["style"])))
+		trench.style = int(joined["style"])
 		if trench.segment_count() < 1:
 			continue
 		trench.ramp_start = float(joined["ramp_start"])
@@ -416,7 +421,7 @@ func _rebuild_trenches(wait: bool) -> void:
 		trench.depth = clampf(float(joined.get("depth", Trench.DEPTH)), Trench.MIN_DEPTH, Trench.DEPTH)
 		trench.author = true
 		trench.dig_all()
-		var base := "%s|%.3f|%.3f" % [trench.points, trench.width, trench.depth]
+		var base := "%s|%.3f|%.3f|%d" % [trench.points, trench.width, trench.depth, trench.style]
 		var cached: Dictionary = _blocked_cache.get(base, {})
 		if cached.is_empty():
 			cached = {"cells": obstacles.cells_of_trench(trench), "sig": 0, "gone": PackedByteArray()}
@@ -429,6 +434,10 @@ func _rebuild_trenches(wait: bool) -> void:
 			trench.gone = (cached["gone"] as PackedByteArray).duplicate()
 		used_cache[base] = cached
 		trench.set_meta(&"obstacle_base", base)
+		# JUG-320: ya reforzada.
+		if bool(joined.get("braced", false)):
+			for k in trench.section_count():
+				trench.add_brace(k, 1.0)
 		editor_trenches.append(trench)
 	_blocked_cache = used_cache
 	_finish_trench_rebuild(wait, houses)
@@ -438,17 +447,19 @@ func _rebuild_trenches(wait: bool) -> void:
 func _finish_trench_rebuild(wait: bool, houses: Array[Dictionary]) -> void:
 	trench_cutouts.clear()
 	for trench in editor_trenches:
-		for rect in TrenchService.rects_of(trench):
-			trench_cutouts.append(rect["cut"])
+		for index in TrenchChunk.count_of(trench):
+			for cut: Dictionary in TrenchChunk.cuts_of(trench, index)["cut"]:
+				trench_cutouts.append(cut)
 	var keys := _trench_keys(editor_trenches, houses)
 	# JUG-188: solo se guardan las líneas de las trincheras de ahora, en su revisión de ahora.
 	var live := {}
 	for trench in editor_trenches:
-		var line_key := Vector2i(trench.get_instance_id(), trench.revision)
+		var line_key := [trench.get_instance_id(), trench.revision, hash(trench.gone)]
 		if _line_cache.has(line_key):
 			live[line_key] = _line_cache[line_key]
 	_line_cache = live
 	var wanted := {}
+	var ground: MapData = null
 	for n in editor_trenches.size():
 		var key: String = keys[n]
 		wanted[key] = true
@@ -456,14 +467,24 @@ func _finish_trench_rebuild(wait: bool, houses: Array[Dictionary]) -> void:
 			continue
 		if _trench_jobs.any(func(job: Dictionary) -> bool: return job["key"] == key):
 			continue
-		var context := TrenchShape.prepare(map, editor_trenches[n], editor_trenches, houses, _line_cache)
+		# JUG-319: en un hilo, con copia del terreno (el pincel lo sigue cambiando).
+		if ground == null:
+			ground = map
+			if not wait:
+				ground = MapData.new()
+				ground.size_m = map.size_m
+				ground.heights = map.heights.duplicate()
+		var context := TrenchShape.prepare(ground, editor_trenches[n], editor_trenches, houses, _line_cache)
 		var result := {}
 		var job := {"key": key, "name": editor_trenches[n].trench_id, "result": result, "task": -1}
+		var material := TrenchService.trench_material(editor_trenches[n].style)
 		if wait:
-			result.merge(TrenchShape.build_prepared(context))
+			result["mesh"] = TrenchShape.make_mesh(TrenchShape.build_prepared(context), material)
 			_add_trench_view(job)
 		else:
-			job["task"] = WorkerThreadPool.add_task(func() -> void: result.merge(TrenchShape.build_prepared(context)))
+			# JUG-319: la malla también en el hilo.
+			job["task"] = WorkerThreadPool.add_task(func() -> void:
+				result["mesh"] = TrenchShape.make_mesh(TrenchShape.build_prepared(context), material))
 			_trench_jobs.append(job)
 	if wait:
 		finish_trench_builds()
@@ -480,8 +501,8 @@ func _trench_keys(list: Array[Trench], houses: Array[Dictionary]) -> PackedStrin
 	var own := PackedStringArray()
 	var boxes: Array[Rect2] = []
 	for trench in list:
-		own.append("%s|%s|%s|%.3f|%.3f|%.3f|%.3f" % [trench.points, trench.gone, trench.dug, trench.ramp_start, trench.ramp_end,
-			trench.width, trench.depth])
+		own.append("%s|%s|%s|%.3f|%.3f|%.3f|%.3f|%d" % [trench.points, trench.gone, trench.dug, trench.ramp_start, trench.ramp_end,
+			trench.width, trench.depth, trench.style])
 		var box := Rect2(Vector2(trench.points[0].x, trench.points[0].z), Vector2.ZERO)
 		for point in trench.points:
 			box = box.expand(Vector2(point.x, point.z))
@@ -508,7 +529,7 @@ func _add_trench_view(job: Dictionary) -> void:
 	var result: Dictionary = job["result"]
 	if result.is_empty():
 		return
-	var mesh := TrenchShape.make_mesh(result, TrenchService.shared_earth_material())
+	var mesh: ArrayMesh = result.get("mesh")
 	if mesh == null:
 		return
 	var view := MeshInstance3D.new()
@@ -787,13 +808,15 @@ func _add_damage(damage: Vector4, reach: float) -> Array[String]:
 		if info.is_empty() or only.is_empty():
 			only.clear()
 		if later and not only.is_empty():
-			_start_damage_job(id, only, rect)
+			# JUG-318: un trabajo por tramo: cada uno se pone en un paso distinto (3 ms cada uno).
+			for k in only:
+				_start_damage_job(id, [k] as Array[int], rect)
 		else:
 			_rebuild_one(id, only)
 	if later:
-		if _damage_jobs.is_empty():
-			_rebuild_chunks(rect)
-			_build_join_meshes(rect)
+		_damage_jobs.append({"chunks": true, "rect": rect, "due": Engine.get_physics_frames() + DAMAGE_DELAY_FRAMES})
+		_start_join_jobs(rect)
+		set_physics_process(true)
 		return hit
 	_rebuild_chunks(rect)
 	_build_join_meshes(rect)
@@ -807,9 +830,7 @@ func _start_damage_job(road_id: String, only: Array[int], rect: Rect2) -> void:
 		return
 	var near := _damages_near(road)
 	var footprint := _footprint_for(road)
-	var ground := MapData.new()
-	ground.size_m = map.size_m
-	ground.heights = map.heights
+	var ground := _ground_copy()
 	var holder: Array = []
 	var job := {"road_id": road_id, "only": only, "near": near, "result": holder, "rect": rect,
 		"due": Engine.get_physics_frames() + DAMAGE_DELAY_FRAMES}
@@ -819,33 +840,56 @@ func _start_damage_job(road_id: String, only: Array[int], rect: Rect2) -> void:
 	set_physics_process(true)
 
 
+func _ground_copy() -> MapData:
+	var ground := MapData.new()
+	ground.size_m = map.size_m
+	ground.heights = map.heights
+	return ground
+
+
+## JUG-318: las uniones que toca el daño se arman en otro hilo (10 ms) y se ponen de a una por paso.
+func _start_join_jobs(rect: Rect2) -> void:
+	var ground := _ground_copy()
+	var holes := _hole_list()
+	for k in joins.size():
+		if not _join_touches(joins[k], rect):
+			continue
+		var join := joins[k]
+		var holder: Array = []
+		_damage_jobs.append({"join": k, "of": join, "result": holder, "due": Engine.get_physics_frames() + DAMAGE_DELAY_FRAMES,
+			"task": WorkerThreadPool.add_task(func() -> void: holder.append_array(_build_join(ground, join, holes)))})
+
+
 func _physics_process(_delta: float) -> void:
 	if _damage_jobs.is_empty():
 		set_physics_process(false)
 		return
-	var now := Engine.get_physics_frames()
-	var applied := false
-	var rect := Rect2()
-	while not _damage_jobs.is_empty() and int(_damage_jobs[0]["due"]) <= now:
-		var job: Dictionary = _damage_jobs.pop_front()
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-		var holder: Array = job["result"]
-		if holder.is_empty():
-			continue
-		_rebuild_one(job["road_id"], job["only"], false, true, holder[0], job["near"])
-		rect = job["rect"] if not applied else rect.merge(job["rect"])
-		applied = true
-	if applied:
-		_rebuild_chunks(rect)
-		_build_join_meshes(rect)
+	if int(_damage_jobs[0]["due"]) > Engine.get_physics_frames():
+		return
+	# JUG-318: una cosa por paso (un tramo, los trozos sueltos o una unión); todo junto costaba 20–30 ms.
+	_apply_damage_job(_damage_jobs.pop_front())
+
+
+func _apply_damage_job(job: Dictionary) -> void:
+	if job.has("chunks"):
+		_rebuild_chunks(job["rect"])
+		return
+	WorkerThreadPool.wait_for_task_completion(job["task"])
+	var holder: Array = job["result"]
+	if holder.is_empty():
+		return
+	if job.has("join"):
+		# Si las uniones cambiaron mientras tanto, ya se armaron de nuevo.
+		if int(job["join"]) < joins.size() and joins[job["join"]] == job["of"]:
+			_place_join(job["join"], holder[0], holder[1])
+		return
+	_rebuild_one(job["road_id"], job["only"], false, true, holder[0], job["near"])
 
 
 ## Aplica ya los tramos rotos pendientes (pruebas, guardar la partida).
 func finish_damage() -> void:
-	for job in _damage_jobs:
-		job["due"] = 0
-	if not _damage_jobs.is_empty():
-		_physics_process(0.0)
+	while not _damage_jobs.is_empty():
+		_apply_damage_job(_damage_jobs.pop_front())
 
 
 func pending_damage() -> int:
@@ -1602,56 +1646,78 @@ func _build_join_meshes(only: Rect2 = Rect2()) -> void:
 		_joins_node = Node3D.new()
 		_joins_node.name = "Joins"
 		add_child(_joins_node)
+	var holes := _hole_list()
+	for k in joins.size():
+		if partial and not _join_touches(joins[k], only):
+			continue
+		var built := _build_join(map, joins[k], holes)
+		_place_join(k, built[0], built[1])
+
+
+func _hole_list() -> Array[Vector3]:
 	var holes: Array[Vector3] = []
 	for d in damages:
 		if d.w >= 0.5:
 			holes.append(Vector3(d.x, d.y, d.z * RoadBuilder.HOLE_FACTOR))
-	for k in joins.size():
-		var join := joins[k]
-		if partial:
-			var box := Rect2(join.polygon[0], Vector2.ZERO)
-			for q in join.polygon:
-				box = box.expand(q)
-			if not box.grow(join.through.shoulder + 1.0).intersects(only):
-				continue
-			for old_name: String in ["Join%d" % k, "JoinShoulder%d" % k, "JoinCollision%d" % k]:
-				var old := _joins_node.get_node_or_null(old_name)
-				if old != null:
-					_joins_node.remove_child(old)
-					old.queue_free()
-		var main := join.through
-		var thickness := maxf(_thickness(join.through), _thickness(join.joining))
-		var built := RoadJoins.build_mesh(map, join, thickness, main.width, holes)
-		if built[0] == null:
-			continue
-		var piece := MeshInstance3D.new()
-		piece.name = "Join%d" % k
-		piece.mesh = built[0]
-		piece.material_override = _join_material(main)
-		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_joins_node.add_child(piece)
-		# JUG-163: banquina por los bordes sueltos (arcos y cuña del codo), la del que pasa.
-		var shoulder_width := maxf(main.shoulder, join.joining.shoulder)
-		var shoulder := RoadJoins.build_shoulder(map, join, shoulder_width)
-		if shoulder != null:
-			var strip := MeshInstance3D.new()
-			strip.name = "JoinShoulder%d" % k
-			strip.mesh = shoulder
-			strip.material_override = _shoulder_material(main if main.shoulder > 0.05 else join.joining)
-			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_joins_node.add_child(strip)
-		if with_collision:
-			var body := StaticBody3D.new()
-			body.name = "JoinCollision%d" % k
-			body.collision_layer = WORLD_LAYER
-			body.collision_mask = 0
-			var shape := ConcavePolygonShape3D.new()
-			shape.backface_collision = true
-			shape.set_faces(built[1])
-			var collider := CollisionShape3D.new()
-			collider.shape = shape
-			body.add_child(collider)
-			_joins_node.add_child(body)
+	return holes
+
+
+static func _join_touches(join: RoadJoins.Join, rect: Rect2) -> bool:
+	var box := Rect2(join.polygon[0], Vector2.ZERO)
+	for q in join.polygon:
+		box = box.expand(q)
+	return box.grow(join.through.shoulder + 1.0).intersects(rect)
+
+
+## [[malla, caras], banquina] de una unión. Vale en otro hilo (con una copia de las alturas).
+static func _build_join(ground: MapData, join: RoadJoins.Join, holes: Array[Vector3]) -> Array:
+	var thickness := maxf(_thickness(join.through), _thickness(join.joining))
+	# JUG-163: banquina por los bordes sueltos (arcos y cuña del codo), la del que pasa.
+	var shoulder_width := maxf(join.through.shoulder, join.joining.shoulder)
+	return [RoadJoins.build_mesh(ground, join, thickness, join.through.width, holes),
+		RoadJoins.build_shoulder(ground, join, shoulder_width)]
+
+
+## Pone la unión `k` ya armada en lugar de la que había.
+func _place_join(k: int, built: Array, shoulder: ArrayMesh) -> void:
+	var join := joins[k]
+	if _joins_node == null:
+		_joins_node = Node3D.new()
+		_joins_node.name = "Joins"
+		add_child(_joins_node)
+	for old_name: String in ["Join%d" % k, "JoinShoulder%d" % k, "JoinCollision%d" % k]:
+		var old := _joins_node.get_node_or_null(old_name)
+		if old != null:
+			_joins_node.remove_child(old)
+			old.queue_free()
+	if built[0] == null:
+		return
+	var main := join.through
+	var piece := MeshInstance3D.new()
+	piece.name = "Join%d" % k
+	piece.mesh = built[0]
+	piece.material_override = _join_material(main)
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_joins_node.add_child(piece)
+	if shoulder != null:
+		var strip := MeshInstance3D.new()
+		strip.name = "JoinShoulder%d" % k
+		strip.mesh = shoulder
+		strip.material_override = _shoulder_material(main if main.shoulder > 0.05 else join.joining)
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_joins_node.add_child(strip)
+	if with_collision:
+		var body := StaticBody3D.new()
+		body.name = "JoinCollision%d" % k
+		body.collision_layer = WORLD_LAYER
+		body.collision_mask = 0
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(built[1])
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		body.add_child(collider)
+		_joins_node.add_child(body)
 
 
 static func _thickness(road: MapData.Road) -> float:

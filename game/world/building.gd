@@ -107,6 +107,13 @@ class Portal:
 const HIDDEN_HEIGHT: float = 20.0
 
 @export var building_id: String = ""
+## JUG-320: cuántos soldados caben (0: los que entren). CommandDispatcher no manda a más.
+var capacity: int = 0
+## JUG-320: bando que lo construyó durante la batalla: entra sin despejarlo (RoomClearing), salvo que se le pida.
+var home_faction: String = ""
+## JUG-320: sitios donde se paran los que se agrupan en una habitación (en el marco del edificio), en el orden en que se llenan;
+## sin ellos, GatherPlanner los busca en una rejilla.
+var room_spots: Dictionary = {} # room_id -> PackedVector3Array
 var revision: int = 0
 var _rooms: Dictionary = {} # room_id -> Room
 var _room_order: Array[String] = []

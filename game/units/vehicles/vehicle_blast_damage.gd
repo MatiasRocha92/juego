@@ -19,11 +19,20 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var _explosions: ExplosionService
 ## JUG-226: dibujo de daños del mapa (VehicleDamageEffects) que se pasa a cada vehículo registrado.
 var effects: Node
-## JUG-226: esquirlas que tocaron vehículos en la última explosión (pruebas).
+## JUG-226: esquirlas que tocaron vehículos en la última explosión (pruebas). Con `spread`, sube mientras se resuelven.
 var last_fragment_hits: int = 0
+## JUG-318: las esquirlas sobre los vehículos se resuelven de a FRAGMENTS_PER_STEP por paso de física, en orden (la
+## partida); apagado, todas en la misma llamada (las pruebas miran el daño enseguida; lo apaga run_tests).
+static var spread: bool = true
+const FRAGMENTS_PER_STEP: int = 2
+## Con más que estas en espera (una andanada) van el doble por paso.
+const FRAGMENTS_CROWDED: int = 60
+## Rayos en espera: [VehicleDamageModel, origen, punto, explosivo, esquirlas que vale, quién disparó].
+var _fragments: Array = []
 
 
 func setup(explosions: ExplosionService) -> void:
+	set_physics_process(false)
 	_explosions = explosions
 	if explosions != null:
 		explosions.exploded.connect(_on_exploded)
@@ -62,6 +71,38 @@ func set_effects(node: Node) -> void:
 		_wire(vehicle)
 
 
+func _physics_process(_delta: float) -> void:
+	var count := FRAGMENTS_PER_STEP * (2 if _fragments.size() > FRAGMENTS_CROWDED else 1)
+	while count > 0 and not _fragments.is_empty():
+		if _resolve_next():
+			count -= 1
+	if _fragments.is_empty():
+		set_physics_process(false)
+
+
+## Resuelve la siguiente esquirla en espera. Devuelve si costó algo (el vehículo sigue ahí).
+func _resolve_next() -> bool:
+	var f: Array = _fragments.pop_front()
+	if not is_instance_valid(f[0]):
+		return false
+	var model := f[0] as VehicleDamageModel
+	if not is_instance_valid(model.vehicle) or not model.vehicle.is_inside_tree():
+		return false
+	if model.resolve_fragment(f[1], f[2], f[3], f[4], f[5]):
+		last_fragment_hits += 1
+	return true
+
+
+## Resuelve ya todas las esquirlas en espera (guardar la partida, pruebas).
+func finish_fragments() -> void:
+	while not _fragments.is_empty():
+		_resolve_next()
+
+
+func pending_fragments() -> int:
+	return _fragments.size()
+
+
 func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	if report.definition == null:
 		return
@@ -74,7 +115,9 @@ func apply_to_damage_models(origin: Vector3, definition: ExplosiveDefinition, so
 	last_fragment_hits = 0
 	for vehicle in vehicles:
 		if is_instance_valid(vehicle) and vehicle.is_inside_tree() and vehicle.damage_model != null:
-			last_fragment_hits += vehicle.damage_model.apply_explosion(origin, definition, source_id)
+			last_fragment_hits += vehicle.damage_model.apply_explosion(origin, definition, source_id, _fragments if spread else null)
+	if not _fragments.is_empty():
+		set_physics_process(true)
 	return last_fragment_hits
 
 

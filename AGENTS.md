@@ -10,7 +10,7 @@ Seguir `docs/10-metodologia-de-trabajo.md` para selección de contexto, tarjetas
 
 ## Antes de editar
 
-1. Leer `docs/ESTADO.md`, `docs/DECISIONES.md` y la tarjeta activa.
+1. Leer `docs/CONTINUAR.md`, el bloque vigente de `docs/ESTADO.md` y la tarjeta activa. `docs/DECISIONES.md`, `docs/CONTRATOS.md` y `docs/historial/` son de consulta: buscar con Grep el ID, módulo o clase que haga falta, sin leerlos enteros. Las decisiones viejas (D004, D024–D599) están en `docs/historial/DECISIONES.md` y siguen vigentes.
 2. Inspeccionar archivos existentes, versión real del motor y cambios del usuario.
 3. Determinar el hito autorizado y siguiente incremento a partir del encargo y estado vigente; no pedir confirmación si la autorización ya existe.
 4. Mantener el alcance de la tarjeta. Si falta una definición rutinaria, elegir una opción coherente, documentarla y continuar.
@@ -47,6 +47,8 @@ Antes de conectar módulos identificar quién escribe cada estado y quién cance
 Ante un bug, reproducir en la escena mínima, corregir causa y añadir una regresión útil cuando corresponda. No hacer refactors generales por estilo ni reescribir módulos que ya pasaron aceptación sin motivo.
 
 Usar geometría provisional hasta aprobar gameplay. Conservar licencias y origen de assets. No publicar, comprar ni instalar dependencias ajenas al entorno necesario sin autorización correspondiente.
+
+Mantener cortos los documentos vivos: `docs/ESTADO.md` conserva los cinco avances más nuevos y `docs/REANUDAR.md` el bloque vigente; al agregar uno, pasar el más viejo sin cambios al principio de `docs/historial/`, debajo del encabezado (los enlaces relativos llevan `../`). No borrar historia. Al cerrar una conversación, reescribir `docs/CONTINUAR.md`.
 
 Al retomar una sesión, contrastar ESTADO con código y cambios del usuario. Registrar decisiones nuevas con ID, motivo e impacto. Mantener `docs/CONTRATOS.md` como índice del código real y `docs/REANUDAR.md` cuando quede trabajo a medias. No duplicar especificaciones ni ocultar contradicciones. Resolver decisiones rutinarias reversibles y continuar dentro del alcance autorizado.
 

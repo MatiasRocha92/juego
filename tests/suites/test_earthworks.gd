@@ -248,8 +248,13 @@ func _check_shovel(lab: MapLab, zigzag: Trench, shallow: Trench, pit: Trench, so
 				var p := center + basis * x + across * z
 				var at := Vector3(p.x, 0, p.y)
 				if not is_finite(_ray_y(space, at)):
-					holes += 1
-					if not first_hole.is_finite():
+					# JUG-319: un rayo justo por la arista entre dos mallas puede no tocar ninguna; es un hueco si también falta al lado.
+					var open := false
+					for r: Vector3 in [Vector3(0.004, 0, 0), Vector3(-0.004, 0, 0), Vector3(0, 0, 0.004), Vector3(0, 0, -0.004)]:
+						open = open or not is_finite(_ray_y(space, at + r))
+					if open:
+						holes += 1
+					if open and not first_hole.is_finite():
 						first_hole = at
 				points += 1
 				z += step

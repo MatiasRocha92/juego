@@ -3,6 +3,7 @@ extends SceneTree
 ## JUG-316: la hora del día. Con ventana:
 ##   Godot --resolution 1280x720 --fixed-fps 60 --path . --script res://tools/capture_day_cycle.gd -- <carpeta> <modo>
 ## Modos: `horas` (el mismo campo a doce horas), `bajo` (cámara al ras hacia el horizonte), `art` (un 155 mm a las 0:30), `humo` (humo de día, al atardecer y de noche),
+## `luz` (JUG-317: un 155 mm junto a una casa, un vehículo y soldados, con la cámara cerca; tercer argumento: hora; cuarto: forma de la explosión),
 ## `mira` (cámara de día, térmica y nocturna del artillero a tres horas), `panel` (el panel de la hora), `medida` (costo de mover la hora; sin --fixed-fps).
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
@@ -62,6 +63,67 @@ func _run() -> void:
 				await _wait(at - last)
 				last = at
 				await _shot()
+		"luz":
+			day.set_hour(float(args[2]) if args.size() > 2 else 0.5)
+			ExplosionEffect.forced_style = int(args[3]) if args.size() > 3 else 0
+			_lab.vehicle_force.vehicles[1].place_on_ground(_lab.map.on_ground(Vector3(9, 0, -17)), 0.8)
+			for i in _lab.units.size():
+				_lab.units[i].global_position = _lab.map.on_ground(Vector3(-14 + i * 1.6, 0, 1.0 + (i % 3) * 1.5))
+			var eye := Camera3D.new()
+			root.add_child(eye)
+			eye.look_at_from_position(Vector3(13, 7, 7), Vector3(-1.5, 4.0, -14))
+			eye.current = true
+			await _frames(30)
+			_lab.explosions.detonate(A155, _lab.map.on_ground(Vector3(0, 0, -14)))
+			var since := 0.0
+			for at: float in [0.017, 0.05, 0.12, 0.25, 0.45, 0.7, 1.0, 1.6]:
+				await _wait(at - since)
+				since = at
+				await _shot()
+		"blanco":
+			# JUG-317: humo blanco ya abierto junto a un 155 mm: alumbrado por el fuego nunca se ve blanco.
+			day.set_hour(float(args[2]) if args.size() > 2 else 0.5)
+			var eye := Camera3D.new()
+			root.add_child(eye)
+			eye.look_at_from_position(Vector3(17, 9, 12), Vector3(-1.5, 4.0, -14))
+			eye.current = true
+			_lab.explosions.smoke.add_smoke_grenade(_lab.map.on_ground(Vector3(-5, 0, -8)), 30.0)
+			await _wait(9.0)
+			await _shot()
+			ExplosionEffect.forced_style = 0
+			_lab.explosions.detonate(A155, _lab.map.on_ground(Vector3(0, 0, -14)))
+			var since := 0.0
+			for at: float in [0.03, 0.12, 0.25, 0.45, 0.7, 1.0, 1.6]:
+				await _wait(at - since)
+				since = at
+				await _shot()
+		"costo":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+			for what: Array in [[0.5, true], [0.5, false], [0.5, false], [0.5, true], [0.5, true], [0.5, false], [0.5, false], [0.5, true]]:
+				day.set_hour(what[0])
+				FireGlow.enabled = what[1]
+				ExplosionEffect.night_reach = 0.7 if what[1] else 0.0
+				await _wait(3.0)
+				var times := PackedFloat32Array()
+				var card := PackedFloat32Array()
+				for k in 4:
+					_lab.explosions.detonate(A155, _lab.map.on_ground(Vector3(-24 + k * 13, 0, -26)))
+				var began := Time.get_ticks_usec()
+				var last := began
+				while Time.get_ticks_usec() - began < 1_300_000:
+					await process_frame
+					var now := Time.get_ticks_usec()
+					times.append((now - last) / 1000.0)
+					last = now
+					card.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+				times.sort()
+				card.sort()
+				@warning_ignore("integer_division")
+				print("[HORA] %.1f h, luz nueva %s: cuadro mediana %.2f ms, p95 %.2f, peor %.2f; placa mediana %.2f, p95 %.2f" % [what[0], what[1], times[times.size() / 2], times[int(times.size() * 0.95)], times[-1], card[card.size() / 2], card[int(card.size() * 0.95)]])
+				await _wait(2.5)
+			quit()
+			return
 		"humo":
 			for hour: float in [11.4, 19.7, 20.6, 0.5]:
 				day.set_hour(hour)

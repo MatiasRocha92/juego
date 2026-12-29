@@ -24,6 +24,7 @@ layout(set = 0, binding = 9, std430) restrict readonly buffer Chunks {
 // JUG-125 (D319): luz precalculada por celda: r, cuánta luz del sol llega (sombra de la nube); g, cuánta
 // del cielo. El dibujo la lee una vez por muestra en vez de recorrer la nube hacia el sol en cada píxel.
 // JUG-128: b, resplandor del fuego cercano (ilumina por dentro el polvo y el hollín que lo envuelven).
+// JUG-317: a, luz de los fuegos de las explosiones que atraviesa el humo hasta la celda (FireGlow).
 layout(set = 0, binding = 10, rgba16f) uniform image3D light_tex;
 // JUG-128 (D322): todas las inyecciones de un paso en una sola pasada (antes, una pasada por la rejilla
 // entera por cada una). Tres vec4 por inyección, con el mismo significado que a, b y c de MODE_INJECT.
@@ -672,7 +673,33 @@ void main() {
 			glow += max(sample_sca(here + dirs[k] * (1.0 / h), vec4(0.0)).g - 1.0, 0.0) * 0.6;
 			glow += max(sample_sca(here + dirs[k] * (2.0 / h), vec4(0.0)).g - 1.0, 0.0) * 0.3;
 		}
-		imageStore(light_tex, p, vec4(exp(-depth * 0.9), sky, glow / 3.0, 0.0));
+		// JUG-317: b.w fuegos, desde el lugar a.w del búfer: rec[0] = punto y alcance (celdas), rec[1] = fuerza y media
+		// distancia (m). El humo del medio la tapa menos que al sol (FIRE_THROUGH): dentro de la nube la luz rebota.
+		float through = 0.0;
+		const float FIRE_THROUGH = 0.07;
+		const int FIRE_STEPS = 6;
+		for (int k = 0; k < int(pc.b.w); k++) {
+			int at = (int(pc.a.w) + k) * 4;
+			vec4 fire = injects.rec[at];
+			vec4 power = injects.rec[at + 1];
+			vec3 away = fire.xyz - here;
+			float cells = length(away);
+			if (cells >= fire.w) continue;
+			float left = 1.0 - (cells / fire.w) * (cells / fire.w);
+			float m = cells * h;
+			float bright = power.x * left * left / (1.0 + (m * m) / (power.y * power.y));
+			if (bright < 0.004) continue;
+			float block = 0.0;
+			float len = m / float(FIRE_STEPS);
+			for (int s = 0; s < FIRE_STEPS; s++) {
+				ivec3 qi = ivec3(floor(here + away * ((float(s) + 0.5) / float(FIRE_STEPS))));
+				if (!inside(qi)) continue;
+				vec4 g = sca_cur(qi);
+				block += (g.r * ext.x + g.a * ext.y + g.b * ext.z) * len;
+			}
+			through += bright * exp(-block * FIRE_THROUGH);
+		}
+		imageStore(light_tex, p, vec4(exp(-depth * 0.9), sky, glow / 3.0, through));
 		return;
 	}
 

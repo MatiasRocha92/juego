@@ -490,7 +490,9 @@ func _kill(profile: ArmorPenetration, result: Dictionary) -> void:
 
 ## Explosión de `definition` en `origin` (mundo) cerca de este vehículo: onda sobre piezas externas, perforación
 ## por contacto y esquirlas en su punto real. Devuelve cuántos rayos de esquirla tocaron el vehículo.
-func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id: String = "") -> int:
+## JUG-318: con `later`, los rayos de esquirla no se resuelven aquí: se añaden a esa lista y VehicleBlastDamage los
+## resuelve en los pasos siguientes (cada uno cuesta 0,6 ms; un 155 junto a tres vehículos, 20 ms).
+func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id: String = "", later: Variant = null) -> int:
 	if definition == null or not layout.valid or definition.charge_kg <= 0.0:
 		return 0
 	var center := vehicle.global_transform * Vector3(0.0, 1.2, 0.0)
@@ -546,19 +548,29 @@ func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id
 	for i in rays:
 		var aim := vehicle.global_transform * Vector3(_rng.randf_range(-1.6, 1.6), _rng.randf_range(0.4, 2.6),
 			_rng.randf_range(-3.1, 3.1))
-		var dir := (aim - origin).normalized()
-		_ray.from = origin
-		_ray.to = origin + dir * definition.fragment_range
-		var fragment_hit := space.intersect_ray(_ray)
-		if fragment_hit.is_empty() or TrackedVehicle.of_collider(fragment_hit["collider"]) != vehicle:
-			continue
-		var reach := origin.distance_to(fragment_hit["position"])
-		var profile := ArmorPenetration.for_fragments(definition.charge_kg, reach, definition.fragment_range, definition.fragment_damage)
 		# Cada rayo vale por varias esquirlas sobre las piezas externas.
-		profile.external_damage *= maxf(1.0, expected / maxf(rays, 1))
-		resolve_ray_hit(fragment_hit, dir, profile, reach, source_id)
-		touched += 1
+		var share := maxf(1.0, expected / maxf(rays, 1))
+		if later is Array:
+			(later as Array).append([self, origin, aim, definition, share, source_id])
+		elif resolve_fragment(origin, aim, definition, share, source_id):
+			touched += 1
 	return touched
+
+
+## Un rayo de esquirla de la explosión en `origin` hacia `aim` (mundo). Devuelve si tocó este vehículo.
+func resolve_fragment(origin: Vector3, aim: Vector3, definition: ExplosiveDefinition, share: float, source_id: String) -> bool:
+	var dir := (aim - origin).normalized()
+	_ray.from = origin
+	_ray.to = origin + dir * definition.fragment_range
+	_ray.exclude = []
+	var hit := vehicle.get_world_3d().direct_space_state.intersect_ray(_ray)
+	if hit.is_empty() or TrackedVehicle.of_collider(hit["collider"]) != vehicle:
+		return false
+	var reach := origin.distance_to(hit["position"])
+	var profile := ArmorPenetration.for_fragments(definition.charge_kg, reach, definition.fragment_range, definition.fragment_damage)
+	profile.external_damage *= share
+	resolve_ray_hit(hit, dir, profile, reach, source_id)
+	return true
 
 
 # --- Paso ----------------------------------------------------------------------------------

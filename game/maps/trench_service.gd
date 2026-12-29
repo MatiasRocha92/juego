@@ -33,6 +33,11 @@ extends Node
 ##   Lo planeado sin empezar también se desgasta y se quita del plan (sin cráter propio).
 ##   Quien estaba de pie en esa tira queda sobre el suelo nuevo (desplazamiento vertical acotado, no fuera
 ##   de la zona). Sin tiras, la trinchera se quita (`trench_destroyed`).
+## - JUG-319 (D633): cada trinchera va en trozos de TrenchShape.CHUNK m, cada uno con su cuerpo, su malla, sus coberturas,
+##   sus enlaces y lo que lleva encima (TrenchChunk, TrenchDressing). Un cambio marca solo los trozos que toca y los de las
+##   vecinas que se juntan ahí (`_dirty`). La tanda se arma en los hilos de trabajo; cuando está entera, en un mismo paso
+##   cambian las mallas y los recortes del terreno (`_apply_visuals`) y en los siguientes, de a poco (APPLY_BUDGET_USEC),
+##   lo que choca, las coberturas y los enlaces (`_queue`); al terminar, una sola vuelta a la navegación.
 ## - Al cambiar la geometría de una trinchera, los soldados que están en ella vuelven a buscar el suelo
 ##   (Soldier.ground_changed): bajan con lo que se cava.
 
@@ -42,6 +47,8 @@ signal trench_changed(trench: Trench)
 ## rehace solo esa zona: antes se rehacía la trinchera entera tras cada bomba.
 signal geometry_changed(box: AABB)
 signal trench_destroyed(trench: Trench)
+## JUG-320: cedió una pared reforzada de la tira `k` (`left`: la izquierda).
+signal brace_broken(trench: Trench, k: int, left: bool)
 signal navigation_dirty
 
 const SAMPLE: float = 0.5
@@ -84,6 +91,9 @@ const PLAN_LIFT: float = 0.06
 ## Piezas más cortas que esto no se construyen (m).
 const MIN_PIECE: float = 0.4
 ## JUG-176 (D391): trepar fuera de la trinchera.
+## JUG-319: lo que se gasta por paso en poner colisiones, coberturas y enlaces (µs).
+const APPLY_BUDGET_USEC: int = 2000
+const GRID_CELL: float = 8.0
 const CLIMB_SPACING: float = 3.0
 const CLIMB_SECONDS: float = 2.0
 const CLIMB_COST: float = 8.0
@@ -94,10 +104,14 @@ const CLIMB_HALF_SPAN: float = 0.4
 const JOIN_DISTANCE: float = 0.75
 ## Una punta que cae a menos de top_half() + esto de otra trinchera (sobre su banda con el parapeto) se mete en
 ## ella: se lleva hasta su eje, sin rampa.
-const TEE_MARGIN: float = Trench.BERM_WIDTH
+const TEE_MARGIN: float = 1.1
 
 ## JUG-269: veces que un vehículo derrumbó un borde (pruebas).
 var edge_crumbles: int = 0
+## JUG-319: la tierra suelta que cae adentro (null: ninguna, como en las pruebas sin escena).
+var litter: TrenchLitter
+## Lo sólido para el humo y la tierra que salta: se le avisa de cada trozo nuevo (SolidField.register_heights).
+var solids: SolidField
 var trenches: Array[Trench] = []
 ## Si está, las paredes de las trincheras son coberturas.
 var cover: CoverService
@@ -113,28 +127,35 @@ var _map: MapData
 var _terrain: MapTerrain
 var _root: Node3D
 var _base_cutouts: Array[Dictionary] = []
-var _bodies: Dictionary = {} # trench_id -> StaticBody3D
-var _dirty: Dictionary = {} # Trench -> true
+var _bodies: Dictionary = {} # "trench_id:trozo" -> StaticBody3D
+var _dirty: Dictionary = {} # Trench -> {trozo: true}
+## Lo puesto de cada trozo: "trench_id:trozo" -> {trench, index, body, mesh, collider, views, cover, links, volumes, nodes}.
+var _parts: Dictionary = {}
+## La tanda que se está armando en los hilos ({} si no hay): {items, results, contexts, task, group}.
+var _batch: Dictionary = {}
+## Trozos ya a la vista que esperan su colisión, coberturas y enlaces: "trench_id:trozo" -> resultado.
+var _queue: Dictionary = {}
+var _boxes: Dictionary = {} # trench_id -> Array[Rect2], uno por trozo
+var _line_cache: Dictionary = {}
+var _touched: Dictionary = {}
+var _boot: bool = true
+var _cover_serial: int = 0
+## Casillas de GRID_CELL m -> [{grid, body}] para buscar el suelo de un punto sin mirar todas las trincheras.
+var _grid_cells: Dictionary = {}
+var _grids_stale: bool = true
 var _serial: int = 0
-var _material: ShaderMaterial
 static var _shared_material: ShaderMaterial
 var _plan_material: StandardMaterial3D
 var _plans: Dictionary = {} # trench_id -> MeshInstance3D
 var _craters: CraterService
 ## Tiras desaparecidas que aún esperan su cráter: [{trench_id, k, point}].
 var _pending_gone: Array[Dictionary] = []
-var _cut_signature: String = ""
-## JUG-176: cajas de las trincheras quitadas desde el último paso (las cercanas se rehacen).
-var _removed_boxes: Array[Rect2] = []
-## JUG-177: estado de las tiras con que se armó la última superficie aplicada de cada trinchera.
-var _applied: Dictionary = {} # trench_id -> {dug, fill_left, fill_right, gone}
 ## JUG-176 (D387): en la partida, la superficie se arma en otro hilo (TrenchShape.prepare/build_prepared) y se
 ## aplica cuando está, junto con el recorte del terreno de ese momento (el hueco y la tierra aparecen
 ## juntos). Las pruebas lo apagan para medir en el mismo cuadro.
 static var async_builds: bool = true
-var _jobs: Dictionary = {} # Trench -> {task, result, cuts}
 ## Recortes y franjas sin pasto que se ven de cada trinchera (los de su última superficie aplicada).
-var _shown: Dictionary = {} # trench_id -> {cut: Array, grass: Array}
+var _shown: Dictionary = {} # trench_id -> {trozo: {cut: Array, grass: Array}}
 
 
 ## `root`: dónde van los cuerpos (la región de navegación). Las plantas que ya recortaban el terreno se
@@ -149,16 +170,19 @@ func setup(explosions: ExplosionService, terrain: MapTerrain, map: MapData, root
 		explosions.exploded.connect(_on_exploded)
 	if craters != null:
 		craters.crater_made.connect(func(_id: String, point: Vector3, radius: float, _depth: float) -> void:
-			_mark_near(point, radius + Trench.top_half() + Trench.BERM_WIDTH))
+			_mark_near(point, radius + 0.5))
 
 
 ## Trinchera nueva con el trazado `line` (puntos en el suelo). Sin cavar: no cambia nada del mundo hasta
 ## que se cava.
-func add_trench(line: PackedVector3Array) -> Trench:
+## JUG-319: `style`: a mano o con excavadora (TrenchStyle.Kind).
+func add_trench(line: PackedVector3Array, style: int = TrenchStyle.Kind.HAND) -> Trench:
 	_serial += 1
-	var trench := Trench.create("%s-%d" % [ID_PREFIX, _serial], line)
+	var trench := Trench.create("%s-%d" % [ID_PREFIX, _serial], TrenchStyle.route(line, style))
 	if trench.segment_count() < 1:
 		return null
+	trench.style = style
+	trench.width = TrenchStyle.default_width(style)
 	trenches.append(trench)
 	return trench
 
@@ -172,7 +196,7 @@ func add_author_trenches(pieces: Array[Dictionary]) -> Array[Trench]:
 	# JUG-179 (D403): no bajo casas, caminos, árboles, muros ni vallas.
 	var obstacles := TrenchObstacles.build(_map)
 	for joined in join_pieces(pieces):
-		var trench := add_trench(joined["line"])
+		var trench := add_trench(joined["line"], int(joined.get("style", TrenchStyle.Kind.HAND)))
 		if trench == null:
 			continue
 		trench.ramp_start = float(joined["ramp_start"])
@@ -182,6 +206,8 @@ func add_author_trenches(pieces: Array[Dictionary]) -> Array[Trench]:
 		trench.author = true
 		trench.dig_all()
 		obstacles.clear_blocked(trench)
+		if bool(joined.get("braced", false)):
+			brace_all(trench)
 		mark_dirty(trench)
 		added.append(trench)
 	return added
@@ -213,7 +239,7 @@ static func join_pieces(pieces: Array[Dictionary]) -> Array[Dictionary]:
 		lines.append({"line": flat,
 			"ramp_start": float(piece.get("ramp_start", Trench.RAMP)), "ramp_end": float(piece.get("ramp_end", Trench.RAMP)),
 			"join": bool(piece.get("join", false)), "width": float(piece.get("width", Trench.WIDTH)),
-			"depth": float(piece.get("depth", Trench.DEPTH))})
+			"depth": float(piece.get("depth", Trench.DEPTH)), "style": int(piece.get("style", TrenchStyle.Kind.HAND)), "braced": bool(piece.get("braced", false))})
 	var used: Array[bool] = []
 	used.resize(lines.size())
 	var out: Array[Dictionary] = []
@@ -222,7 +248,7 @@ static func join_pieces(pieces: Array[Dictionary]) -> Array[Dictionary]:
 			continue
 		used[i] = true
 		var chain := {"line": (lines[i]["line"] as PackedVector3Array).duplicate(), "ramp_start": lines[i]["ramp_start"],
-			"ramp_end": lines[i]["ramp_end"], "width": lines[i]["width"], "depth": lines[i]["depth"]}
+			"ramp_end": lines[i]["ramp_end"], "width": lines[i]["width"], "depth": lines[i]["depth"], "style": lines[i]["style"], "braced": lines[i]["braced"]}
 		var members: Array[int] = [i]
 		if bool(lines[i]["join"]):
 			for at_end: bool in [true, false]:
@@ -232,7 +258,8 @@ static func join_pieces(pieces: Array[Dictionary]) -> Array[Dictionary]:
 					var touching: Array[int] = []
 					for j in lines.size():
 						# JUG-176: solo se unen las del mismo ancho y hondura.
-						if members.has(j) or not bool(lines[j]["join"]) or absf(float(lines[j]["width"]) - float(chain["width"])) > 0.05 								or absf(float(lines[j]["depth"]) - float(chain["depth"])) > 0.05:
+						if members.has(j) or not bool(lines[j]["join"]) or int(lines[j]["style"]) != int(chain["style"]) or bool(lines[j]["braced"]) != bool(chain["braced"]) \
+								or absf(float(lines[j]["width"]) - float(chain["width"])) > 0.05 								or absf(float(lines[j]["depth"]) - float(chain["depth"])) > 0.05:
 							continue
 						var other: PackedVector3Array = lines[j]["line"]
 						if other[0].distance_to(tip) <= JOIN_DISTANCE or other[other.size() - 1].distance_to(tip) <= JOIN_DISTANCE:
@@ -307,32 +334,46 @@ static func _closest_on_line(line: PackedVector3Array, point: Vector3) -> Vector
 func remove_trench(trench: Trench) -> void:
 	if not trenches.has(trench):
 		return
-	_removed_boxes.append(_reach_box(trench))
-	_shown.erase(trench.trench_id)
 	trenches.erase(trench)
 	_dirty.erase(trench)
-	_drop_body(trench)
-	_drop_plan(trench)
 	# JUG-176: las que se juntaban con ella (las cercanas) recuperan sus paredes.
-	var gone := _removed_boxes[-1]
-	for other in trenches:
-		if other.is_dug() and _reach_box(other).intersects(gone):
-			mark_dirty(other)
+	for box in _boxes_of(trench):
+		_mark_box(box)
+	_drop_parts(trench)
+	_drop_plan(trench)
+	_boxes.erase(trench.trench_id)
 	_apply_cutouts()
 	navigation_dirty.emit()
 
 
-func _drop_body(trench: Trench) -> void:
-	_applied.erase(trench.trench_id)
-	if not _bodies.has(trench.trench_id):
-		return
-	geometry_changed.emit(_whole_box(trench))
-	var body: StaticBody3D = _bodies[trench.trench_id]
-	_bodies.erase(trench.trench_id)
-	body.get_parent().remove_child(body)
-	body.queue_free()
+func _drop_parts(trench: Trench) -> void:
+	for index in TrenchChunk.count_of(trench):
+		_drop_part(trench, index)
+	_shown.erase(trench.trench_id)
 	if cover != null:
 		cover.prune_dead()
+
+
+## Quita el trozo `index` de `trench` (sin tocar el recorte que se ve: _apply_cutouts).
+func _drop_part(trench: Trench, index: int) -> void:
+	var key := _key(trench, index)
+	_queue.erase(key)
+	if _shown.has(trench.trench_id):
+		(_shown[trench.trench_id] as Dictionary).erase(index)
+	if not _parts.has(key):
+		return
+	var part: Dictionary = _parts[key]
+	_parts.erase(key)
+	_bodies.erase(key)
+	_grids_stale = true
+	var body: StaticBody3D = part["body"]
+	body.get_parent().remove_child(body)
+	body.queue_free()
+	geometry_changed.emit(_chunk_box(trench, index))
+
+
+static func _key(trench: Trench, index: int) -> String:
+	return "%s:%d" % [trench.trench_id, index]
 
 
 func _drop_plan(trench: Trench) -> void:
@@ -366,12 +407,8 @@ func clear_all() -> void:
 ## que lee SolidField), o NAN si no hay trinchera allí. Para lo que se posa sin rayo (cascotes chicos, escombros).
 func surface_height(point: Vector3) -> float:
 	var out := NAN
-	for body: StaticBody3D in _bodies.values():
-		if not is_instance_valid(body):
-			continue
-		var grid: Dictionary = body.get_meta(SolidField.HEIGHTS_META, {})
-		if grid.is_empty():
-			continue
+	for entry: Array in _grids_at(point):
+		var grid: Dictionary = entry[0]
 		var ix := floori(point.x / SolidField.CELL) - int(grid["ix"])
 		var iz := floori(point.z / SolidField.CELL) - int(grid["iz"])
 		if ix < 0 or iz < 0 or ix >= int(grid["nx"]) or iz >= int(grid["nz"]):
@@ -380,6 +417,26 @@ func surface_height(point: Vector3) -> float:
 		if not is_nan(h):
 			out = h if is_nan(out) else minf(out, h)
 	return out
+
+
+## JUG-319: rejillas de alturas (y su cuerpo) que pueden tener a `point` o quedar a menos de EXACT_MARGIN_M.
+func _grids_at(point: Vector3) -> Array:
+	if _grids_stale:
+		_grids_stale = false
+		_grid_cells.clear()
+		for body: StaticBody3D in _bodies.values():
+			var grid: Dictionary = body.get_meta(SolidField.HEIGHTS_META, {})
+			if grid.is_empty():
+				continue
+			var low := Vector2(int(grid["ix"]), int(grid["iz"])) * SolidField.CELL - Vector2.ONE * EXACT_MARGIN_M
+			var high := low + Vector2(int(grid["nx"]), int(grid["nz"])) * SolidField.CELL + Vector2.ONE * EXACT_MARGIN_M * 2.0
+			for cz in range(floori(low.y / GRID_CELL), floori(high.y / GRID_CELL) + 1):
+				for cx in range(floori(low.x / GRID_CELL), floori(high.x / GRID_CELL) + 1):
+					var cell := Vector2i(cx, cz)
+					if not _grid_cells.has(cell):
+						_grid_cells[cell] = []
+					(_grid_cells[cell] as Array).append([grid, body])
+	return _grid_cells.get(Vector2i(floori(point.x / GRID_CELL), floori(point.z / GRID_CELL)), [])
 
 
 ## Suelo en `point`: el terreno, o el fondo de una trinchera si es más bajo.
@@ -396,16 +453,12 @@ const EXACT_ABOVE_M: float = 0.7
 func exact_height(map: MapData, point: Vector3) -> float:
 	var ground := map.height_at(point)
 	var near: StaticBody3D = null
-	for body: StaticBody3D in _bodies.values():
-		if not is_instance_valid(body):
-			continue
-		var grid: Dictionary = body.get_meta(SolidField.HEIGHTS_META, {})
-		if grid.is_empty():
-			continue
+	for entry: Array in _grids_at(point):
+		var grid: Dictionary = entry[0]
 		var corner := Vector2(int(grid["ix"]), int(grid["iz"])) * SolidField.CELL
 		var size := Vector2(int(grid["nx"]), int(grid["nz"])) * SolidField.CELL
 		if Rect2(corner, size).grow(EXACT_MARGIN_M).has_point(Vector2(point.x, point.z)):
-			near = body
+			near = entry[1]
 			break
 	if near == null or not near.is_inside_tree():
 		return ground
@@ -424,9 +477,57 @@ func trench_at(point: Vector3) -> Trench:
 	return null
 
 
-## Algo cambió en la trinchera (se cavó o se derrumbó): se rehace en el próximo paso físico.
+## Algo cambió en toda la trinchera: se rehace en el próximo paso físico.
 func mark_dirty(trench: Trench) -> void:
-	_dirty[trench] = true
+	if not _dirty.has(trench):
+		_dirty[trench] = {}
+	var chunks: Dictionary = _dirty[trench]
+	for index in TrenchChunk.count_of(trench):
+		chunks[index] = true
+
+
+## JUG-319: cambiaron las tiras de `from` a `to`: los trozos a los que llega su forma (una rampa más allá).
+func mark_sections(trench: Trench, from: int, to: int) -> void:
+	if not _dirty.has(trench):
+		_dirty[trench] = {}
+	var chunks: Dictionary = _dirty[trench]
+	var reach := Trench.RAMP + Trench.SECTION
+	for index in range(TrenchChunk.at(trench, from * Trench.SECTION - reach), TrenchChunk.at(trench, (to + 1) * Trench.SECTION + reach) + 1):
+		chunks[index] = true
+
+
+## Los trozos de cualquier trinchera cavada que tocan `box`.
+func _mark_box(box: Rect2) -> void:
+	for trench in trenches:
+		if not trench.is_dug():
+			continue
+		var boxes := _boxes_of(trench)
+		for index in boxes.size():
+			if boxes[index].intersects(box):
+				if not _dirty.has(trench):
+					_dirty[trench] = {}
+				(_dirty[trench] as Dictionary)[index] = true
+
+
+## Cajas (en el plano) de los trozos de `trench`, con su parapeto y lo que cambian una unión.
+func _boxes_of(trench: Trench) -> Array[Rect2]:
+	if _boxes.has(trench.trench_id):
+		return _boxes[trench.trench_id]
+	var out: Array[Rect2] = []
+	var reach := trench.half_top() + Trench.BERM_WIDTH + TrenchShape.OUTER_MARGIN + 0.1
+	for index in TrenchChunk.count_of(trench):
+		var a := index * TrenchShape.CHUNK
+		var b := minf(a + TrenchShape.CHUNK, trench.length)
+		var first := trench.point_at(a)
+		var box := Rect2(Vector2(first.x, first.z), Vector2.ZERO)
+		for s in trench.distances:
+			if s > a and s < b:
+				var p := trench.point_at(s)
+				box = box.expand(Vector2(p.x, p.z))
+		var last := trench.point_at(b)
+		out.append(box.expand(Vector2(last.x, last.z)).grow(reach))
+	_boxes[trench.trench_id] = out
+	return out
 
 
 ## Cava `metres` en la tira `k` de `trench`. Devuelve lo cavado.
@@ -434,256 +535,358 @@ func dig(trench: Trench, k: int, metres: float) -> float:
 	var before := trench.revision
 	var done := trench.dig(k, metres)
 	if trench.revision != before:
-		mark_dirty(trench)
+		mark_sections(trench, k, k)
 	return done
 
 
+## JUG-320 (D634): trabaja `share` en el refuerzo de la tira `k`. Devuelve lo trabajado.
+func brace(trench: Trench, k: int, share: float) -> float:
+	var before := trench.revision
+	var done := trench.add_brace(k, share)
+	if trench.revision != before:
+		mark_sections(trench, k, k)
+	return done
+
+
+## Refuerza `trench` entera de una vez (creador de mapas y pruebas).
+func brace_all(trench: Trench) -> void:
+	for k in trench.section_count():
+		brace(trench, k, 1.0)
+
+
+## Avisa de las paredes de la tira `k` que ya no aguantan (antes aguantaban `left` y `right`).
+func _report_broken(trench: Trench, k: int, left: float, right: float) -> void:
+	if left > 0.0 and trench.brace_left[k] <= 0.0:
+		brace_broken.emit(trench, k, true)
+	if right > 0.0 and trench.brace_right[k] <= 0.0:
+		brace_broken.emit(trench, k, false)
+
+
 func _physics_process(_delta: float) -> void:
-	_collect_jobs()
-	if _dirty.is_empty():
+	_advance_batch(false)
+	_drain_queue(APPLY_BUDGET_USEC)
+	if _dirty.is_empty() or not _batch.is_empty():
 		return
 	for trench: Trench in _dirty.keys():
 		if trenches.has(trench) and not trench.has_sections():
 			_dirty.erase(trench)
 			remove_trench(trench)
 			trench_destroyed.emit(trench)
-	# Si cambian los recortes (tiras nuevas o desaparecidas), cambia la superficie de las que se juntan con
-	# ellas (JUG-176: solo las cercanas a las que cambiaron; antes, todas).
-	var signature := _signature()
-	if signature != _cut_signature:
-		_cut_signature = signature
-		var changed: Array[Rect2] = []
-		for trench: Trench in _dirty.keys():
-			if trenches.has(trench):
-				changed.append(_reach_box(trench))
-		changed.append_array(_removed_boxes)
-		for trench in trenches:
-			if _dirty.has(trench):
-				continue
-			var box := _reach_box(trench)
-			for other in changed:
-				if box.intersects(other):
-					_dirty[trench] = true
-					break
-	_removed_boxes.clear()
-	var waiting := {}
-	var synced := false
-	for trench: Trench in _dirty.keys():
+	_start_batch(_dirty)
+	if not async_builds:
+		finish_jobs()
+
+
+## Empieza a armar los trozos de `wanted` (Trench -> {trozo: true}) y los de las vecinas que se juntan con ellos.
+func _start_batch(wanted: Dictionary) -> void:
+	var first := wanted.duplicate()
+	for trench: Trench in first:
 		if not trenches.has(trench):
 			continue
-		if not async_builds or not trench.is_dug():
-			rebuild(trench)
-			synced = true
-		elif _jobs.has(trench):
-			waiting[trench] = true
-		else:
-			_start_job(trench)
-	_dirty = waiting
-	if synced or not async_builds:
-		_apply_cutouts()
-		_make_gone_craters()
-		navigation_dirty.emit()
-
-
-## JUG-176: caja de la trinchera con su parapeto (lo que puede tocar a otra).
-func _reach_box(trench: Trench) -> Rect2:
-	var box := Rect2(Vector2(trench.points[0].x, trench.points[0].z), Vector2.ZERO)
-	for point in trench.points:
-		box = box.expand(Vector2(point.x, point.z))
-	return box.grow(trench.half_top() + Trench.BERM_WIDTH + TrenchShape.OUTER_MARGIN + 0.1)
-
-
-func _signature() -> String:
-	var parts := PackedStringArray()
-	for trench in trenches:
-		for rect in _rects(trench):
-			parts.append(str(rect["cut"]))
-	return "|".join(parts)
-
-
-## Rehace ya la geometría de `trench` (cuerpo, malla, colisión y coberturas) y la banda de lo planeado.
-func rebuild(trench: Trench) -> void:
-	_rebuild_plan(trench)
-	if not trench.is_dug():
-		_drop_body(trench)
-		_shown.erase(trench.trench_id)
-		return
-	_shown[trench.trench_id] = _cuts_now(trench)
-	_apply_faces(trench, build_faces(trench))
-
-
-## Recortes y franjas sin pasto de lo cavado ahora en `trench`.
-func _cuts_now(trench: Trench) -> Dictionary:
-	var cuts: Array = []
-	var grass: Array = []
-	for rect in _rects(trench):
-		cuts.append(rect["cut"])
-		grass.append(rect["grass"])
-	return {"cut": cuts, "grass": grass}
-
-
-## JUG-176: empieza a armar en otro hilo la superficie de `trench` (si ya hay una en marcha, espera).
-func _start_job(trench: Trench) -> void:
-	_rebuild_plan(trench)
-	if not trench.is_dug():
-		_drop_body(trench)
-		_shown.erase(trench.trench_id)
-		return
+		var boxes := _boxes_of(trench)
+		var chunks: Dictionary = first[trench]
+		for other in trenches:
+			if other == trench or not other.is_dug():
+				continue
+			var theirs := _boxes_of(other)
+			for index: int in chunks:
+				if index >= boxes.size():
+					continue
+				for n in theirs.size():
+					if theirs[n].intersects(boxes[index]):
+						if not wanted.has(other):
+							wanted[other] = {}
+						(wanted[other] as Dictionary)[n] = true
+	var items: Array[Dictionary] = []
+	var copies := {}
 	var dug: Array[Trench] = []
-	for other in trenches:
-		if other.is_dug():
-			dug.append(other)
-	var context := TrenchShape.prepare(_map, trench, dug, _base_cutouts)
-	var result := {}
-	var material := earth_material()
-	var task := WorkerThreadPool.add_task(func() -> void:
-		var shape := TrenchShape.build_prepared(context)
-		result["faces"] = shape["faces"]
-		result["colors"] = shape["colors"]
-		result["grid"] = shape["grid"]
-		result["normals"] = shape["normals"]
-		result["soil"] = shape["soil"]
-		# JUG-187: la malla también se arma aquí (2–4 ms menos en el hilo principal al aplicarla); se pone en
-		# la escena desde el principal (_apply_faces).
-		result["mesh"] = TrenchShape.make_mesh(shape, material))
-	_jobs[trench] = {"task": task, "result": result, "cuts": _cuts_now(trench)}
-
-
-## Aplica las superficies que ya están armadas.
-## Con `wait`, espera las que siguen en marcha (al salir, o para medir).
-func _collect_jobs(wait: bool = false) -> void:
-	if _jobs.is_empty():
-		return
-	var applied := false
-	for trench: Trench in _jobs.keys():
-		var job: Dictionary = _jobs[trench]
-		# JUG-178: no preguntar por una tarea ya esperada (Godot la olvida: «Invalid Task ID», y la
-		# superficie no se aplicaba nunca).
-		if not wait and not WorkerThreadPool.is_task_completed(job["task"]):
+	for trench in trenches:
+		if trench.is_dug():
+			copies[trench] = trench.snapshot()
+			dug.append(copies[trench])
+	var dropped := false
+	for trench: Trench in wanted.keys():
+		if not trenches.has(trench):
 			continue
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-		_jobs.erase(trench)
-		if not trenches.has(trench) or not trench.is_dug():
+		_rebuild_plan(trench)
+		if not copies.has(trench):
+			if _shown.has(trench.trench_id):
+				_drop_parts(trench)
+				dropped = true
 			continue
-		var result: Dictionary = job["result"]
-		_shown[trench.trench_id] = job["cuts"]
-		var faces := _cover_faces(trench)
-		faces["all"] = result.get("faces", PackedVector3Array())
-		faces["colors"] = result.get("colors", PackedColorArray())
-		faces["grid"] = result.get("grid", {})
-		faces["normals"] = result.get("normals", PackedVector3Array())
-		faces["soil"] = result.get("soil", PackedFloat32Array())
-		if result.has("mesh"):
-			faces["mesh"] = result["mesh"]
-		_apply_faces(trench, faces)
-		applied = true
-	if applied:
+		for index: int in wanted[trench]:
+			items.append({"trench": trench, "copy": copies[trench], "index": index, "cuts": TrenchChunk.cuts_of(trench, index)})
+	wanted.clear()
+	if dropped:
 		_apply_cutouts()
-		_make_gone_craters()
 		navigation_dirty.emit()
+	if items.is_empty():
+		_make_gone_craters()
+		return
+	# Copia del terreno (el arreglo se comparte por referencia: un cráter lo cambia mientras el hilo lo lee).
+	var ground := MapData.new()
+	ground.size_m = _map.size_m
+	ground.heights = _map.heights.duplicate()
+	var results: Array[Dictionary] = []
+	results.resize(items.size())
+	var contexts := {}
+	var houses := _base_cutouts
+	if _line_cache.size() > 200:
+		_line_cache = {}
+	var cache := _line_cache
+	_batch = {"items": items, "results": results, "contexts": contexts, "group": -1}
+	# Primero las líneas (las comparten todos los trozos), después cada trozo en su hilo.
+	_batch["task"] = WorkerThreadPool.add_task(func() -> void:
+		for item in items:
+			var copy: Trench = item["copy"]
+			if not contexts.has(copy):
+				contexts[copy] = TrenchShape.prepare(ground, copy, dug, houses, cache), false, "Trench lines")
 
 
-## Espera las superficies en marcha y las aplica (al salir, o para medir).
+## Pasa la tanda a la etapa que sigue si terminó la que estaba (con `wait`, la espera hasta ponerla).
+func _advance_batch(wait: bool) -> void:
+	if _batch.is_empty():
+		return
+	if int(_batch["group"]) < 0:
+		if not wait and not WorkerThreadPool.is_task_completed(_batch["task"]):
+			return
+		WorkerThreadPool.wait_for_task_completion(_batch["task"])
+		var items: Array[Dictionary] = _batch["items"]
+		var results: Array[Dictionary] = _batch["results"]
+		var contexts: Dictionary = _batch["contexts"]
+		var materials: Array[ShaderMaterial] = [earth_material(0), earth_material(1)]
+		_batch["group"] = WorkerThreadPool.add_group_task(func(n: int) -> void:
+			var copy: Trench = items[n]["copy"]
+			results[n] = TrenchChunk.build(contexts[copy], items[n]["index"], materials[copy.style]), items.size(), -1, false, "Trench chunks")
+		if not wait:
+			return
+	if not wait and not WorkerThreadPool.is_group_task_completed(_batch["group"]):
+		return
+	WorkerThreadPool.wait_for_group_task_completion(_batch["group"])
+	var done := _batch
+	_batch = {}
+	_apply_visuals(done["items"], done["results"])
+
+
+## Lo que se ve de la tanda, todo en el mismo paso: mallas, lo de encima y recortes del terreno.
+func _apply_visuals(items: Array[Dictionary], results: Array[Dictionary]) -> void:
+	for n in items.size():
+		var trench: Trench = items[n]["trench"]
+		var index: int = items[n]["index"]
+		if not trenches.has(trench):
+			continue
+		var result := results[n]
+		if result.get("mesh") == null:
+			_drop_part(trench, index)
+			_touched[trench] = true
+			continue
+		var key := _key(trench, index)
+		var part := _part(trench, index)
+		(part["mesh"] as MeshInstance3D).mesh = result["mesh"]
+		var body: StaticBody3D = part["body"]
+		var views: Dictionary = part["views"]
+		for item: int in result["dressing"]:
+			var view: MultiMeshInstance3D = views.get(item)
+			var now := TrenchDressing.apply(view, item, result["dressing"][item])
+			if now != null and view == null:
+				body.add_child(now)
+			views[item] = now
+		if not _shown.has(trench.trench_id):
+			_shown[trench.trench_id] = {}
+		(_shown[trench.trench_id] as Dictionary)[index] = items[n]["cuts"]
+		result["trench"] = trench
+		result["index"] = index
+		_queue.erase(key)
+		_queue[key] = result
+		_touched[trench] = true
+	_apply_cutouts()
+	_make_gone_craters()
+	if _queue.is_empty():
+		_all_applied()
+
+
+## El trozo puesto (o uno nuevo, vacío).
+func _part(trench: Trench, index: int) -> Dictionary:
+	var key := _key(trench, index)
+	if _parts.has(key):
+		return _parts[key]
+	var body := StaticBody3D.new()
+	body.name = "Trench_%s_%d" % [trench.trench_id, index]
+	body.collision_layer = WORLD_LAYER
+	body.collision_mask = 0
+	body.set_meta(NavTiles.LOOSE_EARTH_META, true)
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
+	body.add_child(mesh)
+	var collider := CollisionShape3D.new()
+	body.add_child(collider)
+	_root.add_child(body)
+	_bodies[key] = body
+	var volumes: Array[CoverVolume] = []
+	var nodes: Array[VaultLink] = []
+	_parts[key] = {"trench": trench, "index": index, "body": body, "mesh": mesh, "collider": collider, "views": {},
+		"cover": [], "links": [], "volumes": volumes, "nodes": nodes}
+	return _parts[key]
+
+
+## Pone colisiones, coberturas y enlaces de la cola hasta gastar `budget` µs (al empezar la partida, todo).
+func _drain_queue(budget: int) -> void:
+	if _queue.is_empty():
+		return
+	var start := Time.get_ticks_usec()
+	while not _queue.is_empty():
+		var key: String = _queue.keys()[0]
+		var result: Dictionary = _queue[key]
+		_queue.erase(key)
+		_apply_physics(result["trench"], result["index"], result)
+		if not _boot and Time.get_ticks_usec() - start > budget:
+			break
+	if _queue.is_empty():
+		_all_applied()
+
+
+func _all_applied() -> void:
+	_boot = false
+	if cover != null:
+		cover.prune_dead()
+	for trench: Trench in _touched:
+		if trenches.has(trench):
+			trench_changed.emit(trench)
+	_touched.clear()
+	navigation_dirty.emit()
+
+
+func _apply_physics(trench: Trench, index: int, result: Dictionary) -> void:
+	var part := _part(trench, index)
+	var body: StaticBody3D = part["body"]
+	# JUG-177 (D392): lo sólido para el humo y la onda, como rejilla de alturas (SolidField).
+	body.set_meta(SolidField.HEIGHTS_META, result["grid"])
+	_grids_stale = true
+	if solids != null:
+		solids.register_heights(body)
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(result["faces"])
+	(part["collider"] as CollisionShape3D).shape = shape
+	rebuilds += 1
+	_apply_cover(trench, part, result["cover"])
+	_apply_links(part, result["links"])
+	var box := _chunk_box(trench, index)
+	_wake_soldiers(box)
+	geometry_changed.emit(box)
+
+
+## Coberturas del trozo: las que no se movieron quedan (quien las tenía reservadas las conserva).
+func _apply_cover(trench: Trench, part: Dictionary, boxes: Array[Dictionary]) -> void:
+	if cover == null:
+		return
+	var old: Array = part["cover"]
+	var volumes: Array[CoverVolume] = part["volumes"]
+	var same := old.size() == boxes.size() and volumes.size() == boxes.size()
+	if same:
+		for n in boxes.size():
+			if not (old[n]["position"] as Vector3).is_equal_approx(boxes[n]["position"]) \
+					and ((old[n]["position"] as Vector3).distance_to(boxes[n]["position"]) > 0.04 or (old[n]["size"] as Vector3).distance_to(boxes[n]["size"]) > 0.05):
+				same = false
+				break
+	if same:
+		return
+	var body: StaticBody3D = part["body"]
+	for volume in volumes:
+		if is_instance_valid(volume):
+			body.remove_child(volume)
+			volume.queue_free()
+	volumes.clear()
+	part["cover"] = boxes
+	for box in boxes:
+		var volume := CoverVolume.new()
+		volume.name = "Cover%d" % _cover_serial
+		volume.box_size = box["size"]
+		var depths: Array[float] = [trench.width * 0.5]
+		volume.depths = depths
+		body.add_child(volume)
+		volume.global_transform = Transform3D(box["basis"], box["position"])
+		cover.add_volume(volume, "%s#%d" % [trench.trench_id, _cover_serial])
+		volumes.append(volume)
+		_cover_serial += 1
+
+
+## Enlaces para trepar del trozo (JUG-176, D391): se cruzan despacio (CLIMB_SECONDS) y solo si ahorran CLIMB_COST m de
+## ruta (las rampas siguen siendo el camino normal).
+func _apply_links(part: Dictionary, specs: Array[Dictionary]) -> void:
+	var old: Array = part["links"]
+	var nodes: Array[VaultLink] = part["nodes"]
+	if old.size() == specs.size() and nodes.size() == specs.size():
+		var same := true
+		for n in specs.size():
+			same = same and (old[n]["start"] as Vector3).distance_to(specs[n]["start"]) < 0.05 and (old[n]["end"] as Vector3).distance_to(specs[n]["end"]) < 0.05
+		if same:
+			return
+	for link in nodes:
+		if is_instance_valid(link):
+			link.queue_free()
+	nodes.clear()
+	part["links"] = specs
+	for spec in specs:
+		var link := VaultLink.new()
+		link.name = "Climb"
+		link.bidirectional = true
+		link.enter_cost = CLIMB_COST
+		link.crossing_seconds = CLIMB_SECONDS
+		link.min_saving = CLIMB_COST
+		link.navigation_layers = VaultLink.NAV_LAYER
+		link.obstacle_height = spec["depth"]
+		link.obstacle_depth = spec["span"]
+		link.crossing = spec["crossing"]
+		link.normal = spec["normal"]
+		link.span_center = link.crossing
+		link.half_span = CLIMB_HALF_SPAN
+		link.rim_back = spec["rim"]
+		(part["body"] as StaticBody3D).add_child(link)
+		link.global_transform = Transform3D.IDENTITY
+		link.start_position = spec["start"]
+		link.end_position = spec["end"]
+		nodes.append(link)
+
+
+## Caja (en el mundo) del trozo `index`.
+func _chunk_box(trench: Trench, index: int) -> AABB:
+	var flat := _boxes_of(trench)[index]
+	var middle := _map.height_at(Vector3(flat.get_center().x, 0, flat.get_center().y))
+	var tall := trench.depth + 2.0
+	return AABB(Vector3(flat.position.x, middle - tall, flat.position.y), Vector3(flat.size.x, tall * 2.0, flat.size.y))
+
+
+## Rehace ya, entera, la geometría de `trench`.
+func rebuild(trench: Trench) -> void:
+	finish_jobs()
+	mark_dirty(trench)
+	var wanted := {trench: _dirty[trench]}
+	_dirty.erase(trench)
+	_start_batch(wanted)
+	finish_jobs()
+
+
+## Espera lo que está en marcha y lo pone entero (al salir, o para medir).
 func finish_jobs() -> void:
-	_collect_jobs(true)
+	_advance_batch(true)
+	_drain_queue(1 << 60)
 
 
 func _exit_tree() -> void:
-	for job: Dictionary in _jobs.values():
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-	_jobs.clear()
+	if _batch.is_empty():
+		return
+	if int(_batch["group"]) < 0:
+		WorkerThreadPool.wait_for_task_completion(_batch["task"])
+	else:
+		WorkerThreadPool.wait_for_group_task_completion(_batch["group"])
+	_batch = {}
 
 
-## Cuerpo, malla, colisión, coberturas y enlaces de `trench` con las caras `faces`.
-func _apply_faces(trench: Trench, faces: Dictionary) -> void:
-	var body: StaticBody3D = _bodies.get(trench.trench_id)
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Trench_%s" % trench.trench_id
-		body.collision_layer = WORLD_LAYER
-		body.collision_mask = 0
-		_root.add_child(body)
-		_bodies[trench.trench_id] = body
-	for child in body.get_children():
-		body.remove_child(child)
-		child.queue_free()
-	# JUG-177 (D392): lo sólido para el humo y la onda, como rejilla de alturas (SolidField).
-	body.set_meta(SolidField.HEIGHTS_META, faces.get("grid", {}))
-	var shape := ConcavePolygonShape3D.new()
-	shape.backface_collision = true
-	shape.set_faces(faces["all"])
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	body.add_child(collider)
-	var mesh := MeshInstance3D.new()
-	mesh.name = "Mesh"
-	mesh.mesh = faces["mesh"] if faces.has("mesh") else _mesh(faces)
-	body.add_child(mesh)
-	rebuilds += 1
-	if cover != null:
-		cover.prune_dead()
-		var n := 0
-		for box: Dictionary in faces["cover"]:
-			var volume := CoverVolume.new()
-			volume.name = "Cover%d" % n
-			volume.box_size = box["size"]
-			var depths: Array[float] = [trench.width * 0.5]
-			volume.depths = depths
-			body.add_child(volume)
-			volume.global_transform = Transform3D(box["basis"], box["position"])
-			cover.add_volume(volume, "%s#%d.%d" % [trench.trench_id, rebuilds, n])
-			n += 1
-	_add_climb_links(trench, body)
-	_wake_soldiers(trench)
-	var box := _changed_box(trench)
-	trench_changed.emit(trench)
-	if box.size != Vector3.ZERO:
-		geometry_changed.emit(box)
-
-
-## JUG-177: caja de las tiras de `trench` que cambiaron desde la última superficie aplicada (toda la
-## trinchera la primera vez), con su pared, su parapeto y lo que se junta con otras. Vacía si nada cambió.
-func _changed_box(trench: Trench) -> AABB:
-	var before: Dictionary = _applied.get(trench.trench_id, {})
-	_applied[trench.trench_id] = {"dug": trench.dug.duplicate(), "fill_left": trench.fill_left.duplicate(),
-		"fill_right": trench.fill_right.duplicate(), "gone": trench.gone.duplicate()}
-	var reach := trench.half_top() + Trench.BERM_WIDTH + TrenchShape.OUTER_MARGIN + TrenchShape.JOIN_REACH
-	var vertical := trench.depth + 1.5
-	var box := AABB()
-	var any := false
-	var count := trench.section_count()
-	var same_size := not before.is_empty() and (before["dug"] as PackedFloat32Array).size() == count
-	for n in count:
-		if same_size and is_equal_approx(before["dug"][n], trench.dug[n]) and is_equal_approx(before["fill_left"][n], trench.fill_left[n]) \
-				and is_equal_approx(before["fill_right"][n], trench.fill_right[n]) and before["gone"][n] == trench.gone[n]:
-			continue
-		var center := trench.point_at(trench.section_distance(n))
-		var piece := AABB(center - Vector3(reach + Trench.SECTION, vertical, reach + Trench.SECTION),
-			Vector3(reach + Trench.SECTION, vertical, reach + Trench.SECTION) * 2.0)
-		box = piece if not any else box.merge(piece)
-		any = true
-	return box if any else AABB()
-
-
-## JUG-177: caja de toda la trinchera (al quitarla).
-func _whole_box(trench: Trench) -> AABB:
-	var reach := _reach_box(trench)
-	var low := INF
-	var high := -INF
-	for point in trench.points:
-		low = minf(low, point.y)
-		high = maxf(high, point.y)
-	return AABB(Vector3(reach.position.x, low - trench.depth - 1.5, reach.position.y),
-		Vector3(reach.size.x, high - low + trench.depth + 3.0, reach.size.y))
-
-
-## Los soldados que están en la trinchera vuelven a buscar el suelo (lo cavado baja bajo sus pies).
-func _wake_soldiers(trench: Trench) -> void:
-	var cuts: Array[Dictionary] = []
-	for rect in _rects(trench):
-		cuts.append(rect["cut"])
+## Los soldados que están en la zona vuelven a buscar el suelo (lo cavado baja bajo sus pies).
+func _wake_soldiers(box: AABB) -> void:
 	for soldier in soldiers:
-		if is_instance_valid(soldier) and soldier.is_inside_tree() and MapTerrain.in_cutout(cuts, soldier.global_position, PICK_MARGIN):
+		if is_instance_valid(soldier) and soldier.is_inside_tree() and box.has_point(soldier.global_position):
 			soldier.ground_changed()
 
 
@@ -736,30 +939,25 @@ func plan_view_of(trench: Trench) -> MeshInstance3D:
 	return _plans.get(trench.trench_id)
 
 
-## Cuerpo de `trench` (null si aún no se cavó).
+## Cuerpo del primer trozo de `trench` que hay (null si aún no se cavó).
 func body_of(trench: Trench) -> StaticBody3D:
-	return _bodies.get(trench.trench_id)
+	for index in TrenchChunk.count_of(trench):
+		if _bodies.has(_key(trench, index)):
+			return _bodies[_key(trench, index)]
+	return null
 
 
 ## Coberturas de `trench` puestas ahora.
 func cover_volumes_of(trench: Trench) -> Array[CoverVolume]:
 	var out: Array[CoverVolume] = []
-	var body := body_of(trench)
-	if body != null:
-		for child in body.get_children():
-			if child is CoverVolume:
-				out.append(child)
+	for index in TrenchChunk.count_of(trench):
+		if _parts.has(_key(trench, index)):
+			out.append_array(_parts[_key(trench, index)]["volumes"])
 	return out
 
 
-## Caras de la geometría (triángulos en el mundo): {"floor", "walls", "berm", "all"}, los tonos por vértice
-## del fondo ("floor_loose": 0 = fondo, 1 = tierra suelta) y las cajas de cobertura ("cover": {position,
-## basis, size}). El fondo cubre todo el recorte de cada tramo (también por debajo de los taludes; los
-## codos se solapan); las paredes van por el contorno de la unión de los recortes (cada lado de arriba
-## menos lo que cae dentro del recorte de otro tramo, de esta o de otra trinchera), con su pie BATTER
-## hacia dentro, en el borde del fondo. Así lo recortado del terreno queda siempre cerrado.
+## La superficie entera de `trench` como una sola pieza (medidas y capturas): ver TrenchShape.build.
 func build_faces(trench: Trench) -> Dictionary:
-	var faces := _cover_faces(trench)
 	var dug: Array[Trench] = []
 	for other in trenches:
 		if other.is_dug():
@@ -767,35 +965,8 @@ func build_faces(trench: Trench) -> Dictionary:
 	if not dug.has(trench):
 		dug.append(trench)
 	var shape := TrenchShape.build(_map, trench, dug, _base_cutouts)
-	faces["all"] = shape["faces"]
-	faces["colors"] = shape["colors"]
-	faces["grid"] = shape["grid"]
-	faces["normals"] = shape["normals"]
-	faces["soil"] = shape["soil"]
-	return faces
-
-
-## Cajas de cobertura de `trench`: {"cover": [...]}.
-func _cover_faces(trench: Trench) -> Dictionary:
-	var boxes: Array[Dictionary] = []
-	var rects := _rects(trench)
-	var clips := _clip_rects()
-	var top := trench.half_top()
-	for i in rects.size():
-		var r := rects[i]
-		var a: Vector3 = r["a"]
-		var dir: Vector3 = r["dir"]
-		var left: Vector3 = r["left"]
-		var t0c: float = r["t0c"]
-		var t1c: float = r["t1c"]
-		var key := "%s:%d" % [trench.trench_id, i]
-		# Los lados largos del borde de arriba (izquierdo y derecho), hacia fuera: las coberturas.
-		for side: Array in [[a + dir * t0c + left * top, a + dir * t1c + left * top, left], [a + dir * t1c - left * top, a + dir * t0c - left * top, -left]]:
-			var p: Vector3 = side[0]
-			var q: Vector3 = side[1]
-			for span: Vector2 in _outside_spans(clips, key, p, q):
-				_cover_boxes(boxes, trench, r, p.lerp(q, span.x), p.lerp(q, span.y), side[2])
-	return {"cover": boxes}
+	shape["all"] = shape["faces"]
+	return shape
 
 
 ## `count` + 1 valores de `from` a `to`, con `count` para que los pasos midan como mucho SAMPLE m sobre
@@ -805,134 +976,6 @@ static func _steps(from: float, to: float, length: float) -> Array[float]:
 	var out: Array[float] = []
 	for n in count + 1:
 		out.append(lerpf(from, to, float(n) / count))
-	return out
-
-
-## Distancia a lo largo de la trinchera y lado (true: izquierda) de `point` respecto del tramo `r`.
-func _place(trench: Trench, r: Dictionary, point: Vector3) -> Array:
-	var d := point - (r["a"] as Vector3)
-	var s := trench.distances[int(r["index"])] + clampf(d.dot(r["dir"]), 0.0, r["length"])
-	return [s, d.dot(r["left"]) > 0.0]
-
-
-## Punto del fondo bajo `point` (en el borde del fondo del tramo `r`).
-func _floor_point(trench: Trench, r: Dictionary, point: Vector3) -> Vector3:
-	var place := _place(trench, r, point)
-	var s: float = place[0]
-	var fill := trench.sample(trench.fill_left, s) if place[1] else trench.sample(trench.fill_right, s)
-	var h := _map.height_at(point)
-	return Vector3(point.x, minf(h, h - _depth_at(trench, s) + fill), point.z)
-
-
-## Cajas de cobertura a lo largo de una pared lateral, de `p` a `q` (en el borde de arriba), en trozos de
-## hasta COVER_CHUNK m. La cara de dentro va en el borde del fondo; su alto es del fondo a la cresta del
-## parapeto (como mucho CoverVolume.FIRE_OVER_HEIGHT: en una trinchera siempre se dispara por encima).
-func _cover_boxes(boxes: Array[Dictionary], trench: Trench, r: Dictionary, p: Vector3, q: Vector3, n_out: Vector3) -> void:
-	var length := p.distance_to(q)
-	var chunks := maxi(1, ceili(length / COVER_CHUNK))
-	for c in chunks:
-		var pa := p.lerp(q, float(c) / chunks) - n_out * Trench.BATTER
-		var pb := p.lerp(q, float(c + 1) / chunks) - n_out * Trench.BATTER
-		if pa.distance_to(pb) < COVER_MIN_LENGTH:
-			continue
-		var floor_y := 0.0
-		var top_y := 0.0
-		for f: float in [0.15, 0.5, 0.85]:
-			var inner := pa.lerp(pb, f)
-			floor_y += _floor_point(trench, r, inner).y / 3.0
-			var place := _place(trench, r, inner)
-			var s: float = place[0]
-			var berm := trench.berm_height() * clampf(_depth_at(trench, s) / trench.depth, 0.0, 1.0)
-			top_y += (_map.height_at(inner + n_out * Trench.BATTER) + berm) / 3.0
-		var height := minf(top_y - floor_y, CoverVolume.FIRE_OVER_HEIGHT)
-		if height < COVER_MIN_HEIGHT:
-			continue
-		var middle := (pa + pb) * 0.5 + n_out * COVER_THICKNESS * 0.5
-		boxes.append({
-			"position": Vector3(middle.x, floor_y + height * 0.5, middle.z),
-			"basis": Basis(Vector3.UP.cross(n_out), Vector3.UP, n_out),
-			"size": Vector3(pa.distance_to(pb), height, COVER_THICKNESS),
-		})
-
-
-## Partes (en [0, 1]) del lado de `p` a `q` que no caen dentro del recorte de ningún otro tramo (de esta o
-## de otra trinchera; `own`: la clave del tramo propio).
-static func _outside_spans(clips: Array[Dictionary], own: String, p: Vector3, q: Vector3) -> Array[Vector2]:
-	var spans: Array[Vector2] = [Vector2(0.0, 1.0)]
-	for clip in clips:
-		if clip["key"] == own:
-			continue
-		var inside := _clip(clip, p, q)
-		if inside.y - inside.x < 0.001:
-			continue
-		var next: Array[Vector2] = []
-		for span in spans:
-			if inside.y <= span.x or inside.x >= span.y:
-				next.append(span)
-				continue
-			if inside.x > span.x:
-				next.append(Vector2(span.x, inside.x))
-			if inside.y < span.y:
-				next.append(Vector2(inside.y, span.y))
-		spans = next
-	var out: Array[Vector2] = []
-	for span in spans:
-		if span.y - span.x > 0.002:
-			out.append(span)
-	return out
-
-
-## Tramo (en [0, 1]) del segmento de `p` a `q` dentro del rectángulo `r` ({a, dir, left, t0, t1, half};
-## Liang–Barsky; vacío: x ≥ y).
-static func _clip(r: Dictionary, p: Vector3, q: Vector3) -> Vector2:
-	var dir: Vector3 = r["dir"]
-	var left: Vector3 = r["left"]
-	var a: Vector3 = r["a"]
-	var half: float = float(r["half"]) - 0.005
-	var p_along := (p - a).dot(dir)
-	var p_across := (p - a).dot(left)
-	var d_along := (q - p).dot(dir)
-	var d_across := (q - p).dot(left)
-	var low := 0.0
-	var high := 1.0
-	for bound: Array in [[p_along, d_along, float(r["t0"]) + 0.005, float(r["t1"]) - 0.005], [p_across, d_across, -half, half]]:
-		var start: float = bound[0]
-		var delta: float = bound[1]
-		var lo: float = bound[2]
-		var hi: float = bound[3]
-		if absf(delta) < 1e-6:
-			if start <= lo or start >= hi:
-				return Vector2(1.0, 0.0)
-			continue
-		var ta := (lo - start) / delta
-		var tb := (hi - start) / delta
-		low = maxf(low, minf(ta, tb))
-		high = minf(high, maxf(ta, tb))
-	return Vector2(low, high)
-
-
-## Recortes de todos los tramos de las trincheras cavadas: {key, trench, rect, a, dir, left, t0, t1, half}.
-func _clip_rects() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for trench in trenches:
-		if not trench.is_dug():
-			continue
-		var rects := _rects(trench)
-		for i in rects.size():
-			var r := rects[i]
-			out.append({"key": "%s:%d" % [trench.trench_id, i], "trench": trench, "rect": r, "a": r["a"], "dir": r["dir"], "left": r["left"],
-				"t0": r["t0c"], "t1": r["t1c"], "half": trench.half_top()})
-	return out
-
-
-## Recortes (borde de arriba) de los tramos de las demás trincheras cavadas y de los demás tramos de esta.
-func _other_cuts(trench: Trench) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for other in trenches:
-		if not other.is_dug() and other != trench:
-			continue
-		for rect in _rects(other):
-			out.append(rect["cut"])
 	return out
 
 
@@ -1040,66 +1083,12 @@ static func rects_of(trench: Trench, with_planned: bool = false, only_planned: b
 	return out
 
 
-## JUG-176 (D391): enlaces para trepar fuera de la trinchera (y saltar dentro) a los dos lados, cada
-## CLIMB_SPACING m de cada tramo abierto donde ya es honda: se cruzan despacio (CLIMB_SECONDS) y solo si
-## ahorran CLIMB_COST m de ruta (las rampas siguen siendo el camino normal). No donde el otro lado cae en otra
-## trinchera, en una casa o fuera del mapa. Cuelgan del cuerpo: se rehacen con la geometría.
-func _add_climb_links(trench: Trench, body: StaticBody3D) -> int:
-	var others := _other_cuts(trench)
-	var made := 0
-	var half := trench.width * 0.5
-	var foot := trench.half_top() + Trench.BERM_WIDTH
-	var span := foot - half
-	for run in TrenchShape.runs_of(trench):
-		var length := run.y - run.x
-		var usable := length - 2.0 * CLIMB_END_MARGIN
-		var count := maxi(1, floori(usable / CLIMB_SPACING) + 1) if usable > 0.0 else 1
-		for c in count:
-			var s := run.x + length * 0.5 if count == 1 else run.x + CLIMB_END_MARGIN + usable * c / (count - 1)
-			var depth := _depth_at(trench, s)
-			if depth < CLIMB_MIN_DEPTH:
-				continue
-			var center := trench.point_at(s)
-			var left := Vector3.UP.cross(trench.direction_at(s))
-			for side: float in [1.0, -1.0]:
-				var normal := left * side
-				var crossing := center + normal * (half + foot) * 0.5
-				var end_flat := center + normal * (foot + VaultVolume.LINK_REACH)
-				if not _map.contains(end_flat) or MapTerrain.in_cutout(others, end_flat, 0.3) or MapTerrain.in_cutout(_base_cutouts, end_flat, 0.3):
-					continue
-				var start_flat := crossing - normal * (span * 0.5 + VaultVolume.LINK_REACH)
-				var link := VaultLink.new()
-				link.name = "Climb%d" % made
-				link.bidirectional = true
-				link.enter_cost = CLIMB_COST
-				link.crossing_seconds = CLIMB_SECONDS
-				link.min_saving = CLIMB_COST
-				link.navigation_layers = VaultLink.NAV_LAYER
-				link.obstacle_height = depth
-				link.obstacle_depth = span
-				link.crossing = _map.on_ground(crossing)
-				link.normal = normal
-				link.span_center = link.crossing
-				link.half_span = CLIMB_HALF_SPAN
-				link.rim_back = (half + foot) * 0.5 - trench.half_top()
-				body.add_child(link)
-				link.global_transform = Transform3D.IDENTITY
-				var start := _map.on_ground(start_flat)
-				start.y -= depth
-				link.start_position = start
-				link.end_position = _map.on_ground(end_flat)
-				made += 1
-	return made
-
-
 ## Enlaces para trepar de `trench` (los de su cuerpo).
 func climb_links_of(trench: Trench) -> Array[VaultLink]:
 	var out: Array[VaultLink] = []
-	var body := body_of(trench)
-	if body != null:
-		for child in body.get_children():
-			if child is VaultLink:
-				out.append(child)
+	for index in TrenchChunk.count_of(trench):
+		if _parts.has(_key(trench, index)):
+			out.append_array(_parts[_key(trench, index)]["nodes"])
 	return out
 
 
@@ -1110,31 +1099,43 @@ func _apply_cutouts() -> void:
 	var grass: Array[Dictionary] = []
 	for trench in trenches:
 		var shown: Dictionary = _shown.get(trench.trench_id, {})
-		for cut: Dictionary in shown.get("cut", []):
-			list.append(cut)
-		for strip: Dictionary in shown.get("grass", []):
-			grass.append(strip)
+		for index in TrenchChunk.count_of(trench):
+			if not shown.has(index):
+				continue
+			for cut: Dictionary in shown[index]["cut"]:
+				list.append(cut)
+			for strip: Dictionary in shown[index]["grass"]:
+				grass.append(strip)
 	_terrain.set_cutouts(list)
 	_terrain.set_grass_clear(grass)
 
 
-func _mesh(faces: Dictionary) -> ArrayMesh:
-	return TrenchShape.make_mesh({"faces": faces["all"], "colors": faces["colors"], "normals": faces.get("normals", PackedVector3Array()),
-		"soil": faces.get("soil", PackedFloat32Array())},
-		earth_material())
-
-
 ## Material de la tierra (JUG-177, D396): trench_earth.gdshader con la tierra de la biblioteca en paredes y
 ## parapeto y el barro procedural del juego (con charcos) en el fondo; sin texturas, el color de la tierra.
-func earth_material() -> ShaderMaterial:
-	if _material == null:
-		_material = shared_earth_material()
-	return _material
+## JUG-319: uno por tipo de trinchera.
+func earth_material(style: int = TrenchStyle.Kind.HAND) -> ShaderMaterial:
+	return trench_material(style)
+
+
+static var _style_materials: Array[ShaderMaterial] = []
+
+
+## El de `shared_earth_material` con las capas de tierra y las marcas de pala o de cuchara (también en el creador).
+static func trench_material(style: int) -> ShaderMaterial:
+	if _style_materials.is_empty():
+		for kind in TrenchStyle.SHAPES.size():
+			var material := shared_earth_material().duplicate() as ShaderMaterial
+			material.set_shader_parameter("layered", true)
+			material.set_shader_parameter("machine", kind == TrenchStyle.Kind.MACHINE)
+			_style_materials.append(material)
+	return _style_materials[clampi(style, 0, _style_materials.size() - 1)]
 
 
 ## JUG-178 (D402): cuánta agua hay en el fondo de las trincheras: 0 seco, 0,5 lo de siempre, 1 inundado (los
 ## charcos crecen hasta cubrir el fondo). Para cuando haya lluvia o estaciones; hoy nadie lo cambia.
 static func set_water(amount: float) -> void:
+	for style in TrenchStyle.SHAPES.size():
+		trench_material(style).set_shader_parameter("water_amount", clampf(amount, 0.0, 1.0))
 	shared_earth_material().set_shader_parameter("water_amount", clampf(amount, 0.0, 1.0))
 
 
@@ -1219,6 +1220,25 @@ func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	if report.definition == null or report.definition.charge_kg <= 0.0:
 		return
 	collapse_at(report.origin, report.definition.charge_kg)
+	_shake_edges(report.origin, REACH_PER_K * pow(report.definition.charge_kg, 1.0 / 3.0))
+
+
+## JUG-319: más allá del derrumbe la sacudida suelta algún terrón del borde, cada vez menos cuanto más lejos.
+func _shake_edges(origin: Vector3, reach: float) -> void:
+	if litter == null:
+		return
+	var far := reach * TrenchLitter.SHAKE_REACH
+	var from := Vector2(origin.x, origin.z)
+	for trench in trenches:
+		if not trench.centers_box().grow(far).has_point(from):
+			continue
+		var centers := trench.centers()
+		for n in trench.section_count():
+			var d := centers[n].distance_to(from)
+			if d < reach or d > far or not trench.is_section_open(n) or trench.roofed or trench.brace_left[n] > 0.0:
+				continue
+			var share := 0.09 * (1.0 - (d - reach) / (far - reach))
+			litter.crumble(trench, n, share, share)
 
 
 ## Derrumbe por una carga de `charge_kg` en `origin`. Devuelve cuántas tiras recibieron tierra.
@@ -1226,10 +1246,15 @@ func collapse_at(origin: Vector3, charge_kg: float) -> int:
 	var k := pow(charge_kg, 1.0 / 3.0)
 	var reach := REACH_PER_K * k
 	var touched := 0
+	var flat_origin := Vector2(origin.x, origin.z)
 	for trench in trenches:
+		# JUG-320: el hueco de un refugio lo castiga TrenchShelters.
+		if (trench.roofed and trench.is_dug()) or not trench.centers_box().grow(reach).has_point(flat_origin):
+			continue
 		var changed := false
+		var centers := trench.centers()
 		for n in trench.section_count():
-			if trench.gone[n] != 0:
+			if trench.gone[n] != 0 or centers[n].distance_squared_to(flat_origin) > reach * reach:
 				continue
 			var planned := trench.is_section_planned(n)
 			var s := trench.section_distance(n)
@@ -1247,10 +1272,19 @@ func collapse_at(origin: Vector3, charge_kg: float) -> int:
 			var to_right := amount if inside or not near_left else amount * FAR_SIDE
 			if not planned:
 				var before := trench.revision
+				var strong := Vector2(trench.brace_left[n], trench.brace_right[n])
 				trench.collapse(n, to_left, to_right)
 				if trench.revision != before:
 					touched += 1
 					changed = true
+					mark_sections(trench, n, n)
+					if litter != null:
+						litter.crumble(trench, n, to_left * (Trench.BRACE_LEAK if trench.brace_left[n] > 0.0 else 1.0),
+							to_right * (Trench.BRACE_LEAK if trench.brace_right[n] > 0.0 else 1.0))
+				_report_broken(trench, n, strong.x, strong.y)
+				# Reforzada, tarda mucho más en desaparecer.
+				if minf(strong.x, strong.y) > 0.0:
+					trench.wear[n] -= maxf(to_left, to_right) / Trench.DEPTH * (1.0 - Trench.BRACED_WEAR)
 			# JUG-119: desgaste; con WEAR_LIMIT la tira desaparece entre los cráteres. Lo planeado sin empezar
 			# también: en suelo destrozado ya no se cava (se quita del plan, sin cráter propio).
 			if planned:
@@ -1259,6 +1293,7 @@ func collapse_at(origin: Vector3, charge_kg: float) -> int:
 					trench.gone[n] = 1
 					trench.revision += 1
 					changed = true
+					mark_sections(trench, n, n)
 				continue
 			trench.wear[n] += maxf(to_left, to_right) / Trench.DEPTH
 			if trench.wear[n] >= Trench.WEAR_LIMIT and trench.gone[n] == 0:
@@ -1266,10 +1301,10 @@ func collapse_at(origin: Vector3, charge_kg: float) -> int:
 				trench.revision += 1
 				sections_destroyed += 1
 				changed = true
+				mark_sections(trench, n, n)
 				_pending_gone.append({"trench_id": trench.trench_id, "k": n, "point": center, "direction": trench.direction_at(s)})
 		if changed:
 			collapses += 1
-			mark_dirty(trench)
 	return touched
 
 
@@ -1288,10 +1323,15 @@ func crumble_edge(center: Vector3, forward: Vector2, length: float, width: float
 		for lateral: float in [-width * 0.5, 0.0, width * 0.5]:
 			samples.append(Vector2(center.x, center.z) + dir * along + Vector2(-dir.y, dir.x) * lateral)
 	var touched := 0
+	var flat_center := Vector2(center.x, center.z)
+	var near_enough := (length + width) * 0.5 + Trench.MAX_WIDTH + EDGE_REACH_M + 1.0
 	for trench in trenches:
+		if trench.roofed or not trench.centers_box().grow(near_enough).has_point(flat_center):
+			continue
 		var changed := false
+		var centers := trench.centers()
 		for n in trench.section_count():
-			if not trench.is_section_open(n):
+			if not trench.is_section_open(n) or centers[n].distance_squared_to(flat_center) > near_enough * near_enough:
 				continue
 			var s := trench.section_distance(n)
 			var c := trench.point_at(s)
@@ -1318,23 +1358,22 @@ func crumble_edge(center: Vector3, forward: Vector2, length: float, width: float
 				continue
 			var amount := CRUSH_PER_PASS * trench.depth * share
 			var before := trench.revision
+			var strong := Vector2(trench.brace_left[n], trench.brace_right[n])
 			trench.collapse(n, amount * best_left, amount * best_right)
+			_report_broken(trench, n, strong.x, strong.y)
 			if trench.revision != before:
 				touched += 1
 				changed = true
+				mark_sections(trench, n, n)
+				if litter != null:
+					litter.crumble(trench, n, amount * best_left * 2.0, amount * best_right * 2.0)
 		if changed:
 			edge_crumbles += 1
-			mark_dirty(trench)
 	return touched
 
 
 func _mark_near(point: Vector3, reach: float) -> void:
-	for trench in trenches:
-		for n in trench.section_count():
-			var center := trench.point_at(trench.section_distance(n))
-			if Vector2(point.x - center.x, point.z - center.z).length() < reach:
-				mark_dirty(trench)
-				break
+	_mark_box(Rect2(point.x - reach, point.z - reach, reach * 2.0, reach * 2.0))
 
 
 func capture_field() -> Array:

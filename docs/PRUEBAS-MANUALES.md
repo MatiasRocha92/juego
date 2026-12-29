@@ -4,6 +4,33 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## Refugio precario y tierra de las trincheras (JUG-321, 28/12/2026)
+
+1. T sobre una trinchera hecha: «Poner un refugio precario (hasta 4 soldados)». Asoma apenas del suelo.
+2. Con más de 4 soldados, clic derecho sobre la loma: entran 4 y bajan por la tierra frente a la puerta.
+3. F7 con mortero de 82 mm encima: aguanta dos. Con 155 mm se hunde.
+4. Traza una trinchera a mano y otra con excavadora (Tab): la misma tierra, sin raya entre la oscura y la clara, y montones oscuros.
+5. En el creador, en Objetos: «Refugio precario».
+6. Supr sobre un refugio con soldados adentro: quedan de pie sobre el terreno.
+
+## Refugios y refuerzo de trincheras (JUG-320, 28/12/2026)
+
+1. Elige soldados y pulsa T sobre una trinchera hecha: «Reforzar con tablas y troncos». Uno la refuerza y los demás se cubren.
+2. T otra vez, «Poner un refugio»: muévelo por la trinchera (verde, se puede; rojo dice por qué no) y haz clic.
+3. Con más de 6 soldados, clic derecho sobre la loma: entran 6 y el resto se queda en la trinchera. R quita los techos para verlos.
+4. F7 a unos 15 m: la cortina se levanta y vuelve. Muy cerca, se arranca.
+5. F7 con mortero sobre la loma: queda un hoyo y aguanta. Con 155 mm se hunde y queda el pozo con los troncos rotos.
+6. T sobre un refugio dañado: «Reparar el refugio». Supr lo quita.
+7. En el creador: trinchera «Reforzada» y, en Objetos, «Refugio de trinchera»: se pega sola a la trinchera.
+
+## Trincheras a mano y con excavadora (JUG-319, 28/12/2026)
+
+1. En una partida, elige soldados y T: traza una trinchera. Al trazar otra, pulsa Tab: pasa a excavadora, con curvas redondas.
+2. La de excavadora se termina en la mitad del tiempo y avanza de una punta a la otra.
+3. F7 y F1 sobre el borde: el borde se desmorona y los terrones quedan en el fondo, sin tirones.
+4. Una explosión junto a un soldado parado en el borde: si lo derriba hacia el hueco, cae adentro.
+5. En el creador, Caminos, Trinchera: «Cómo está cavada» cambia el tipo de la trinchera elegida.
+
 ## Artillería sobre casas y nombres (JUG-304 y 305, 27/12/2026)
 
 1. En un mapa con casas, F1 y clic sobre una: tiene que caer sin que el juego se trabe.
@@ -892,3 +919,18 @@ Captura reproducible `logs/jug010/capture/carry_pace.png`: encarar desde 3,5 m/s
 5. «El tiempo pasa»: 10 minutos por segundo. El sol recorre el cielo sin tirones ni saltos de sombra.
 6. Mayús + F12: la hora elegida se conserva.
 7. Laboratorio de vehículos: lo mismo; el suelo no tiene manchas negras a ninguna hora.
+
+## JUG-317 — Luz de las explosiones de noche (28/12/2026)
+
+1. En un mapa, O → «Noche». Aprieta F7 y F1 y tira cerca de una casa y de un vehículo: los dos se ponen naranjas y no se ve el borde del círculo de luz en el pasto.
+2. Mira el humo pegado al fuego: naranja, después rojo oscuro, después negro. En ningún momento blanco.
+3. Tira una granada de humo y un 155 al lado: el humo blanco se pone rojizo, no blanco.
+4. Repite al atardecer y de día: de día la explosión se ve casi como antes.
+5. Con la cámara nocturna del artillero (V y N), el destello encandila como antes.
+
+## JUG-318 — Explosiones sin tirones (28/12/2026)
+
+1. En un mapa, F7 y F1: tira 6 a 8 disparos de 155 seguidos sobre un grupo de soldados. La imagen no se congela, tampoco con el primero.
+2. Repite al lado de un Bradley y de un camino de asfalto: las chapas y el asfalto se rompen como antes.
+3. Mira a los heridos: los compañeros los arrastran a cubierto igual que antes. Los que huyen eligen lugares razonables.
+4. Tras los cráteres, manda soldados a cubrirse cerca: los puestos caen en suelo donde se puede estar.

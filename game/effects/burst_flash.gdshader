@@ -81,7 +81,9 @@ void fragment() {
 	vec3 rim = mix(vec3(1.0, 0.68, 0.34), vec3(1.0, 0.4, 0.08), v_look.g);
 	vec3 hot = mix(rim, vec3(1.0, 0.93, 0.78), smoothstep(0.15, 0.6, heat));
 	float glow = exp(-r * r * 0.9) * 0.5 + exp(-r * 1.4) * 0.22;
-	glow *= 1.0 - smoothstep(2.2, 3.0, length((UV * 2.0 - 1.0) * 3.0));
+	// JUG-317: se pierde desde cerca (cuadrático): de noche el corte de 2,2 a 3 se veía como un disco.
+	float out_r = clamp(length((UV * 2.0 - 1.0) * 3.0) / 3.0, 0.0, 1.0);
+	glow *= (1.0 - out_r * out_r) * (1.0 - out_r * out_r) * (1.0 - out_r);
 	vec3 color = hot * body * (1.6 + 2.6 * heat) + rim * glow * v_look.a;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_texture, SCREEN_UV).r, 1.0);
 	float room = VERTEX.z - behind.z / behind.w;

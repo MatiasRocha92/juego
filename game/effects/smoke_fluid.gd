@@ -1522,7 +1522,7 @@ func _process_volume(delta: float) -> void:
 		_buffer_clear_pending = false
 		var dense := DENSE_RATE * smoothstep(DENSE_START, DENSE_RAMP, age)
 		RenderingServer.call_on_render_thread(_simulate.bind(n, clear, clear_buffer, uploads, injects, dense,
-			_reach.duplicate(), _bodies.duplicate()))
+			_reach.duplicate(), _bodies.duplicate(), FireGlow.reaching(AABB(corner, size_m()))))
 		steps += n
 		if _reveal_pending and _mesh != null:
 			_reveal_pending = false
@@ -1556,18 +1556,33 @@ func _update_wind() -> void:
 
 ## Paridad después de los pasos: la avanza en la CPU igual que lo hará la GPU (para dibujar la última).
 func _simulate(n: int, clear: bool, clear_buffer: bool, uploads: Array, injects: PackedFloat32Array, dense: float = 0.0,
-		reach := PackedFloat32Array(), bodies := PackedFloat32Array()) -> void:
+		reach := PackedFloat32Array(), bodies := PackedFloat32Array(), fires := PackedFloat32Array()) -> void:
 	if clear_buffer:
 		_rd.buffer_clear(_chunk_buffer, 0, _chunk_counts.x * _chunk_counts.y * _chunk_counts.z * CHUNK_BYTES)
 	for u: Array in uploads:
 		_rd.buffer_update(_chunk_buffer, int(u[0]) * CHUNK_BYTES, CHUNK_BYTES, u[1])
 	var solid_dirty := clear_buffer or not uploads.is_empty()
-	var inject_count := mini(injects.size() / INJECT_FLOATS, MAX_INJECTS - REACH_SLOTS - MAX_BODIES)
+	var inject_count := mini(injects.size() / INJECT_FLOATS, MAX_INJECTS - REACH_SLOTS - MAX_BODIES - FireGlow.MAX_FIRES)
 	var body_first := MAX_INJECTS - REACH_SLOTS - MAX_BODIES
 	var body_count := mini(bodies.size() / INJECT_FLOATS, MAX_BODIES)
 	if body_count > 0:
 		var raw_bodies := bodies.slice(0, body_count * INJECT_FLOATS).to_byte_array()
 		_rd.buffer_update(_inject_buffer, body_first * INJECT_FLOATS * 4, raw_bodies.size(), raw_bodies)
+	# JUG-317: los fuegos, antes de los cuerpos.
+	var fire_first := body_first - FireGlow.MAX_FIRES
+	@warning_ignore("integer_division")
+	var fire_count := fires.size() / 6
+	if fire_count > 0:
+		var fire_slots := PackedFloat32Array()
+		fire_slots.resize(fire_count * INJECT_FLOATS)
+		for k in fire_count:
+			for i in 3:
+				fire_slots[k * INJECT_FLOATS + i] = (fires[k * 6 + i] - corner[i]) / CELL_M
+			fire_slots[k * INJECT_FLOATS + 3] = fires[k * 6 + 3] / CELL_M
+			fire_slots[k * INJECT_FLOATS + 4] = fires[k * 6 + 4]
+			fire_slots[k * INJECT_FLOATS + 5] = fires[k * 6 + 5]
+		var raw_fires := fire_slots.to_byte_array()
+		_rd.buffer_update(_inject_buffer, fire_first * INJECT_FLOATS * 4, raw_fires.size(), raw_fires)
 	# Con cuerpos, o si recién se fueron (para borrar sus marcas), una pasada de cuerpos por paso.
 	var body_pass := body_count > 0 or _body_count_rt > 0 or solid_dirty
 	_body_count_rt = body_count
@@ -1618,8 +1633,8 @@ func _simulate(n: int, clear: bool, clear_buffer: bool, uploads: Array, injects:
 		_blast_fire -= STEP_SECONDS
 		_parity.y ^= 1
 	# La luz, una vez por tanda de pasos (sobre el humo ya movido).
-	_dispatch(cl, Mode.LIGHT, Vector4(_sun_dir.x, _sun_dir.y, _sun_dir.z, 0.0),
-		Vector4(SMOKE_EXTINCTION, SOOT_EXTINCTION, DUST_EXTINCTION, 0.0))
+	_dispatch(cl, Mode.LIGHT, Vector4(_sun_dir.x, _sun_dir.y, _sun_dir.z, fire_first),
+		Vector4(SMOKE_EXTINCTION, SOOT_EXTINCTION, DUST_EXTINCTION, fire_count))
 	_rd.compute_list_end()
 	if profile_gpu:
 		_rd.capture_timestamp("smoke_sim_end")

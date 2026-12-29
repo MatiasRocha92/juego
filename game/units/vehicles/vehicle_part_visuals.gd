@@ -5,8 +5,8 @@ extends Node
 ## Están horneadas en las mallas del casco y de la torreta: se buscan una vez por malla (cacheado, compartido por
 ## todos los vehículos del tipo) los triángulos cuyo centro cae en la caja de cada pieza (VehicleDamageLayout).
 ## Mientras nada se rompe no cambia nada (ni llamadas de dibujo ni memoria por vehículo). Al romperse una pieza,
-## ese vehículo pasa a tener su propia copia de la malla sin esos triángulos (se arma en ~1–3 ms, una vez por
-## pieza) y, si la pieza cae (placa), sale un cuerpo rígido con esos triángulos que cae al suelo (LooseTrack usa
+## ese vehículo pasa a tener su propia copia de la malla con esos triángulos anulados (JUG-318: solo la primera vez;
+## las siguientes piezas anulan sus índices en la misma copia) y, si la pieza cae (placa), sale un cuerpo rígido con esos triángulos que cae al suelo (LooseTrack usa
 ## la misma capa). Solo presentación: el estado lo decide VehicleDamageModel.
 
 const DEBRIS_LAYER: int = LooseTrack.LINK_LAYER
@@ -26,6 +26,8 @@ var triangle_counts: Dictionary = {}
 var fallen_bodies: Array[RigidBody3D] = []
 var _instances: Dictionary = {}
 var _keys: Dictionary = {}
+## Por nodo: la copia de la malla de este vehículo, desde la primera pieza rota.
+var _own: Dictionary = {}
 
 
 func setup(owner_vehicle: TrackedVehicle, damage_layout: VehicleDamageLayout) -> void:
@@ -70,7 +72,11 @@ func break_part(part_id: String, fall: bool = false, push: Vector3 = Vector3.ZER
 	var data: Dictionary = _cache[_keys[part.node]]
 	if fall:
 		_drop(instance, data, part_id, push)
-	instance.mesh = _mesh_without(data, ids)
+	if _own.has(part.node):
+		_erase_triangles(_own[part.node], data, part_id)
+	else:
+		_own[part.node] = _mesh_without(data, ids)
+		instance.mesh = _own[part.node]
 	return true
 
 
@@ -86,6 +92,7 @@ func restore_all() -> void:
 		var data: Dictionary = _cache[_keys[node_path]]
 		instance.mesh = data["mesh"]
 	hidden.clear()
+	_own.clear()
 
 
 static func _index_mesh(instance: MeshInstance3D, model: Node3D, parts: Array) -> Dictionary:
@@ -124,38 +131,50 @@ static func _index_mesh(instance: MeshInstance3D, model: Node3D, parts: Array) -
 	return {"mesh": mesh, "arrays": arrays, "materials": materials, "parts": by_part, "blend": mesh.get_blend_shape_count()}
 
 
-## Copia de la malla sin los triángulos de las piezas `ids`.
+## Copia de la malla con los triángulos de las piezas `ids` anulados (los tres índices iguales: no se dibujan). Los
+## triángulos conservan su número: después se anulan más sin rehacer la malla.
 static func _mesh_without(data: Dictionary, ids: Array) -> ArrayMesh:
 	var result := ArrayMesh.new()
 	var arrays: Array = data["arrays"]
 	var parts: Dictionary = data["parts"]
+	var arrays_now: Array = []
 	for surface in arrays.size():
 		var a: Array = (arrays[surface] as Array).duplicate()
 		var indices: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var drop := {}
 		for id: String in ids:
 			var lists: Array = parts.get(id, [])
 			if surface < lists.size():
 				for t: int in lists[surface]:
-					drop[t] = true
-		if not drop.is_empty():
-			var kept := PackedInt32Array()
-			kept.resize(indices.size())
-			var n := 0
-			for t in indices.size() / 3:
-				if drop.has(t):
-					continue
-				kept[n] = indices[t * 3]
-				kept[n + 1] = indices[t * 3 + 1]
-				kept[n + 2] = indices[t * 3 + 2]
-				n += 3
-			kept.resize(n)
-			a[Mesh.ARRAY_INDEX] = kept
-		if (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
-			continue
+					indices[t * 3] = 0
+					indices[t * 3 + 1] = 0
+					indices[t * 3 + 2] = 0
+		a[Mesh.ARRAY_INDEX] = indices
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		result.surface_set_material(result.get_surface_count() - 1, data["materials"][surface])
+		result.surface_set_material(surface, data["materials"][surface])
+		arrays_now.append(a)
+	# La chapa visible (chispas y marcas) usa los mismos triángulos, sin volver a leerlos de la placa.
+	VehicleVisibleSurface.add_mesh(result, arrays_now)
 	return result
+
+
+## Anula los triángulos de `part_id` en `mesh` (una copia hecha con `_mesh_without`), por tramos seguidos.
+static func _erase_triangles(mesh: ArrayMesh, data: Dictionary, part_id: String) -> void:
+	var lists: Array = (data["parts"] as Dictionary).get(part_id, [])
+	for surface in lists.size():
+		var gone: PackedInt32Array = lists[surface]
+		if gone.is_empty():
+			continue
+		var vertices := ((data["arrays"][surface] as Array)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var stride := RenderingServer.mesh_surface_get_format_index_stride(mesh.surface_get_format(surface), vertices)
+		var from := 0
+		for k in range(1, gone.size() + 1):
+			if k < gone.size() and gone[k] == gone[k - 1] + 1:
+				continue
+			var zeros := PackedByteArray()
+			zeros.resize((k - from) * 3 * stride)
+			RenderingServer.mesh_surface_update_index_region(mesh.get_rid(), surface, gone[from] * 3 * stride, zeros)
+			from = k
+	VehicleVisibleSurface.erase_triangles(mesh, lists)
 
 
 ## Cuerpo rígido con los triángulos de la pieza, donde está ahora, que cae.

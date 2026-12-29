@@ -48,6 +48,16 @@ La tierra que bloquea usa pocas formas de colisión estables. Partículas y pequ
 
 Ocupantes afectados: resolver daño una vez, cancelar acciones incompatibles y buscar una posición válida próxima dentro del área de efecto mediante desplazamiento acotado. Si no existe, aplicar estado de atrapado/incapacitado según perfil y mostrarlo; no teletransportar fuera de la trinchera ni enterrarlo visualmente manteniéndolo disparando. La primera aceptación puede limitar derrumbes a variantes que conservan espacio corporal, antes de añadir atrapamiento y desescombro completos.
 
+### Tipos y cosas que caen (D633, JUG-319)
+
+Hay dos tipos: a mano (quiebres tal como se trazan, montículo desparejo) y con excavadora (curvas redondas, borde liso, la mitad del tiempo). Cada trinchera se arma por trozos y un impacto rehace solo los que toca. Los terrones sueltos caen al fondo y se quedan; son visuales y no deciden el paso.
+
+### Refuerzo y refugios (D634, JUG-320)
+
+Una tira cavada (0,6 m o más) se refuerza con tablas, puntales y un tronco de remate: cada pared aguanta por separado y, mientras aguanta, deja pasar muy poca tierra. Una explosión fuerte la rompe y hay que repararla. El refugio es un hueco techado que sale de la pared, para 6 soldados, con resistencia propia; al hundirse queda como un pozo abierto a la trinchera.
+
+Hay dos tipos (D635, JUG-321): el de rollizos y uno precario, para 4, casi a ras del suelo, más rápido y mucho más débil. Las dos clases de trinchera muestran la misma tierra: oscura arriba y arcilla abajo, con un paso desparejo entre las dos.
+
 ## Excavación durante la partida
 
 El jugador previsualiza una línea por tramos y asigna soldados capaces de excavar. La primera versión usa segmentos de longitud/ancho definidos y conectores compatibles, no dibujo libre de cualquier curva. Validar suelo excavable, pendiente, huella, acceso del trabajador, conexión entre tramos y distancia de construcciones. Un espacio ocupado por tanque, edificio, base o módulo incompatible rechaza la colocación; no cavar debajo de ellos silenciosamente.

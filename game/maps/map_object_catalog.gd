@@ -74,6 +74,11 @@ class Definition:
 
 const TREE_CROWN_RADIUS: float = 2.4
 const HOUSE_ID: String = "house"
+## JUG-320 (D634): refugio de trinchera (kind "shelter"). En la partida lo pone MapLab ya construido, pegado a la trinchera más
+## cercana (TrenchShelters.plan_at); en el creador, un bulto de tierra con su puerta.
+const SHELTER_ID: String = "trench_shelter"
+## JUG-321: el precario (ShelterKind "dugout"), casi a ras del suelo.
+const DUGOUT_ID: String = "trench_dugout"
 const SANDBAG_COLOR: Color = Color(0.66, 0.58, 0.42)
 const CONCRETE_COLOR: Color = Color(0.6, 0.6, 0.58)
 const BRICK_COLOR: Color = Color(0.58, 0.38, 0.3)
@@ -144,6 +149,8 @@ static func _ensure() -> void:
 		Definition.new("minefield_large", "Campo minado marcado (30 × 20 m)", "minefield", Vector3(30.0, 1.0, 20.0), MINE_SIGN_COLOR, false),
 		Definition.new("foxhole", "Pozo de tirador (1 soldado)", "trench", Vector3(3.2, 0.2, 3.8), EARTH_COLOR, false),
 		Definition.new("foxhole_double", "Pozo de tirador doble (2 soldados)", "trench", Vector3(4.4, 0.2, 3.8), EARTH_COLOR, false),
+		Definition.new(SHELTER_ID, "Refugio de trinchera (6 soldados)", "shelter", Vector3(3.5, 1.0, 3.9), EARTH_COLOR, false),
+		Definition.new(DUGOUT_ID, "Refugio precario (4 soldados)", "shelter", Vector3(3.0, 0.3, 3.0), EARTH_COLOR, false),
 		Definition.new("sandbags_low", "Parapeto de sacos (3 m)", "box", Vector3(3.0, 0.2, 0.8), SANDBAG_COLOR, false),
 		Definition.new("sandbags_low_short", "Parapeto de sacos (1,5 m)", "box", Vector3(1.5, 0.2, 0.8), SANDBAG_COLOR, false),
 		Definition.new("position_rifle", "Posición preparada: tirador", "position", Vector3(4.5, 0.2, 3.8), EARTH_COLOR, false),

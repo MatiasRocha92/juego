@@ -33,8 +33,9 @@ const BATTER: float = 0.15
 ## Parapeto con la tierra sacada, a los dos lados: alto en la cresta (a BERM_CREST del borde) y hasta
 ## BERM_WIDTH del borde, donde vuelve al suelo. Baja con lo que se derrumba de esa pared.
 const BERM_HEIGHT: float = 0.2
-const BERM_CREST: float = 0.3
-const BERM_WIDTH: float = 1.1
+## JUG-319: la cresta y el hombro limpio cambian con el tipo (TrenchStyle).
+const BERM_CREST: float = 0.5
+const BERM_WIDTH: float = 1.6
 const SECTION: float = 0.5
 const RAMP: float = 2.5
 ## La rampa no baja de esto en su punta (m), para que el extremo se vea cavado.
@@ -46,6 +47,17 @@ const DIG_STEP: float = 0.3
 ## Desgaste con el que una tira desaparece: cada explosión suma la tierra que echa contra su pared más
 ## cercana dividida por DEPTH (un 155 mm a 2 m suma unos 0,8; un mortero de 82 mm dentro, unos 0,13).
 const WEAR_LIMIT: float = 2.0
+## JUG-320: hondura mínima para poner tablas; parte de la tierra que se cuela entre las tablas enteras; lo que las desgasta (por
+## metro de tierra, respecto de la hondura) y la parte que se viene encima al ceder. Así aguantan dos impactos de 155 mm pegados
+## y muchos de mortero, y las tiras reforzadas tardan BRACED_WEAR en desaparecer.
+const BRACE_MIN_DEPTH: float = 0.6
+const BRACE_LEAK: float = 0.06
+const BRACE_STRESS: float = 0.62
+const BRACE_FALL: float = 0.7
+const BRACED_WEAR: float = 0.3
+## Un refugio es más ancho que una trinchera.
+const MAX_ROOFED_WIDTH: float = 3.2
+const MAX_SINK: float = 0.8
 
 var trench_id: String = ""
 var points: PackedVector3Array = PackedVector3Array()
@@ -71,6 +83,29 @@ var author: bool = false
 ## llevan WIDTH y DEPTH). Se fijan al crearla.
 var width: float = WIDTH
 var depth: float = DEPTH
+## JUG-319: cómo está cavada (TrenchStyle.Kind). Se fija al crearla.
+var style: int = TrenchStyle.Kind.HAND
+## JUG-320 (D634): refuerzo de tablas y troncos de cada tira. `brace`: trabajo hecho (0 a 1); con 1 se levantan las dos paredes
+## (`brace_left`, `brace_right`: lo que aguantan todavía, 1 enteras, 0 sin tablas o rotas). Mientras aguanta una pared, casi no
+## cae tierra de ese lado; lo que le cae encima la desgasta y al ceder se viene abajo.
+var brace: PackedFloat32Array = PackedFloat32Array()
+var brace_left: PackedFloat32Array = PackedFloat32Array()
+var brace_right: PackedFloat32Array = PackedFloat32Array()
+## JUG-320: hueco de un refugio (techado): paredes lisas y sin montones, coberturas ni sitios para trepar. `front`: a cuántos
+## metros del principio de la línea está su frente.
+var roofed: bool = false
+var front: float = 0.0
+## JUG-321 (D635): cuánto más hondo que `depth` está el piso de un refugio (m); se baja desde el eje de la trinchera de la que sale
+## hasta la puerta, y el piso de esa trinchera acompaña (TrenchShape._sunk).
+var sink: float = 0.0
+## Un refugio que se hundió: un pozo abierto con los rollizos rotos adentro (TrenchRevetment).
+var ruined: bool = false
+## Lo que TrenchShelters guarda de él: {"progress", "integrity", "curtain"}.
+var shelter: Dictionary = {}
+## De quién es copia (snapshot), para no volver a armar su línea si no cambió.
+var source_id: int = 0
+var _centers := PackedVector2Array()
+var _box := Rect2()
 
 
 static func create(id: String, line: PackedVector3Array) -> Trench:
@@ -91,7 +126,56 @@ static func create(id: String, line: PackedVector3Array) -> Trench:
 	trench.progress.resize(count)
 	trench.wear.resize(count)
 	trench.gone.resize(count)
+	trench.brace.resize(count)
+	trench.brace_left.resize(count)
+	trench.brace_right.resize(count)
 	return trench
+
+
+## JUG-319: copia para leer desde otro hilo: el trazado y las tiras de ahora (los arreglos se comparten hasta que alguien los
+## cambia).
+func snapshot() -> Trench:
+	var copy := Trench.new()
+	copy.trench_id = trench_id
+	copy.points = points
+	copy.distances = distances
+	copy.length = length
+	# Copias de verdad: los arreglos se comparten por referencia y el hilo principal los sigue cambiando.
+	copy.dug = dug.duplicate()
+	copy.fill_left = fill_left.duplicate()
+	copy.fill_right = fill_right.duplicate()
+	copy.gone = gone.duplicate()
+	copy.brace = brace.duplicate()
+	copy.brace_left = brace_left.duplicate()
+	copy.brace_right = brace_right.duplicate()
+	copy.roofed = roofed
+	copy.ruined = ruined
+	copy.front = front
+	copy.sink = sink
+	copy.revision = revision
+	copy.ramp_start = ramp_start
+	copy.ramp_end = ramp_end
+	copy.width = width
+	copy.depth = depth
+	copy.style = style
+	copy.source_id = get_instance_id()
+	return copy
+
+
+## JUG-319: centros de las tiras (x, z) y su caja; el trazado no cambia.
+func centers() -> PackedVector2Array:
+	if _centers.size() != section_count():
+		_centers.resize(section_count())
+		for k in section_count():
+			var at := point_at(section_distance(k))
+			_centers[k] = Vector2(at.x, at.z)
+			_box = Rect2(_centers[k], Vector2.ZERO) if k == 0 else _box.expand(_centers[k])
+	return _centers
+
+
+func centers_box() -> Rect2:
+	centers()
+	return _box
 
 
 func segment_count() -> int:
@@ -229,6 +313,8 @@ func dig_all() -> void:
 
 ## Tierra que cae contra cada pared de la tira `k` (no más de MAX_FILL_SHARE de lo cavado).
 func collapse(k: int, left: float, right: float) -> void:
+	left = _held(brace_left, k, left)
+	right = _held(brace_right, k, right)
 	var limit := dug[k] * MAX_FILL_SHARE
 	var new_left := minf(limit, fill_left[k] + maxf(left, 0.0))
 	var new_right := minf(limit, fill_right[k] + maxf(right, 0.0))
@@ -236,6 +322,66 @@ func collapse(k: int, left: float, right: float) -> void:
 		fill_left[k] = new_left
 		fill_right[k] = new_right
 		revision += 1
+
+
+## JUG-320: lo que pasa de `amount` m de tierra por la pared reforzada de la tira `k` (`walls`: brace_left o brace_right).
+func _held(walls: PackedFloat32Array, k: int, amount: float) -> float:
+	if walls[k] <= 0.0 or amount <= 0.0:
+		return amount
+	var before := walls[k]
+	walls[k] = maxf(0.0, before - amount / depth * BRACE_STRESS)
+	if walls[k] < 0.02:
+		walls[k] = 0.0
+	# Se rehace solo cuando cambia lo que se ve (faltan más tablas).
+	if brace_look(before) != brace_look(walls[k]):
+		revision += 1
+	return amount * (BRACE_LEAK if walls[k] > 0.0 else BRACE_FALL)
+
+
+## Cómo se ve una pared que aguanta `strength`: 0 rota, 1 con tablas arrancadas, 2 con alguna floja, 3 entera.
+static func brace_look(strength: float) -> int:
+	return 0 if strength <= 0.0 else (1 if strength < 0.45 else (2 if strength < 0.8 else 3))
+
+
+## ¿Se le pueden poner tablas a la tira `k`? Terminada de cavar, bastante honda y no en un refugio.
+func can_brace(k: int) -> bool:
+	return not roofed and not ruined and is_section_open(k) and is_section_done(k) and dug[k] >= BRACE_MIN_DEPTH - 0.001
+
+
+func is_braced(k: int) -> bool:
+	return brace[k] >= 1.0
+
+
+## ¿Le falta refuerzo (o repararlo) a la tira `k`?
+func needs_brace(k: int) -> bool:
+	return can_brace(k) and (brace[k] < 1.0 or minf(brace_left[k], brace_right[k]) < 0.8)
+
+
+func sections_to_brace() -> int:
+	var count := 0
+	for k in section_count():
+		count += 1 if needs_brace(k) else 0
+	return count
+
+
+## Trabaja `share` (de 1) en el refuerzo de la tira `k`; al terminar, saca la tierra caída y levanta las dos paredes. Devuelve
+## lo trabajado.
+func add_brace(k: int, share: float) -> float:
+	if not needs_brace(k):
+		return 0.0
+	if brace[k] >= 1.0:
+		# Repararla: lo que quedaba en pie adelanta trabajo.
+		brace[k] = 0.5 * minf(brace_left[k], brace_right[k])
+	var before := brace[k]
+	brace[k] = minf(1.0, before + maxf(share, 0.0))
+	if brace[k] >= 0.9999:
+		brace[k] = 1.0
+		brace_left[k] = 1.0
+		brace_right[k] = 1.0
+		fill_left[k] = 0.0
+		fill_right[k] = 0.0
+		revision += 1
+	return brace[k] - before
 
 
 ## Profundidad útil de la tira `k` en el medio (lo cavado menos lo caído).
@@ -265,7 +411,8 @@ func to_dict() -> Dictionary:
 		line.append([point.x, point.z])
 	return {"id": trench_id, "points": line, "dug": Array(dug), "fill_left": Array(fill_left), "fill_right": Array(fill_right),
 		"progress": Array(progress), "wear": Array(wear), "gone": Array(gone), "ramp_start": ramp_start, "ramp_end": ramp_end, "author": author,
-		"width": width, "depth": depth}
+		"width": width, "depth": depth, "style": style, "brace": Array(brace), "brace_left": Array(brace_left),
+		"brace_right": Array(brace_right), "roofed": roofed, "front": front, "sink": sink, "ruined": ruined, "shelter": shelter.duplicate(true)}
 
 
 static func from_dict(data: Dictionary) -> Trench:
@@ -276,9 +423,16 @@ static func from_dict(data: Dictionary) -> Trench:
 	trench.ramp_start = maxf(0.0, float(data.get("ramp_start", RAMP)))
 	trench.ramp_end = maxf(0.0, float(data.get("ramp_end", RAMP)))
 	trench.author = bool(data.get("author", false))
-	trench.width = clampf(float(data.get("width", WIDTH)), MIN_WIDTH, MAX_WIDTH)
+	trench.roofed = bool(data.get("roofed", false))
+	trench.ruined = bool(data.get("ruined", false))
+	trench.front = maxf(0.0, float(data.get("front", 0.0)))
+	trench.sink = clampf(float(data.get("sink", 0.0)), 0.0, MAX_SINK)
+	var saved_shelter: Variant = data.get("shelter", {})
+	trench.shelter = (saved_shelter as Dictionary).duplicate(true) if saved_shelter is Dictionary else {}
+	trench.width = clampf(float(data.get("width", WIDTH)), MIN_WIDTH, MAX_ROOFED_WIDTH if trench.roofed or trench.ruined else MAX_WIDTH)
 	trench.depth = clampf(float(data.get("depth", DEPTH)), MIN_DEPTH, DEPTH)
-	for key: String in ["dug", "fill_left", "fill_right", "progress", "wear"]:
+	trench.style = clampi(int(data.get("style", TrenchStyle.Kind.HAND)), 0, TrenchStyle.SHAPES.size() - 1)
+	for key: String in ["dug", "fill_left", "fill_right", "progress", "wear", "brace", "brace_left", "brace_right"]:
 		var listed: Array = data.get(key, [])
 		var target: PackedFloat32Array = trench.get(key)
 		for k in mini(listed.size(), target.size()):

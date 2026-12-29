@@ -441,11 +441,7 @@ func _build(key: Vector3i) -> void:
 		if body == null or (body is RigidBody3D and not (body as RigidBody3D).freeze and not (body as RigidBody3D).sleeping):
 			continue
 		if body.has_meta(HEIGHTS_META):
-			if fast_terrain and body is StaticBody3D and not _meta_bodies.has(body.get_rid()):
-				_meta_bodies[body.get_rid()] = weakref(body)
-				_watch_shapes(body)
-				_excluded_rids.append(body.get_rid())
-				_excluded_top = NAN
+			register_heights(body)
 			var grid_key := Vector2i(int(hit["collider_id"]), -1)
 			if not seen.has(grid_key):
 				seen[grid_key] = true
@@ -496,6 +492,17 @@ func _register_height_body(body: CollisionObject3D) -> void:
 		_height_bodies[body.get_rid()] = weakref(body)
 	else:
 		_mesh_bodies[body.get_rid()] = weakref(body)
+	_watch_shapes(body)
+	_excluded_rids.append(body.get_rid())
+	_excluded_top = NAN
+
+
+## JUG-319: anota un cuerpo con HEIGHTS_META. Quien los crea (TrenchService) avisa al ponerlos: descubrirlos en la consulta
+## devolvía un resultado por triángulo, y la primera bomba junto a una trinchera los descubría todos en el mismo cuadro.
+func register_heights(body: CollisionObject3D) -> void:
+	if not fast_terrain or not body is StaticBody3D or _meta_bodies.has(body.get_rid()):
+		return
+	_meta_bodies[body.get_rid()] = weakref(body)
 	_watch_shapes(body)
 	_excluded_rids.append(body.get_rid())
 	_excluded_top = NAN

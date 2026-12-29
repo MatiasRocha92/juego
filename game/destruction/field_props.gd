@@ -82,7 +82,7 @@ static func kind_of(definition: MapObjectCatalog.Definition) -> String:
 			return "wire"
 		"hedgehog":
 			return "steel_hedgehog"
-		"minefield", "trench", "position":
+		"minefield", "trench", "position", "shelter":
 			return ""
 	match definition.definition_id:
 		"fence_brick":

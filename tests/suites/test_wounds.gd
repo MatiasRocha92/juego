@@ -343,13 +343,12 @@ func _check_open_body() -> void:
 		subject.health.amputate("torso", origin)
 		var cost := (Time.get_ticks_usec() - started) / 1000.0
 		var deferred := _body(subject).mesh == shared
-		await _h.wait_physics(4)
 		var view := subject.visual().devastation()
-		# Lo que cuesta rehacer la malla (se hace sola en un cuadro posterior; aquí, otra vez a mano).
-		started = Time.get_ticks_usec()
-		if view != null:
-			view._rebuild()
-		var rebuild := (Time.get_ticks_usec() - started) / 1000.0
+		# JUG-318: el agujero se calcula en otro hilo.
+		var waited := 0
+		while view != null and view.holes().size() < 2 and waited < 120:
+			await _h.wait_physics(1)
+			waited += 1
 		var own := _body(subject).mesh
 		var holes: Array[Dictionary] = view.holes() if view != null else []
 		var front := holes.all(func(hole: Dictionary) -> bool: return (hole["normal"] as Vector3).z > 0.5) and holes.size() == 2
@@ -357,9 +356,9 @@ func _check_open_body() -> void:
 		var carved := own != shared and _triangles(own) < shared_triangles and _body(other).mesh == shared \
 			and _triangles(shared) == shared_triangles
 		ok = ok and carved and front and cavities == 2 and deferred
-		results.append("%s: %d → %d triángulos, compartida igual (%s), por delante (%s), cavidades %d, %.1f ms al momento y %.1f ms después (%s)" % [
+		results.append("%s: %d → %d triángulos, compartida igual (%s), por delante (%s), cavidades %d, %.1f ms al momento y la malla %d pasos después (%s)" % [
 			faction, shared_triangles, _triangles(own), _triangles(shared) == shared_triangles, front, cavities, cost,
-			rebuild, "en otro cuadro" if deferred else "a la vez"])
+			waited, "en otro cuadro" if deferred else "a la vez"])
 	check(ok, "WD-10: cara y tronco abiertos: %s" % "; ".join(results))
 
 

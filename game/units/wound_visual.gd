@@ -320,6 +320,8 @@ static func warm_up() -> void:
 	_texture(0)
 	_pool_tex()
 	_drop()
+	DevastationVisual.warm_up()
+	AmputationVisual.warm_up()
 
 
 ## Una de tres manchas (blanco con transparencia: el color lo pone `modulate`), hechas una vez.

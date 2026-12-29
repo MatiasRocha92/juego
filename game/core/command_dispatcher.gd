@@ -18,6 +18,8 @@ const QUIET_OUTCOMES: Array[OrderOutcome.Kind] = [OrderOutcome.Kind.ARRIVED, Ord
 const DEFAULT_SUPPRESS_SECONDS: float = 8.0
 ## JUG-077 (D264): veces que un defensor bloqueado de camino a su puesto lo vuelve a intentar.
 const DEFEND_RETRIES: int = 3
+## JUG-321: y las de quien va a un refugio: a la puerta, en la trinchera angosta, se llega en fila.
+const SHELTER_RETRIES: int = 6
 const MAX_SUPPRESS_SECONDS: float = 60.0
 
 var history: Array[CommandResult] = []
@@ -270,6 +272,52 @@ func gather_spots(actors: Array[Soldier], point: Vector3) -> Array[Vector3]:
 	return GatherPlanner.plan(_map, space, _cover, buildings, actors, point, actors.size(), others)
 
 
+## JUG-320: soldados que no entraron en `building` porque ya está completo (con la orden que lo pedía). Quien escucha les busca
+## otro sitio.
+signal overflowed(command: Command, actor_ids: Array[String], building: Building)
+const TEXT_FULL: String = "no entra: caben %d"
+
+
+## Edificio con tope de gente al que va una orden dada en `point`, o null.
+func _limited_building(point: Vector3) -> Building:
+	for building in buildings:
+		if building.capacity > 0 and building.contains(point):
+			return building
+	return null
+
+
+## Soldados que ya están en `building` o van hacia él, sin contar a los de `actors`.
+func occupants_of(building: Building, actors: Array[Soldier] = []) -> int:
+	var count := 0
+	for soldier in _registry.soldiers():
+		if actors.has(soldier) or not is_instance_valid(soldier) or not soldier.is_inside_tree() or soldier.health.is_dead():
+			continue
+		if building.contains(soldier.global_position) or (soldier.locomotion.is_moving and building.contains(soldier.locomotion.target)):
+			count += 1
+	return count
+
+
+func _fit_inside(command: Command, building: Building, actors: Array[Soldier], result: CommandResult) -> Array[Soldier]:
+	var room := maxi(0, building.capacity - occupants_of(building, actors))
+	if actors.size() <= room:
+		return actors
+	var sorted := actors.duplicate()
+	var center := building.portal_center(building.portal_ids()[0])
+	sorted.sort_custom(func(a: Soldier, b: Soldier) -> bool:
+		var inside_a := building.contains(a.global_position)
+		if inside_a != building.contains(b.global_position):
+			return inside_a
+		return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center))
+	var left: Array[String] = []
+	for k in range(room, sorted.size()):
+		var unit: Soldier = sorted[k]
+		result.reject(unit.entity_id, TEXT_FULL % building.capacity)
+		left.append(unit.entity_id)
+	sorted.resize(room)
+	overflowed.emit.call_deferred(command, left, building)
+	return sorted
+
+
 ## JUG-075: `point` (global) está dentro de un edificio.
 func _inside_building(point: Vector3) -> bool:
 	for building in buildings:
@@ -282,6 +330,12 @@ func _inside_building(point: Vector3) -> bool:
 ## `parameters["precise"]`, llega al sitio justo.
 func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult) -> void:
 	var speed := _speed_of(command)
+	# JUG-320: en un refugio caben los que caben: entran los más cercanos; el resto, `overflowed`.
+	var limited := _limited_building(command.target_position)
+	if limited != null:
+		actors = _fit_inside(command, limited, actors, result)
+		if actors.is_empty():
+			return
 	# D134: al canto desde el que se asoma, al sitio justo.
 	var arrive := Locomotion.PRECISE_ARRIVE_DISTANCE if command.parameters.get(Command.PRECISE_PARAMETER, false) == true \
 		else Locomotion.ARRIVE_DISTANCE
@@ -289,7 +343,7 @@ func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult
 	var target := NavigationServer3D.map_get_closest_point(_map, requested)
 	# JUG-038: agrupándose, el clic puede caer en la propia pared (la cámara la ve por encima).
 	var gathered: Array[Vector3] = []
-	if command.parameters.get(Command.GATHER_PARAMETER, false) == true:
+	if command.parameters.get(Command.GATHER_PARAMETER, false) == true or limited != null:
 		gathered = gather_spots(actors, requested)
 		if not gathered.is_empty():
 			target = gathered[0]
@@ -353,6 +407,8 @@ func _apply_move(command: Command, actors: Array[Soldier], result: CommandResult
 		if not precise and not urgent and not was_moving:
 			_take_turn(command, unit, leaving)
 		_order_by_actor[unit.entity_id] = command.command_id
+		if limited != null:
+			_defend_moves[unit.entity_id] = {"position": slot, "speed": speed, "left": SHELTER_RETRIES, "building": limited}
 		pending[unit.entity_id] = true
 		result.accepted_actor_ids.append(unit.entity_id)
 		result.destination_by_actor[unit.entity_id] = slot
@@ -536,6 +592,11 @@ func _apply_occupy_cover_line(command: Command, actors: Array[Soldier], result: 
 		for unit in actors:
 			result.reject(unit.entity_id, "este escenario no tiene órdenes de escuadrón")
 		return
+	var limited := _limited_building(command.target_position)
+	if limited != null:
+		actors = _fit_inside(command, limited, actors, result)
+		if actors.is_empty():
+			return
 	var defend: bool = command.parameters.get(Command.DEFEND_PARAMETER, false)
 	if not defend and _start_clearing(command, actors, result):
 		return
@@ -783,7 +844,7 @@ func _on_order_finished(entity_id: String, outcome: OrderOutcome.Kind) -> void:
 	if not _open_orders.has(command_id):
 		_defend_moves.erase(entity_id)
 		return
-	if outcome == OrderOutcome.Kind.BLOCKED and _retry_defend(entity_id):
+	if _retry_shelter(entity_id, outcome) or (outcome == OrderOutcome.Kind.BLOCKED and _retry_defend(entity_id)):
 		return
 	_defend_moves.erase(entity_id)
 	_order_by_actor.erase(entity_id)
@@ -800,6 +861,27 @@ func _retry_defend(entity_id: String) -> bool:
 		return false
 	move["left"] = int(move["left"]) - 1
 	unit.move_to(move["position"], Locomotion.PRECISE_ARRIVE_DISTANCE, move["speed"])
+	return true
+
+
+## JUG-321: quien iba a un refugio y se quedó afuera (bloqueado, o «llegado» porque un compañero se paró en su lugar)
+## vuelve a intentarlo, a un lugar que siga libre; como mucho SHELTER_RETRIES veces.
+func _retry_shelter(entity_id: String, outcome: OrderOutcome.Kind) -> bool:
+	var move: Dictionary = _defend_moves.get(entity_id, {})
+	if not move.has("building"):
+		return false
+	var unit := _registry.get_entity(entity_id) as Soldier
+	# Sin tipo: el refugio pudo borrarse mientras tanto.
+	var building: Variant = move["building"]
+	if outcome not in [OrderOutcome.Kind.BLOCKED, OrderOutcome.Kind.ARRIVED] or int(move["left"]) <= 0 or unit == null or not unit.is_capable() \
+			or not is_instance_valid(building) or not buildings.has(building) or (building as Building).contains(unit.global_position):
+		move["left"] = 0
+		return false
+	move["left"] = int(move["left"]) - 1
+	var free := gather_spots([unit] as Array[Soldier], move["position"])
+	if not free.is_empty() and (building as Building).contains(free[0]):
+		move["position"] = free[0]
+	unit.move_to(move["position"], Locomotion.ARRIVE_DISTANCE, move["speed"])
 	return true
 
 

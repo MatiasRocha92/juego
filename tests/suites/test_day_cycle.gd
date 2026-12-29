@@ -12,6 +12,8 @@ func run() -> void:
 	await tree.process_frame
 	_check_sun()
 	_check_kept_look()
+	_check_fire_glow()
+	await _check_blast_light()
 	await _check_play()
 	await _check_vehicle_lab()
 	DayCycle._kept.clear()
@@ -134,6 +136,50 @@ func _check_play() -> void:
 	lab = await _open(map)
 	check(absf(lab.day.hour - 0.5) < 0.05, "al reiniciar el mapa se conserva la hora elegida")
 	lab.queue_free()
+	await tree.process_frame
+
+
+## JUG-317: qué fuegos alumbran un volumen de humo, y el color de ese humo.
+func _check_fire_glow() -> void:
+	FireGlow._fires.clear()
+	var box := AABB(Vector3.ZERO, Vector3(10, 10, 10))
+	FireGlow.put(1, [[Vector3(5, 5, 5), 4.0, 2.0, 1.5], [Vector3(40, 5, 5), 4.0, 9.0, 1.5]])
+	FireGlow.put(2, [[Vector3(12, 5, 5), 4.0, 1.0, 1.5]])
+	check(FireGlow.reaching(box).size() == 12, "solo los fuegos que llegan al humo")
+	for k in 8:
+		FireGlow.put(10 + k, [[Vector3(5, 5, 5), 4.0, 3.0 + k, 1.5]])
+	var many := FireGlow.reaching(box)
+	check(many.size() == FireGlow.MAX_FIRES * 6 and is_equal_approx(many[4], 10.0), "como mucho %d, los más fuertes" % FireGlow.MAX_FIRES)
+	FireGlow._fires.clear()
+	check(FireGlow.reaching(box).is_empty(), "sin fuegos no hay luz")
+	var code: String = (load("res://game/effects/smoke_volume.gdshader") as Shader).code
+	for part: String in ["ember_dark", "ember_bright"]:
+		var numbers := code.get_slice("uniform vec3 %s = vec3(" % part, 1).get_slice(")", 0).split_floats(",")
+		check(numbers.size() == 3 and numbers[1] < numbers[0] * 0.35 and numbers[2] < numbers[0] * 0.05,
+			"el humo alumbrado (%s) es rojo o naranja, nunca blanco" % part)
+
+
+## JUG-317: la explosión anota su fuego mientras arde y lo borra al apagarse; de noche su luz llega más lejos.
+func _check_blast_light() -> void:
+	var shell: ExplosiveDefinition = preload("res://content/definitions/weapons/explosive_artillery_155.tres")
+	var stage := Node3D.new()
+	tree.root.add_child(stage)
+	var reach: Array[float] = []
+	for bright: float in [1.0, DayCycle.EYE_MAX]:
+		DayCycle.eye = bright
+		var effect := ExplosionEffect.spawn(stage, Vector3.ZERO, shell, null, 7)
+		reach.append(effect.fire_light.omni_range)
+		effect._process(0.05)
+		var burning := FireGlow.count()
+		effect._process(SmokeFluid.MUSHROOM_SECONDS)
+		check(burning == 1 and FireGlow.count() == 0, "alumbra el humo solo mientras arde (%d, %d)" % [burning, FireGlow.count()])
+		var cut := ExplosionEffect.spawn(stage, Vector3.ZERO, shell, null, 7)
+		cut._process(0.05)
+		cut.free()
+		check(FireGlow.count() == 0, "si se corta antes, tampoco queda")
+	DayCycle.eye = 1.0
+	check(reach[1] > reach[0] * 1.8, "de noche la luz llega más lejos (%.0f y %.0f m)" % [reach[0], reach[1]])
+	stage.queue_free()
 	await tree.process_frame
 
 

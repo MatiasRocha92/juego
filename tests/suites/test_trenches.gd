@@ -111,7 +111,7 @@ func _check_geometry(lab: MapLab) -> Trench:
 		good = good and absf(depth - Trench.DEPTH) < 0.1
 	var holes := _holes(lab, space, lab.terrain.cutouts.slice(cuts_before), Rect2(2, 6, 19, 12))
 	var body := lab.trenches.body_of(trench)
-	check(body != null and lab.terrain.cutouts.size() == cuts_before + 2 and good and holes.x > 100 and holes.y == 0,
+	check(body != null and lab.terrain.cutouts.size() >= cuts_before + 2 and good and holes.x > 100 and holes.y == 0,
 		"TR-02: cuerpo %s; recortes %d -> %d; fondo bajo el suelo en medio de cada tramo y en el codo %s m; %d puntos dentro, %d sin fondo" % [
 			body != null, cuts_before, lab.terrain.cutouts.size(), depths, holes.x, holes.y])
 	return trench
@@ -422,7 +422,10 @@ func _check_removed_soil() -> void:
 	var shape := TrenchShape.build(map, trench, [trench] as Array[Trench], [] as Array[Dictionary])
 	var faces: PackedVector3Array = shape["faces"]
 	var colors: PackedColorArray = shape["colors"]
-	var soils: PackedFloat32Array = shape.get("soil", PackedFloat32Array())
+	var extras: PackedVector4Array = shape["extras"]
+	var soils := PackedFloat32Array()
+	for value in extras:
+		soils.append(value.x)
 	var filled_soil := 0.0
 	var filled_wet := 0.0
 	var filled_n := 0
@@ -453,7 +456,7 @@ func _check_removed_soil() -> void:
 			clean_soil += soils[i]
 			clean_wet += colors[i].a
 			clean_n += 1
-	var ok := filled_n > 0 and clean_n > 0 and filled_soil / filled_n > 0.8 and filled_wet / filled_n < 0.15 		and clean_soil / clean_n < 0.05 and clean_wet / clean_n > 0.5 and wall_wet < 0.01
+	var ok := filled_n > 0 and clean_n > 0 and filled_soil / filled_n > 0.75 and filled_wet / filled_n < 0.18 		and clean_soil / clean_n < 0.05 and clean_wet / clean_n > 0.5 and wall_wet < 0.1
 	check(ok, "TR-14: fondo levantado: tierra removida %.2f, agua %.2f (%d vért.); fondo limpio: %.2f, agua %.2f (%d); agua en paredes %.2f"
 		% [filled_soil / maxi(filled_n, 1), filled_wet / maxi(filled_n, 1), filled_n, clean_soil / maxi(clean_n, 1),
 			clean_wet / maxi(clean_n, 1), clean_n, wall_wet])

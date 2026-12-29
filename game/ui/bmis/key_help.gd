@@ -34,7 +34,7 @@ const SECTIONS: Array[Array] = [
 		["F", "Apoyo: cubrir con fuego a los que avanzan"],
 		["B", "Repliegue: correr a un sitio seguro"],
 		["X", "Atender al herido más urgente"],
-		["T / Supr", "Trazar una trinchera / cancelarla o borrarla"],
+		["T / Supr", "Trazar una trinchera; sobre una hecha, reforzarla o ponerle un refugio / borrar"],
 	]],
 	["Vehículos", [
 		["Clic derecho", "Mover (con Mayús, punto de paso)"],

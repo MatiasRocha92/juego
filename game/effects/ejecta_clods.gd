@@ -18,6 +18,8 @@ var solids: SolidField
 var impact_sink: Callable
 ## JUG-273: pedazos de barro: (punto, velocidad, tamaño, color) -> bool; se pegan donde caen (MudSplats) y desaparecen de acá.
 var mud_sink: Callable
+## JUG-319: terrón que se paró: (punto, tamaño, color) -> bool; true: otro se queda con él (TrenchLitter, si cayó en una trinchera).
+var rest_sink: Callable
 var _position := PackedVector3Array()
 var _velocity := PackedVector3Array()
 var _spin := PackedVector3Array()
@@ -118,6 +120,9 @@ func _process(delta: float) -> void:
 					impact_sink.call(target, _size[i] * clampf(v.length() / 12.0, 0.4, 1.5))
 				v = v.bounce(normal) * 0.3
 				_state[i] = 1
+				if v.length() < 1.5 and normal.y > 0.5 and rest_sink.is_valid() and rest_sink.call(target, _size[i], _color[i]):
+					_remove(i)
+					continue
 				if v.length() < 1.5:
 					_state[i] = 2
 					_rest_age[i] = 0.0

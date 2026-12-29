@@ -19,9 +19,52 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+var _render_seen: Dictionary = {}
+var _line: Array[String] = []
+var _said: Array[String] = []
+
+
+## Lo que se imprime durante la medida se guarda para el final: escribir en la consola frena hasta 40 ms.
+func _say(text: String) -> void:
+	_said.append(text)
+
+
+var _line_at: int = 0
+
+
+## Línea de tiempo del cuadro: cada cosa con lo que pasó desde la anterior (ms).
+func _event(what: String) -> void:
+	var now := Time.get_ticks_usec()
+	_line.append("%.1f %s" % [(now - _line_at) / 1000.0, what])
+	_line_at = now
+
+
+## JUG-318: lo que hizo el dibujado desde el cuadro anterior: compilaciones por origen, MB de texturas y búferes.
+func _note_render() -> void:
+	var now := {
+		"comp_dibujo": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW),
+		"comp_especial": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION),
+		"comp_malla": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH),
+		"comp_superficie": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE),
+		"comp_lienzo": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS),
+		"KB_textura": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1024.0,
+		"KB_bufer": Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1024.0,
+	}
+	for key: String in now:
+		var change := int(now[key] - float(_render_seen.get(key, now[key])))
+		if change != 0 and (not key.begins_with("KB") or absi(change) > 512):
+			_marks[key] = change
+	_render_seen = now
+
+
 func _process(_delta: float) -> bool:
 	var now := Time.get_ticks_usec()
+	_note_render()
+	_event("cuadro")
 	if _recording:
+		if now - _last > 60000:
+			_say("[linea] %.1f ms: %s" % [(now - _last) / 1000.0, " ".join(_line)])
+		_line.clear()
 		_frames.append([now - _last, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, _marks.duplicate(), RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid())])
 		_marks.clear()
 	_last = now
@@ -53,6 +96,13 @@ var _own: Dictionary = {}
 
 
 func _tick_nodes(delta: float) -> void:
+	# Buscar nodos nuevos cuesta: uno de cada cuatro cuadros.
+	if Engine.get_process_frames() % 4 == 0:
+		_adopt_nodes()
+	_call_all(_own, "_process", delta)
+
+
+func _adopt_nodes() -> void:
 	for node in root.find_children("*", "", true, false):
 		var script := node.get_script() as Script
 		if script == null:
@@ -63,7 +113,6 @@ func _tick_nodes(delta: float) -> void:
 		if node.is_physics_processing() and not node is CharacterBody3D and node.has_method("_physics_process"):
 			node.set_physics_process(false)
 			_own_physics[node.get_instance_id()] = [node, script.resource_path.get_file()]
-	_call_all(_own, "_process", delta)
 
 
 var _own_physics: Dictionary = {}
@@ -111,7 +160,7 @@ func _run() -> void:
 			for z in range(-50, 11, 7):
 				map.add_object(kinds[n % kinds.size()], Vector3(x + (n * 7 % 5) - 2, 0, z + (n * 3 % 5) - 2), 37.0 * n)
 				n += 1
-	if mode == "casa":
+	if mode == "casa" or mode == "salva":
 		map = (load("res://tools/capture_bmis_hud.gd") as GDScript).build_map()
 	if mode == "bodega":
 		for spot: Vector3 in [Vector3(-8, 0, -14), Vector3(6, 0, -18)]:
@@ -202,6 +251,104 @@ func pueblo() -> void:
 	await create_timer(22.0).timeout
 
 
+## JUG-318: ocho de 155 cada 0,4 s entre soldados, vehículos y casas; cuánto tarda cada etapa y cada sistema.
+func salva() -> void:
+	_exact = true
+	_stamps()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 318
+	var center := _play.map.on_ground(Vector3(0, 0, -14))
+	for i in _play.vehicle_force.vehicles.size():
+		_play.vehicle_force.vehicles[i].place_on_ground(_play.map.on_ground(center + Vector3(-9 + i * 17, 0, 3)), 0.6)
+	# Un grupo enemigo donde cae; los propios quedan donde empezaron.
+	var theirs := _play.units.filter(func(s: Soldier) -> bool: return s.faction_id == "B")
+	for i in mini(theirs.size(), 16):
+		var around := Vector3(5.0 + (i % 4) * 3.0, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
+		(theirs[i] as Soldier).global_position = _play.map.on_ground(center + around)
+	await create_timer(1.5).timeout
+	_frames.clear()
+	await create_timer(1.5).timeout
+	var calm := _frames.map(func(f: Array) -> int: return f[0])
+	calm.sort()
+	_say("[salva] antes de tirar: mediana %.1f ms, peor %.1f" % [calm[calm.size() / 2] / 1000.0, calm[-1] / 1000.0])
+	if OS.get_cmdline_user_args().has("quien"):
+		for unit in _play.units:
+			for sig: Signal in [unit.went_down, unit.died, unit.health.state_changed, unit.health.incapacitated, unit.health.died,
+					unit.health.health_changed, unit.health.hit_taken, unit.health.amputated]:
+				_time_links(sig, unit.entity_id)
+	_frames.clear()
+	var takers: Array[Node] = []
+	if OS.get_cmdline_user_args().has("reparto"):
+		for physics: bool in [true, false]:
+			var taker: Node = (load("res://tools/profile_play_perf.gd") as GDScript).get_script_constant_map()["Taker"].new()
+			taker.physics = physics
+			taker.process_physics_priority = -1000000
+			taker.process_priority = -1000000
+			root.add_child(taker)
+			taker.watch(root)
+			takers.append(taker)
+			(physics_frame if physics else process_frame).connect(func() -> void:
+				for key: String in taker.frame_costs:
+					if int(taker.frame_costs[key]) > 30000:
+						_say("[parón] %s %s %.0f ms" % [key, "paso" if physics else "cuadro", taker.frame_costs[key] / 1000.0])
+					if int(taker.frame_costs[key]) > 2000:
+						var mark := key + (" f" if physics else " c")
+						_marks[mark] = int(_marks.get(mark, 0)) + int(taker.frame_costs[key])
+				taker.frame_costs.clear())
+		await create_timer(1.0).timeout
+		for taker in takers:
+			_totals("quieto", taker)
+		_frames.clear()
+	if OS.get_cmdline_user_args().has("rescate"):
+		var ours := _play.units.filter(func(s: Soldier) -> bool: return s.faction_id == "A")
+		for round in 2:
+			for k in range(1, 5):
+				var t0 := Time.get_ticks_usec()
+				var plan := _play.care.plan_for(ours[0], ours[k])
+				print("[rescate] ronda %d: plan %.1f ms (%s, %.1f m) preguntas %d" % [round, (Time.get_ticks_usec() - t0) / 1000.0, plan.candidate_id, plan.path_length, _play.cover._footing.asked])
+			await create_timer(1.0).timeout
+		quit()
+		return
+	var baked := [_play.nav_rebakes]
+	physics_frame.connect(func() -> void:
+		if _play.nav_rebakes != baked[0]:
+			baked[0] = _play.nav_rebakes
+			_say("[caminos] lanzar el horneado: %.1f ms" % (_play.last_bake_call_usec / 1000.0)))
+	for link: Dictionary in _play.navigation_region.bake_finished.get_connections():
+		var target: Callable = link["callable"]
+		_play.navigation_region.bake_finished.disconnect(target)
+		_play.navigation_region.bake_finished.connect(func() -> void:
+			_event("(horneado")
+			var t0 := Time.get_ticks_usec()
+			target.call()
+			_event("horneado)")
+			_say("[caminos] al terminar, %s: %.1f ms" % [target.get_method(), (Time.get_ticks_usec() - t0) / 1000.0]))
+	_say("[salva] mapa de %d m" % _play.map.size_m)
+	var service := _play.explosions
+	for shot in 8:
+		await physics_frame
+		var at := _play.map.on_ground(center + Vector3(rng.randf_range(-12, 12), 0, rng.randf_range(-8, 8)))
+		var t0 := Time.get_ticks_usec()
+		var got := service.detonate(SHELL_155, at, "", false, Vector3(60, -250, -120))
+		var total := Time.get_ticks_usec() - t0
+		_marks["155 #%d" % shot] = total
+		_event("DISPARO")
+		var parts: Array[String] = []
+		for name: String in _costs:
+			var cost: int = _costs[name][-1]
+			if cost > 700:
+				parts.append("%s %.1f" % [name.get_slice(".", 0), cost / 1000.0])
+		_say("[salva] #%d %.1f ms: %s | %s" % [shot, total / 1000.0, service.stage_usec, ", ".join(parts)])
+		_say("        onda %d · esquirlas %d en %d · miembros %d · destrozados %d · derribos %d · aturdidos %d" % [got.blast_ids.size(), got.fragment_points.values().reduce(func(sum: int, p: Array) -> int: return sum + p.size(), 0), got.fragment_hits.size(), got.amputations.size(), got.devastations.size(), got.knockdowns.size(), got.staggers.size()])
+		if OS.get_cmdline_user_args().has("rayo"):
+			root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 50.0, at))
+			_event("rayo")
+		await create_timer(0.4).timeout
+	for taker in takers:
+		_totals("en la salva", taker)
+	await create_timer(6.0).timeout
+
+
 ## Lo que más cuesta: ocho proyectiles de 155 en las casas de un pueblo con dos escuadrones y vehículo.
 func casa() -> void:
 	var service := _play.structures
@@ -263,6 +410,7 @@ class Stamp extends Node:
 
 	func _physics_process(_delta: float) -> void:
 		var now := Time.get_ticks_usec()
+		bench._event("paso]" if last else "paso>")
 		if last:
 			_add("fis_guiones", now - other.at_physics)
 		else:
@@ -271,6 +419,7 @@ class Stamp extends Node:
 
 	func _process(_delta: float) -> void:
 		var now := Time.get_ticks_usec()
+		bench._event("proc]" if last else "proc>")
 		if last:
 			_add("cuadro_guiones", now - other.at_process)
 		else:
@@ -301,6 +450,17 @@ func _stamps() -> void:
 	last.other = first
 	root.add_child(first)
 	root.add_child(last)
+	# «dibujo» partido: lo aplazado (call_deferred, relojes) antes de dibujar y el dibujado mismo.
+	var draw := [0]
+	RenderingServer.frame_pre_draw.connect(func() -> void:
+		draw[0] = Time.get_ticks_usec()
+		if last.at_process > 0:
+			_marks["  aplazado"] = draw[0] - last.at_process)
+	physics_frame.connect(func() -> void: _event("[paso"))
+	process_frame.connect(func() -> void: _event("[proc"))
+	RenderingServer.frame_pre_draw.connect(func() -> void: _event("predib"))
+	RenderingServer.frame_post_draw.connect(func() -> void: _event("dib"))
+	RenderingServer.frame_post_draw.connect(func() -> void: _marks["  dibujado"] = Time.get_ticks_usec() - draw[0])
 
 
 func _compiled() -> int:
@@ -339,6 +499,43 @@ func tow() -> void:
 		await create_timer(1.5).timeout
 
 
+## Tiempo por clase de cada paso (o cuadro) desde la última vez.
+func _totals(when: String, taker: Node) -> void:
+	var now := Engine.get_physics_frames() if taker.physics else Engine.get_process_frames()
+	var count := maxi(now - int(taker.get_meta("from", now - 60)), 1)
+	taker.set_meta("from", now)
+	var keys: Array = taker.totals.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return taker.totals[a] > taker.totals[b])
+	var parts: Array[String] = []
+	for key: String in keys.slice(0, 14):
+		parts.append("%s %.2f" % [key, taker.totals[key] / 1000.0 / count])
+	print("[reparto] %s, por %s (%d): %s" % [when, "paso" if taker.physics else "cuadro", count, ", ".join(parts)])
+	taker.totals.clear()
+
+
+## Con `quien`: cada sistema que oye una baja, si tarda más de 1 ms.
+func _time_links(sig: Signal, who: String) -> void:
+	for link: Dictionary in sig.get_connections():
+		var target: Callable = link["callable"]
+		var script := target.get_object().get_script() as Script if target.get_object() != null else null
+		var name := "%s.%s" % [script.resource_path.get_file() if script != null else "?", target.get_method()]
+		sig.disconnect(target)
+		var timed := func(args: Array) -> void:
+			var t0 := Time.get_ticks_usec()
+			target.callv(args)
+			var cost := Time.get_ticks_usec() - t0
+			if cost > 1000:
+				_say("          %s %s: %s %.1f ms" % [who, sig.get_name(), name, cost / 1000.0])
+		var count := 0
+		for each: Dictionary in sig.get_object().get_signal_list():
+			if each["name"] == sig.get_name():
+				count = (each["args"] as Array).size()
+		if count == 1:
+			sig.connect(func(a: Variant) -> void: timed.call([a]))
+		elif count == 2:
+			sig.connect(func(a: Variant, b: Variant) -> void: timed.call([a, b]))
+
+
 func _wrap(sig: Signal) -> void:
 	for c: Dictionary in sig.get_connections():
 		var target: Callable = c["callable"]
@@ -358,6 +555,7 @@ func _report() -> void:
 	var sorted := times.duplicate()
 	sorted.sort()
 	var over := func(ms: float) -> int: return times.filter(func(t: int) -> bool: return t > ms * 1000.0).size()
+	print("\n".join(_said))
 	print("[tirones] %d cuadros · mediana %.1f ms · p99 %.1f · peor %.1f · más de 25 ms: %d · de 50: %d · de 100: %d" % [times.size(),
 		sorted[sorted.size() / 2] / 1000.0, sorted[int(sorted.size() * 0.99)] / 1000.0, sorted[-1] / 1000.0, over.call(25.0), over.call(50.0), over.call(100.0)])
 	print("[tirones] trocitos: lo más dibujado sin comprobar %.0f ms · aplazados %d" % [EjectaStreaks.worst_late * 1000.0, EjectaStreaks.deferred])

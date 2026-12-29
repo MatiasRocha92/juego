@@ -24,43 +24,84 @@ class MeshGrid:
 	var tris := PackedVector3Array()
 	var origin := Vector3.ZERO
 	var cells: Dictionary = {}
-	## Lista: se puede consultar. Mientras no, `step` va metiendo triángulos en las celdas de a poco.
+	## Lista: se puede consultar. Mientras no, la está armando otro hilo (JUG-318).
 	var ready: bool = false
-	var _next: int = 0
-	var _lists: Dictionary = {}
+	var _task: int = -1
+	## Vértices e índices de cada superficie de triángulos.
+	var _source: Array[Array] = []
+	## Primer triángulo de cada superficie de la malla (en `tris`).
+	var _first: Array[int] = []
+	## Triángulos quitados (por superficie) antes de que terminara el otro hilo.
+	var _gone: Array[Array] = []
+	var _box := AABB()
 	## Número de consulta en que se probó cada triángulo (para no probarlo dos veces en la misma).
 	var _stamp := PackedInt32Array()
 	var _query: int = 0
 
-	## Saca los triángulos de la malla (rápido); las celdas se arman con `step`.
+	## Lee la malla (en el hilo principal: viene del servidor de dibujo) y arma las celdas en otro hilo.
 	func begin(mesh: Mesh) -> void:
 		for s in mesh.get_surface_count():
 			# Las primitivas (BoxMesh…) son siempre triángulos; de un ArrayMesh, solo las superficies de triángulos.
 			if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
 			var arrays := mesh.surface_get_arrays(s)
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var index: Variant = arrays[Mesh.ARRAY_INDEX]
+			_source.append([arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX]])
+		_start(mesh.get_aabb())
+
+	## Lo mismo con las superficies (de triángulos) ya leídas.
+	func begin_with(surfaces: Array, box: AABB) -> void:
+		for arrays: Array in surfaces:
+			_source.append([arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX]])
+		_start(box)
+
+	func _start(box: AABB) -> void:
+		_box = box
+		_task = WorkerThreadPool.add_task(_build, true, "chapa visible")
+
+	## ¿Terminó el otro hilo? (sin esperar)
+	func poll() -> bool:
+		if not ready and WorkerThreadPool.is_task_completed(_task):
+			finish()
+		return ready
+
+	## Espera a que esté lista.
+	func finish() -> void:
+		if ready:
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		ready = true
+		VehicleVisibleSurface.grids_built += 1
+		for lists in _gone:
+			erase(lists)
+		_gone.clear()
+
+	## Quita los triángulos `lists` (por superficie): quedan en un punto y ningún segmento los cruza.
+	func erase(lists: Array) -> void:
+		if not ready:
+			_gone.append(lists)
+			return
+		for s in mini(lists.size(), _first.size()):
+			for t: int in lists[s]:
+				var k := (_first[s] + t) * 3
+				tris[k + 1] = tris[k]
+				tris[k + 2] = tris[k]
+
+	func _build() -> void:
+		for pair in _source:
+			var verts: PackedVector3Array = pair[0]
+			var index: Variant = pair[1]
+			_first.append(tris.size() / 3)
 			if index != null and not (index as PackedInt32Array).is_empty():
 				for i in (index as PackedInt32Array):
 					tris.append(verts[i])
 			else:
 				tris.append_array(verts)
-		var box := mesh.get_aabb()
-		origin = box.position - Vector3.ONE * CELL_M
-
-	## Mete triángulos en las celdas hasta gastar `budget_usec` µs (negativo: todos). Devuelve si quedó lista.
-	func step(budget_usec: int) -> bool:
-		if ready:
-			return true
-		var t0 := Time.get_ticks_usec()
-		var lists := _lists
+		_source.clear()
+		origin = _box.position - Vector3.ONE * CELL_M
+		var lists: Dictionary = {}
 		var count := tris.size() / 3
-		while _next < count:
-			if budget_usec >= 0 and (_next & 63) == 0 and Time.get_ticks_usec() - t0 > budget_usec:
-				return false
-			var t := _next
-			_next += 1
+		for t in count:
 			var a := tris[t * 3]
 			var b := tris[t * 3 + 1]
 			var c := tris[t * 3 + 2]
@@ -76,11 +117,8 @@ class MeshGrid:
 		# Los Packed*Array se copian al leerlos del diccionario: se arma con Array y se pasa al final.
 		for key: int in lists:
 			cells[key] = PackedInt32Array(lists[key] as Array)
-		_lists = {}
 		_stamp.resize(count)
 		_stamp.fill(-1)
-		ready = true
-		return true
 
 	func _cell(p: Vector3) -> Vector3i:
 		var q := (p - origin) / CELL_M
@@ -214,9 +252,7 @@ func _collect(v: Node3D) -> void:
 ## La rejilla de `mesh`, lista para consultar (si no estaba, o estaba a medias, se termina ahora).
 static func _grid(mesh: Mesh) -> MeshGrid:
 	var grid := _grid_started(mesh)
-	if not grid.ready:
-		grid.step(-1)
-		grids_built += 1
+	grid.finish()
 	return grid
 
 
@@ -230,11 +266,27 @@ static func _grid_started(mesh: Mesh) -> MeshGrid:
 	return grid
 
 
+## JUG-318: malla nueva de un vehículo (sin sus piezas rotas) con sus superficies ya leídas.
+static func add_mesh(mesh: Mesh, surfaces: Array) -> void:
+	var key := mesh.get_instance_id()
+	var grid := MeshGrid.new()
+	grid.begin_with(surfaces, mesh.get_aabb())
+	_grids[key] = grid
+	_warm.append(key)
+
+
+## JUG-318: se rompió otra pieza de esa malla.
+static func erase_triangles(mesh: Mesh, lists: Array) -> void:
+	var grid: MeshGrid = _grids.get(mesh.get_instance_id())
+	if grid != null:
+		grid.erase(lists)
+
+
 ## La rejilla de la malla de `m`. Si la malla cambió y la nueva no está armada, la anterior (y la nueva a la cola).
 func _grid_for(m: MeshInstance3D) -> MeshGrid:
 	var key := m.mesh.get_instance_id()
 	var grid: MeshGrid = _grids.get(key)
-	if grid != null and grid.ready:
+	if grid != null and grid.poll():
 		_in_use[m.get_instance_id()] = grid
 		return grid
 	var old: MeshGrid = _in_use.get(m.get_instance_id())
@@ -242,6 +294,7 @@ func _grid_for(m: MeshInstance3D) -> MeshGrid:
 		if not _warm.has(key):
 			_grid_started(m.mesh)
 			_warm.append(key)
+		old.finish()
 		return old
 	grid = _grid(m.mesh)
 	_in_use[m.get_instance_id()] = grid
@@ -255,29 +308,34 @@ func queue_warm() -> void:
 	for m in _meshes:
 		if is_instance_valid(m) and m.mesh != null:
 			meshes.append(m.mesh)
+			# Si la malla cambia antes del primer impacto, vale la original hasta que la nueva esté armada.
+			_in_use[m.get_instance_id()] = _grid_started(m.mesh)
 	for track in _tracks:
 		meshes.append(track.multimesh.mesh)
+	if vehicle is TrackedVehicle and (vehicle as TrackedVehicle).tire_visuals != null:
+		meshes.append_array((vehicle as TrackedVehicle).tire_visuals.spare_meshes())
 	for mesh in meshes:
 		var key := mesh.get_instance_id()
-		if (_grids.has(key) and (_grids[key] as MeshGrid).ready) or _warm.has(key):
+		if _warm.has(key) or (_grids.has(key) and (_grids[key] as MeshGrid).ready):
 			continue
 		_grid_started(mesh)
 		_warm.append(key)
 
 
-## Arma rejillas pendientes durante `budget_usec` µs como mucho. Devuelve si quedan.
-static func warm_step(budget_usec: int) -> bool:
-	var t0 := Time.get_ticks_usec()
-	while not _warm.is_empty():
-		var grid: MeshGrid = _grids.get(_warm[0])
-		var left := budget_usec - (Time.get_ticks_usec() - t0)
-		if left <= 0:
-			return true
-		if grid == null or grid.ready or grid.step(left):
-			if grid != null and grid.ready:
-				grids_built += 1
-			_warm.remove_at(0)
-	return false
+## Da por listas las que terminó el otro hilo. Devuelve si quedan.
+static func warm_step() -> bool:
+	for i in range(_warm.size() - 1, -1, -1):
+		var grid: MeshGrid = _grids.get(_warm[i])
+		if grid == null or grid.poll():
+			_warm.remove_at(i)
+	return not _warm.is_empty()
+
+
+## Espera a las que se están armando (al salir de la escena).
+static func finish_warm() -> void:
+	for grid: MeshGrid in _grids.values():
+		grid.finish()
+	_warm.clear()
 
 
 ## Todos los cruces del segmento `from`→`to` (mundo) con la chapa visible, ordenados desde `from`. Cada uno:
@@ -311,7 +369,8 @@ func crossings(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		var grid := _grid(mm.mesh)
 		var count := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
 		for i in count:
-			var xf := txf * mm.get_instance_transform(i)
+			# JUG-318: de la cinta, no de la MultiMesh: pedírsela esperaba a la placa de video (4 ms la primera vez).
+			var xf := txf * ((track as TrackBelt).link_transform(i) if track is TrackBelt else mm.get_instance_transform(i))
 			var closest := Geometry3D.get_closest_point_to_segment(xf.origin, from, to)
 			if closest.distance_squared_to(xf.origin) > LINK_REACH_M * LINK_REACH_M:
 				continue

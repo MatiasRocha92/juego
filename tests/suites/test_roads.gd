@@ -555,6 +555,7 @@ func _check_play() -> void:
 ## JUG-191 (D428): en la partida, el tramo que rompe una explosión se arma en otro hilo y se aplica justo
 ## DAMAGE_DELAY_FRAMES cuadros de física después; queda igual que armado de una vez (mallas, trozos y su colisión),
 ## también con dos huecos seguidos en el mismo tramo y uno en el cruce con un camino de tierra.
+const DAMAGE_STEPS: int = 30
 func _check_async_damage() -> void:
 	var map := MapData.create(128, TEST_ID)
 	map.add_road(MapData.Road.KIND_ASPHALT, 6.0, PackedVector2Array([Vector2(-50, 10), Vector2(0, 10), Vector2(50, 14)]))
@@ -571,7 +572,8 @@ func _check_async_damage() -> void:
 		lab.explosions.detonate(ARTILLERY_152, lab.map.on_ground(at) + Vector3.UP * RoadBuilder.ASPHALT_THICKNESS)
 		var waiting := lab.roads.pending_damage() > 0
 		var early := false
-		while Engine.get_physics_frames() < due + 1:
+		# JUG-318: desde el cuadro DAMAGE_DELAY_FRAMES, una pieza por paso.
+		while Engine.get_physics_frames() < due + 1 or (lab.roads.pending_damage() > 0 and Engine.get_physics_frames() < due + DAMAGE_STEPS):
 			if Engine.get_physics_frames() < due - 1 and lab.roads.pending_damage() == 0:
 				early = true
 			await tree.physics_frame
@@ -605,7 +607,7 @@ func _check_async_damage() -> void:
 	await h.close_lab()
 	await h.dispose()
 	check(timing and same_meshes and compared > 4 and same_chunks,
-		"RD-21: tramos rotos en otro hilo: aplicados justo a los %d cuadros %s; %d tramos iguales a armarlos de una vez %s; %d trozos y %d con colisión, como de una vez %s" % [
+		"RD-21: tramos rotos en otro hilo: aplicados de a uno desde los %d cuadros %s; %d tramos iguales a armarlos de una vez %s; %d trozos y %d con colisión, como de una vez %s" % [
 			RoadNetwork.DAMAGE_DELAY_FRAMES, timing, compared, same_meshes, chunks, shapes, same_chunks])
 
 

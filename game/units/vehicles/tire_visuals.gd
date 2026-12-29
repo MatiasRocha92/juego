@@ -49,6 +49,23 @@ func _init(owner: TrackedVehicle) -> void:
 	vehicle.tires.shred.connect(func(i: int) -> void: _drop_shred(i))
 
 
+## JUG-318: mallas que las ruedas pueden llegar a usar (desinflada, reventada y llantas dobladas), ya armadas: quien
+## prepara el vehículo las lee antes del combate y no en el impacto (hasta 7 ms cada una).
+func spare_meshes() -> Array[Mesh]:
+	var list: Array[Mesh] = []
+	if _shapes != null:
+		list.append(_shapes.flat)
+		list.append(_shapes.burst)
+	for rim in _rims:
+		if rim == null:
+			continue
+		for variant in TireMeshes.WARPS:
+			var bent := TireMeshes.warped(rim, variant)
+			if not list.has(bent):
+				list.append(bent)
+	return list
+
+
 ## Llamar en cada cuadro, con las ruedas ya giradas.
 func update() -> void:
 	if _shapes == null:

@@ -607,6 +607,7 @@ func setup(soldier: Soldier) -> bool:
 	_player.add_animation_library("", local_library)
 	# D194: las piezas del cuerpo, en una sola malla con piel (solo presentación).
 	SkinnedMeshMerger.merge(_skeleton, scene.resource_path)
+	BodyMeshData.prepare(_skeleton, scene.resource_path)
 	# JUG-068: el cuerpo, en su capa de dibujo: las manchas del cuerpo solo pintan cuerpos y las del
 	# suelo, solo el escenario.
 	for mesh: Node in model.find_children("*", "MeshInstance3D", true, false):
@@ -1715,6 +1716,7 @@ func set_body_variant(variant: StringName) -> bool:
 		part.skeleton = part.get_path_to(_skeleton)
 		part.layers = WoundVisual.BODY_RENDER_LAYER
 	source.free()
+	BodyMeshData.prepare(_skeleton, path)
 	_body_variant = variant
 	if _bandage != null:
 		_bandage.configure(_skeleton, _soldier, path)

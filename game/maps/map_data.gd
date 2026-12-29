@@ -70,6 +70,10 @@ class Road:
 	const KIND_TRENCH: String = "trench"
 	## JUG-176 (D389): hondura de la trinchera (solo KIND_TRENCH).
 	var trench_depth: float = Trench.DEPTH
+	## JUG-319: a mano o con excavadora (TrenchStyle.Kind; solo KIND_TRENCH).
+	var trench_style: int = TrenchStyle.Kind.HAND
+	## JUG-320: ya reforzada con tablas y troncos (solo KIND_TRENCH).
+	var trench_braced: bool = false
 	var road_id: String = ""
 	var kind: String = KIND_ASPHALT
 	var width: float = 6.0
@@ -185,7 +189,7 @@ class Road:
 		return {"road_id": road_id, "kind": kind, "width": width, "points": list, "surface": surface,
 			"shoulder": shoulder, "shoulder_texture": shoulder_texture, "layer_id": layer_id,
 			"graded": graded, "elevations": heights, "bank_slope": snappedf(bank_slope, 0.01), "berm": snappedf(berm, 0.01),
-			"ditch": ditch, "bridges": _bridge_list(), "trench_depth": snappedf(trench_depth, 0.01)}
+			"ditch": ditch, "bridges": _bridge_list(), "trench_depth": snappedf(trench_depth, 0.01), "trench_style": trench_style, "trench_braced": trench_braced}
 
 	func _bridge_list() -> Array:
 		var list: Array = []
@@ -210,6 +214,8 @@ class Road:
 		ditch = other.ditch
 		bridges = other.bridges.duplicate()
 		trench_depth = other.trench_depth
+		trench_style = other.trench_style
+		trench_braced = other.trench_braced
 
 	static func from_dict(data: Dictionary) -> Road:
 		var road := Road.new()
@@ -229,6 +235,8 @@ class Road:
 		road.berm = clampf(float(data.get("berm", 0.0)), 0.0, MAX_BERM)
 		road.ditch = bool(data.get("ditch", true))
 		road.trench_depth = clampf(float(data.get("trench_depth", Trench.DEPTH)), Trench.MIN_DEPTH, Trench.DEPTH)
+		road.trench_style = clampi(int(data.get("trench_style", TrenchStyle.Kind.HAND)), 0, TrenchStyle.SHAPES.size() - 1)
+		road.trench_braced = bool(data.get("trench_braced", false))
 		for value: Variant in data.get("elevations", []):
 			road.elevations.append(clampf(float(value), -MAX_ELEVATION, MAX_ELEVATION))
 		road.fit_elevations()
