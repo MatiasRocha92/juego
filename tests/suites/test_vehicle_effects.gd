@@ -112,9 +112,10 @@ func _test_marks(fx: VehicleDamageEffects, v: TrackedVehicle) -> void:
 			hole = d.size.x
 		elif int(d.get_meta("kind", -1)) == 0 and is_equal_approx(d.size.x, 25.0 * VehicleDamageEffects.SCRATCH_WIDTH_PER_MM):
 			scratch = d.size.z
-	# JUG-229: legible desde la cámara de RTS: el hueco ocupa ~9 % del lado (4 cm) y la aureola ~85 % (38 cm).
-	check(hole > 0.3 and hole < 0.6, "el agujero de 25 mm tiene aureola legible de lejos (decal de %.0f cm, hueco de %.1f cm)" % [
-		hole * 100.0, hole * 9.0])
+	# JUG-337: el hueco mide lo que el proyectil y la pintura saltada, unas seis veces más.
+	var gap := hole * float(VehicleDamageEffects.HOLE_CORE["shell"])
+	check(absf(gap - 0.029) < 0.003, "el agujero de 25 mm mide lo que el proyectil (marca de %.0f cm, hueco de %.1f cm)" % [
+		hole * 100.0, gap * 100.0])
 	check(scratch > 0.6, "el rayón de 25 mm es largo (%.0f cm)" % (scratch * 100.0))
 	await tree.process_frame
 
@@ -724,9 +725,11 @@ func _test_visible_surface() -> void:
 				continue
 			var dc := decal as Decal
 			var n := dc.global_transform.basis.y.normalized()
-			var near := surface.snap(dc.global_position, -n, 0.5, 0.5)
+			# Una marca sobre un ladrillo llega hasta la chapa de atrás: su centro baja la mitad de eso.
+			var center := dc.global_position + n * float(dc.get_meta("behind", 0.0)) * 0.5
+			var near := surface.snap(center, -n, 0.5, 0.5)
 			marks[0] += 1
-			marks[1] = maxf(marks[1], dc.global_position.distance_to(near["position"]) if not near.is_empty() else INF)
+			marks[1] = maxf(marks[1], center.distance_to(near["position"]) if not near.is_empty() else INF)
 	measure.call()
 	var placed: int = marks[0]
 	var gap: float = marks[1]

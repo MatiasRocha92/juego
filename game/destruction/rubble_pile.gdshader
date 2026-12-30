@@ -7,6 +7,8 @@ instance uniform vec4 tint_b : source_color = vec4(0.4, 0.3, 0.2, 1.0);
 instance uniform float share_b = 0.0;
 instance uniform float piece_kind = 1.0;
 instance uniform float grow = 1.0;
+// JUG-334: 1 en el cráter del piso de una casa: tierra con pocos trozos.
+instance uniform float earth = 0.0;
 // Plantas ocultas, igual que en debris.gdshader.
 const int MAX_CUTAWAYS = 8;
 uniform int cut_count = 0;
@@ -81,17 +83,22 @@ void fragment() {
 	}
 	vec2 p = spot.xz + vec2(spot.y * 0.6, spot.y * 0.35);
 	float grain = value_noise(p * 9.0) * 0.55 + value_noise(p * 27.0) * 0.3 + value_noise(p * 80.0) * 0.15;
-	if (thick < 0.012 + 0.11 * grain * grain) {
+	if (earth < 0.5 && thick < 0.012 + 0.11 * grain * grain) {
 		discard;
 	}
 	int kind = int(piece_kind + 0.5);
 	vec2 size = kind == 1 ? vec2(0.125, 0.06) : kind == 2 ? vec2(0.34, 0.05) : kind == 0 ? vec2(0.10, 0.085) : vec2(0.17, 0.12);
 	float full = smoothstep(0.02, 0.16, thick);
-	vec4 big = pieces(p, size.x * 1.25, size, 0.25 + 0.55 * full);
-	vec4 small = pieces(p + 13.7, size.x * 0.52, size * vec2(0.42, 0.6), 0.9);
+	vec4 big = pieces(p, size.x * 1.25, size, mix(0.25 + 0.55 * full, 0.07, earth));
+	vec4 small = pieces(p + 13.7, size.x * 0.52, size * vec2(0.42, 0.6), mix(0.9, 0.12, earth));
 	// De lejos los trozos miden menos que un píxel: se funden en su color medio.
 	float blur = smoothstep(0.02, 0.09, length(fwidth(p)));
 	vec3 powder = mix(dust, tint.rgb, 0.35) * (0.5 + 0.5 * grain);
+	if (earth > 0.5) {
+		// Tierra removida, con vetas más claras y el centro quemado.
+		float lumps = value_noise(p * 2.3) * 0.5 + value_noise(p * 6.0 + 9.0) * 0.5;
+		powder = mix(vec3(0.05, 0.033, 0.02), vec3(0.2, 0.132, 0.08), clamp(lumps * 0.7 + grain * 0.45 - 0.1, 0.0, 1.0));
+	}
 	vec3 color = powder;
 	vec2 lean = vec2(0.0);
 	vec4 top = big.x > 0.0 ? big : small;
@@ -105,9 +112,9 @@ void fragment() {
 		lean = top.yz;
 	} else {
 		// Hueco entre trozos.
-		color *= 0.66;
+		color *= mix(0.66, 1.0, earth);
 	}
-	vec3 mean = mix(powder, tint.rgb * 0.85, 0.5);
+	vec3 mean = mix(powder, tint.rgb * 0.85, mix(0.5, 0.05, earth));
 	ALBEDO = mix(color, mean, blur);
 	vec2 bump = mix(lean, vec2(0.0), blur) + (vec2(value_noise(p * 40.0), value_noise(p * 40.0 + 91.0)) - 0.5) * 0.35 * (1.0 - blur);
 	vec3 world_normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz + vec3(bump.x, 0.0, bump.y));

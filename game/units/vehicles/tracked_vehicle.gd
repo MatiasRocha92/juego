@@ -156,6 +156,8 @@ var _spin_sign: float = 1.0
 var _turret_rest := Transform3D.IDENTITY
 var _gun_rest := Transform3D.IDENTITY
 var _limit_mesh: MeshInstance3D
+## JUG-336: blindaje añadido (null: no lleva).
+var armor_kit: VehicleArmorKit
 ## Colisionadores del tren de rodaje por lado (solo con la oruga suelta, para que la cinta se apoye).
 var _gear_colliders: Array[Array] = [[], []]
 ## JUG-216: cuerpo cinemático con la forma de la torreta (null sin modelo). Cambiar una forma del cuerpo
@@ -233,6 +235,8 @@ func build() -> void:
 		_bind_model(model)
 	# JUG-216: con el modelo, la colisión sigue sus mallas; sin él, las cajas del rig.
 	_build_colliders(VehicleHullShape.for_model(definition, rig, model) if _model_bound and model_collision else null)
+	if _model_bound:
+		armor_kit = VehicleArmorKit.attach(definition.armor_kit_path, model, self)
 	if not _model_bound:
 		if model != null:
 			model.queue_free()

@@ -1,4 +1,4 @@
-# Continuar en una conversación nueva (29/12/2026)
+# Continuar en una conversación nueva (30/12/2026)
 
 Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada conversación; no se acumula.
 
@@ -6,7 +6,12 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 
 ## Dónde estamos
 
-- Última tarjeta hecha: **JUG-333 (D647)**, montículos de escombro contra las paredes y la mitad de los trozos sueltos. Falta que el usuario la apruebe. Libres: JUG-334 y D648.
+- Última tarjeta hecha: **JUG-338 (D652)**, rejas del BMP-2M y jaulas antidrones en el BMP-2M y el Bradley (solo se ven). Falta que el usuario la apruebe. Sin subir a GitHub. Libres: JUG-339 y D653.
+- JUG-337 (D651), daño realista (sin rasgado, agujeros por calibre, ladrillos y rejas que ceden solo con explosiones) y textura del Bradley. Falta que el usuario la apruebe. Sin subir a GitHub.
+- JUG-336 (D650), blindaje BUSK y rejas en el Bradley (solo se ve). Falta que el usuario la apruebe. Sin subir a GitHub. Ofrecido: que proteja de verdad.
+- JUG-335 (D649), luz volumétrica: aprobada. Sin subir a GitHub. Ofrecido: faros y linternas.
+- JUG-334 (D648), el montículo tapa el borde del piso y el piso de la casa se rompe con un impacto directo. Falta que el usuario la apruebe. Sin subir a GitHub.
+- JUG-333 (D647), montículos de escombro contra las paredes y la mitad de los trozos sueltos: aprobada.
 - JUG-332 (D646), la explosión deshace ramas y se lleva las hojas de lo que arranca. Falta que el usuario la apruebe.
 - JUG-331 (D645), humo residual corto, árboles caídos sin hojas y hojas que se van (placa de 15 a 5 ms tras la salva). Falta que el usuario la apruebe. Ofrecido: humo a menor resolución y pedazos de árbol dibujados juntos.
 - JUG-330 (D644), más partes en C++ y FPS sin tope (salva: media 36 a 51 FPS, 10 % peor 15 a 27). Falta que el usuario la apruebe.
@@ -18,7 +23,7 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 - Investigación de rendimiento de tres agentes: `logs/perf_29dic/{dibujado,explosiones,simulacion}/INFORME.md`.
 - JUG-324 (D638), vista horizontal y alejamiento hasta 250 m: aprobada.
 - JUG-323 (D637), mover la vista con la rueda apretada: hecha.
-- JUG-322 (D636), HUD que tapa menos: aprobada. JUG-322 a JUG-333, sin subir a GitHub.
+- JUG-322 (D636), HUD que tapa menos: aprobada. JUG-322 a JUG-333 se subieron a GitHub el 29/12/2026 (e8db1dd).
 - Antes: JUG-321 (D635), refugio precario y color de las trincheras; falta que el usuario la apruebe.
 - JUG-317 a JUG-321, los agentes de auditoría y la reorganización de documentos se subieron a GitHub el 29/12/2026 (ver `git log -1`).
 - La suite completa la corre el usuario; no se corrió después de JUG-321.

@@ -1468,8 +1468,8 @@ func _test_lab_scenery() -> void:
 	if env != null:
 		check(env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and env.tonemap_white > 1.5 and env.glow_enabled
 			and env.glow_hdr_threshold >= 1.0 and env.ssao_enabled and env.fog_enabled and not env.ssil_enabled
-			and not env.volumetric_fog_enabled and env.glow_bloom == 0.0,
-			"entorno: fílmico con blanco %.1f, glow solo desde %.2f (HDR), SSAO y niebla; sin SSIL, niebla volumétrica ni bloom" % [
+			and not lab.day.source.volumetric_fog_enabled and env.volumetric_fog_enabled == HudSettings.shared().light_shafts and env.glow_bloom == 0.0,
+			"entorno: fílmico con blanco %.1f, glow solo desde %.2f (HDR), SSAO y niebla; sin SSIL ni bloom; la niebla volumétrica es solo la de la luz (JUG-335)" % [
 			env.tonemap_white, env.glow_hdr_threshold])
 	var ground := lab.find_child("Ground", true, false) as MeshInstance3D
 	var material := ground.mesh.surface_get_material(0) as ShaderMaterial if ground != null else null

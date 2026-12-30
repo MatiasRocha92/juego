@@ -15,6 +15,8 @@ const CELL_M: float = 0.25
 const KEY_SPAN: int = 1024
 ## Eslabones de oruga a menos de esto (m) del segmento se prueban.
 const LINK_REACH_M: float = 0.6
+## Holgura de la esfera de descarte (un modelo de un mod puede traer algo de escala).
+const MESH_SCALE_MARGIN: float = 1.2
 ## Nombres de las MultiMesh de las orugas (TrackedVehicle).
 const TRACK_NODES: Array[StringName] = [&"TrackLeft", &"TrackRight"]
 
@@ -203,6 +205,11 @@ static var _warm: Array[int] = []
 var vehicle: Node3D
 var turret: Node3D
 var _meshes: Array[MeshInstance3D] = []
+## Mallas del blindaje añadido y mallas de la torreta (malla → true).
+var _in_kit: Dictionary = {}
+var _on_turret: Dictionary = {}
+## Esfera de cada malla en su espacio: centro en `normal`, radio al cuadrado en `d`.
+var _balls: Dictionary = {}
 var _tracks: Array[MultiMeshInstance3D] = []
 ## Rejilla en uso por malla dibujada (id del MeshInstance3D): si le cambian la malla (VehiclePartVisuals la copia sin
 ## las piezas rotas), se sigue usando esta hasta que la nueva quede armada de a poco.
@@ -239,8 +246,12 @@ func _collect(v: Node3D) -> void:
 	if model != null:
 		for node in model.find_children("*", "MeshInstance3D", true, false):
 			var m := node as MeshInstance3D
-			if m.mesh != null:
+			if m.mesh != null and not (m.is_in_group(VehicleArmorKit.GROUP) and String(m.name).begins_with(VehicleArmorKit.OPEN_PREFIX)):
 				_meshes.append(m)
+				if m.is_in_group(VehicleArmorKit.GROUP):
+					_in_kit[m] = true
+				if turret != null and (m == turret or turret.is_ancestor_of(m)):
+					_on_turret[m] = true
 		if model is MeshInstance3D and (model as MeshInstance3D).mesh != null:
 			_meshes.append(model as MeshInstance3D)
 	for track_name in TRACK_NODES:
@@ -340,24 +351,46 @@ static func finish_warm() -> void:
 
 ## Todos los cruces del segmento `from`→`to` (mundo) con la chapa visible, ordenados desde `from`. Cada uno:
 ## {"position", "normal" (mundo, hacia `from`), "t" (m desde `from`), "turret" (es de la torreta)}.
-func crossings(from: Vector3, to: Vector3) -> Array[Dictionary]:
+## JUG-336: con `with_kit` false, sin el blindaje añadido.
+func crossings(from: Vector3, to: Vector3, with_kit: bool = true) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var segment := AABB(from, Vector3.ZERO).expand(to).grow(0.05)
 	var dir := (to - from).normalized()
 	var length := from.distance_to(to)
 	for m in _meshes:
-		# JUG-315: una pieza arrancada entera se queda sin malla.
-		if not is_instance_valid(m) or m.mesh == null or not m.is_visible_in_tree():
+		if not is_instance_valid(m):
 			continue
 		var xf := m.global_transform
-		if not (xf * m.get_aabb()).intersects(segment):
+		# JUG-338: primero la esfera de la malla contra el segmento (lo más barato; las mallas del modelo van sin escala).
+		# Se guarda por malla: al romperse una pieza la caja solo se achica o se dobla un poco (la holgura alcanza).
+		var ball: Variant = _balls.get(m)
+		if ball == null:
+			var whole := m.get_aabb()
+			var middle := whole.get_center()
+			var reach := whole.size.length() * 0.5 * MESH_SCALE_MARGIN + 0.05
+			ball = Plane(middle.x, middle.y, middle.z, reach * reach) if m.mesh != null else Plane(0.0, 0.0, 0.0, 1.0)
+			_balls[m] = ball
+		var center := xf * (ball as Plane).normal
+		var near := from + dir * clampf((center - from).dot(dir), 0.0, length)
+		if near.distance_squared_to(center) > (ball as Plane).d:
 			continue
+		# JUG-315: una pieza arrancada entera se queda sin malla.
+		if m.mesh == null or (not with_kit and _in_kit.has(m)):
+			continue
+		var bounds := m.get_aabb()
+		# JUG-336: en el espacio de la malla la caja es justa y el segmento no se agranda: se descartan casi todas.
 		var inv := xf.affine_inverse()
+		var a := inv * from
+		var b := inv * to
+		var box := bounds.grow(0.02)
+		if (not box.has_point(a) and box.intersects_segment(a, b) == null) or not m.is_visible_in_tree():
+			continue
 		var found: Array = []
-		_grid_for(m).crossings(inv * from, inv * to, found)
-		var on_turret := turret != null and (m == turret or turret.is_ancestor_of(m))
+		_grid_for(m).crossings(a, b, found)
 		for f: Array in found:
-			result.append(_crossing(xf * (f[1] as Vector3), xf.basis * (f[2] as Vector3), from, dir, on_turret))
+			var c := _crossing(xf * (f[1] as Vector3), xf.basis * (f[2] as Vector3), from, dir, _on_turret.has(m))
+			c["kit"] = _in_kit.has(m)
+			result.append(c)
 	for track in _tracks:
 		if not track.is_visible_in_tree():
 			continue

@@ -501,6 +501,12 @@ func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id
 		return 0
 	var cube := pow(definition.charge_kg, 1.0 / 3.0)
 	var inv := vehicle.global_transform.affine_inverse()
+	if vehicle.armor_kit != null and not invulnerable:
+		if vehicle.armor_kit.apply_blast(origin, definition.charge_kg) > 0:
+			# Un costado que se quedó sin ladrillos ya no tiene su protección de más.
+			for part in layout.external_parts:
+				if part.baked and vehicle.armor_kit.linked.has(part.id) and vehicle.armor_kit.bricks_left(part.id) == 0:
+					_damage_plate(part.id, INF, (inv.basis * (vehicle.global_transform * part.box.get_center() - origin)).normalized(), true)
 	# Onda: piezas externas por distancia escalada.
 	for part in layout.external_parts:
 		if part_state(part.id) == PartState.DESTROYED or (part.kind == "plate" and int(plate_state.get(part.id, 0)) == 2):
@@ -511,7 +517,8 @@ func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id
 			continue
 		var amount := float(max_health.get(part.id, 10.0)) * (1.2 if scaled < part.blast_break_scaled * 0.6 else 0.6)
 		if part.kind == "plate":
-			_damage_plate(part.id, amount, (inv.basis * (at - origin)).normalized())
+			_damage_plate(part.id, amount, (inv.basis * (at - origin)).normalized(),
+				definition.charge_kg >= VehicleArmorKit.MIN_CHARGE_KG)
 		else:
 			_damage_external(part, amount, (at - origin).normalized() * 3.0)
 	# Perforación por contacto: la chapa más cercana (rayo al centro).
@@ -1087,9 +1094,12 @@ func _damage_external(part: VehicleDamageLayout.ExternalPart, amount: float, pus
 
 
 ## La placa recibe `amount`: a la mitad de su salud se agrieta (protege la mitad); a cero se cae.
-func _damage_plate(id: String, amount: float, push_dir: Vector3) -> void:
+## JUG-337: la que es parte del casco (`baked`) solo se cae con una explosión (`blast`): un proyectil la deja agrietada.
+func _damage_plate(id: String, amount: float, push_dir: Vector3, blast: bool = false) -> void:
 	if int(plate_state.get(id, 0)) >= 2:
 		return
+	if not blast and layout.external_part(id).baked:
+		amount = minf(amount, float(health.get(id, 0.0)) - 1.0)
 	var after := _damage_component_raw(id, amount)
 	var stage := 2 if after == PartState.DESTROYED else (1 if after == PartState.DAMAGED else 0)
 	if stage <= int(plate_state[id]):

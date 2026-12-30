@@ -22,6 +22,12 @@ const PASSES: int = 260
 const DOOR_HEIGHT: float = 0.22
 const DOOR_DEPTH: float = 0.9
 const MAX_HEIGHT: float = 1.5
+## JUG-334: en el cráter del piso, como mucho esto: se tiene que ver la tierra.
+const PIT_HEIGHT: float = 0.05
+## JUG-334: desnivel entre el piso de la casa y el de afuera desde el que el montículo se levanta para pasar por encima, y lo que
+## queda por arriba del borde.
+const LEDGE: float = 0.1
+const LEDGE_COVER: float = 0.12
 ## Espera desde que cae algo hasta calcular (lo que tarda en llegar al piso), y lo que tarda en crecer.
 const GATHER_SECONDS: float = 0.35
 const GROW_SECONDS: float = 1.1
@@ -76,6 +82,8 @@ var _piece_buffer := PackedFloat32Array()
 var _piece_from := PackedFloat32Array()
 var _piece_to := PackedFloat32Array()
 var _shown := PackedFloat32Array()
+## Lo que se dibuja: `heights` más el relleno de los escalones.
+var _drawn := PackedFloat32Array()
 var _grow: float = 1.0
 var _loads: Dictionary = {}
 var _query := PhysicsRayQueryParameters3D.new()
@@ -93,6 +101,7 @@ func setup(owner: StructureService, target: DestructibleStructure, floor_level: 
 	nz = ceili(box.size.z / STEP)
 	heights.resize(nx * nz)
 	_shown.resize(nx * nz)
+	_drawn.resize(nx * nz)
 	floors.resize(nx * nz)
 	floors.fill(UNKNOWN)
 	_mesh.name = "Mesh"
@@ -305,8 +314,16 @@ func _launch() -> void:
 			var depth := portal.normal.abs() * DOOR_DEPTH
 			var half := Vector2(side.x + depth.x, side.z + depth.z)
 			doors.append(Rect2(Vector2(portal.center.x, portal.center.z) - half, half * 2.0))
+	var pits := PackedInt32Array()
+	var ground := service.floor_of(structure)
+	if level == 0 and ground != null and not ground.craters.is_empty():
+		for z in range(_region.position.y, _region.end.y):
+			for x in range(_region.position.x, _region.end.x):
+				var at := center_of(z * nx + x)
+				if ground.is_open(Vector3(at.x, 0.0, at.y)):
+					pits.append(z * nx + x)
 	var graph := structure.graph
-	_job = {"nx": nx, "nz": nz, "origin": origin, "region": _region, "level_y": level_y, "heights": heights, "floors": floors, "shown": _shown_now(),
+	_job = {"pits": pits, "nx": nx, "nz": nz, "origin": origin, "region": _region, "level_y": level_y, "heights": heights, "floors": floors, "shown": _shown_now(),
 		"poured": _poured, "doors": doors, "graph": graph, "alive": graph.alive.duplicate(), "cells": graph.cells.duplicate(),
 		"slabs": level > 0, "recipe": _recipe()}
 	_poured = {}
@@ -318,12 +335,12 @@ func _launch() -> void:
 ## Superficie que se ve ahora mismo (a mitad de crecer): altura del escombro por celda.
 func _shown_now() -> PackedFloat32Array:
 	if _grow >= 1.0:
-		return heights
+		return _drawn
 	var out := _shown.duplicate()
 	var t := _eased()
 	for cell in out.size():
-		if out[cell] > 0.0 or heights[cell] > 0.0:
-			out[cell] = lerpf(out[cell], heights[cell], t)
+		if out[cell] > 0.0 or _drawn[cell] > 0.0:
+			out[cell] = lerpf(out[cell], _drawn[cell], t)
 	return out
 
 
@@ -351,6 +368,10 @@ static func _solve(job: Dictionary) -> void:
 		for z in range(maxi(floori((door.position.y - origin.y) / STEP), 0), mini(ceili((door.end.y - origin.y) / STEP), job["nz"])):
 			for x in range(maxi(floori((door.position.x - origin.x) / STEP), 0), mini(ceili((door.end.x - origin.x) / STEP), nx)):
 				caps[z * nx + x] = DOOR_HEIGHT
+	for cell: int in job["pits"]:
+		# Lo que caería en el cráter salió despedido.
+		h[cell] = minf(h[cell], PIT_HEIGHT * 0.5)
+		caps[cell] = PIT_HEIGHT
 	_flow(h, floors, bars, caps, nx, region, lost)
 	job["heights"] = h
 	var low := Vector2i(nx, job["nz"])
@@ -363,8 +384,10 @@ static func _solve(job: Dictionary) -> void:
 	job["filled"] = Rect2i(low, high - low + Vector2i.ONE) if high.x >= 0 else Rect2i()
 	job["lost"] = lost
 	job["barriers"] = bars
-	_build_mesh(job, h, bars)
-	_scatter(job, h)
+	var drawn := _over_ledges(job, h, bars)
+	job["drawn"] = drawn
+	_build_mesh(job, drawn, bars)
+	_scatter(job, drawn)
 	if job["slabs"]:
 		_weigh(job, h)
 
@@ -510,6 +533,60 @@ static func _flow(h: PackedFloat32Array, floors: PackedFloat32Array, bars: Dicti
 		work = next
 
 
+## JUG-334: donde el montículo sale de la casa, el borde del piso (el cimiento) lo atravesaba. Las celdas de afuera se levantan hasta
+## taparlo y bajan desde ahí con su pendiente. Solo dibujo.
+static func _over_ledges(job: Dictionary, h: PackedFloat32Array, bars: Dictionary) -> PackedFloat32Array:
+	var out := h.duplicate()
+	var nx: int = job["nx"]
+	var region: Rect2i = job["region"]
+	var floors: PackedFloat32Array = job["floors"]
+	var tops: Array[PackedFloat32Array] = bars["tops"]
+	var pits := {}
+	for cell: int in job["pits"]:
+		pits[cell] = true
+	var work := PackedInt32Array()
+	for z in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
+			var cell := z * nx + x
+			if h[cell] < 0.04 or floors[cell] <= UNKNOWN or pits.has(cell):
+				continue
+			for way in 4:
+				var to: int = [cell + 1, cell - 1, cell + nx, cell - nx][way]
+				if floors[to] <= UNKNOWN or pits.has(to) or floors[cell] - floors[to] < LEDGE:
+					continue
+				if tops[way >> 1][cell if way & 1 == 0 else to] > floors[cell] + h[cell]:
+					continue
+				out[cell] = maxf(out[cell], LEDGE_COVER)
+				var lifted := floors[cell] + out[cell] - floors[to]
+				if lifted > out[to]:
+					out[to] = lifted
+					work.append(to)
+	while not work.is_empty():
+		var next := PackedInt32Array()
+		for cell in work:
+			var x := cell % nx
+			var z := cell / nx
+			if x <= region.position.x or z <= region.position.y or x >= region.end.x - 1 or z >= region.end.y - 1:
+				continue
+			for way in 4:
+				var to: int = [cell + 1, cell - 1, cell + nx, cell - nx][way]
+				if floors[to] <= UNKNOWN or pits.has(to) or floors[to] > floors[cell] + LEDGE:
+					continue
+				if tops[way >> 1][cell if way & 1 == 0 else to] > floors[cell]:
+					continue
+				var lifted := floors[cell] + out[cell] - REPOSE - floors[to]
+				if lifted > out[to] + 0.01:
+					out[to] = lifted
+					next.append(to)
+		work = next
+	return out
+
+
+## Un escalón que el montículo no pasa por encima: ahí la malla se corta como contra una pared.
+static func _is_step(a: float, thick_a: float, b: float, thick_b: float) -> bool:
+	return absf(a - b) > LEDGE and (a + thick_a < b if a < b else b + thick_b < a)
+
+
 ## Malla: un cuadro por celda, con sus cuatro esquinas a la altura media de las celdas que las comparten sin pared de por medio. La que
 ## toca una pared llega hasta su cara. CUSTOM0: altura anterior, espesor y al azar.
 static func _build_mesh(job: Dictionary, h: PackedFloat32Array, bars: Dictionary) -> void:
@@ -538,12 +615,20 @@ static func _build_mesh(job: Dictionary, h: PackedFloat32Array, bars: Dictionary
 					continue
 			var ground := floors[cell]
 			var surface := ground + maxf(h[cell], shown[cell])
+			var cut := [false, false, false, false]
 			# Pared en cada lado (−x, +x, −z, +z) y dónde está su cara.
 			var shut := [tops[0][cell - 1] > surface, tops[0][cell] > surface, tops[1][cell - nx] > surface, tops[1][cell] > surface]
+			# JUG-334: contra el borde del piso la malla se mete un poco, para que no quede luz.
+			var ends := [0.0, 0.0, 0.0, 0.0]
+			for side in 4:
+				var to: int = [cell - 1, cell + 1, cell - nx, cell + nx][side]
+				if not shut[side] and floors[to] > UNKNOWN and _is_step(ground, maxf(h[cell], shown[cell]), floors[to], maxf(h[to], shown[to])):
+					ends[side] = STEP * 0.5 if ground < floors[to] else 0.0
+					cut[side] = true
 			if shut[0] and shut[1] and shut[2] and shut[3]:
 				continue
-			var edge_x := [x * STEP, (x + 1) * STEP]
-			var edge_z := [z * STEP, (z + 1) * STEP]
+			var edge_x := [x * STEP - ends[0], (x + 1) * STEP + ends[1]]
+			var edge_z := [z * STEP - ends[2], (z + 1) * STEP + ends[3]]
 			if shut[0]:
 				edge_x[0] = clampf(far[0][cell - 1] - 0.03, (x - 0.5) * STEP, (x + 0.5) * STEP)
 			if shut[1]:
@@ -552,6 +637,8 @@ static func _build_mesh(job: Dictionary, h: PackedFloat32Array, bars: Dictionary
 				edge_z[0] = clampf(far[1][cell - nx] - 0.03, (z - 0.5) * STEP, (z + 0.5) * STEP)
 			if shut[3]:
 				edge_z[1] = clampf(near[1][cell] + 0.03, (z + 0.5) * STEP, (z + 1.5) * STEP)
+			for side in 4:
+				shut[side] = shut[side] or cut[side]
 			var base := vertices.size()
 			var thickest := 0.0
 			for corner in 4:
@@ -678,6 +765,7 @@ func _apply() -> void:
 	_job = {}
 	_shown = job["shown"]
 	heights = job["heights"]
+	_drawn = job["drawn"]
 	_filled = job["filled"]
 	_grow = 0.0
 	var arrays := []

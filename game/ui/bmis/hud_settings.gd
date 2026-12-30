@@ -35,6 +35,8 @@ var sight_glitches: bool = true
 var size_percent: int = 100
 ## JUG-327: ventana de rendimiento: si está abierta, si muestra solo los cuadros por segundo y dónde.
 var show_performance: bool = false
+## JUG-335: luz volumétrica (rayos de sol, aire encendido por el fuego).
+var light_shafts: bool = true
 var performance_compact: bool = false
 var performance_position: Vector2 = PerfWindow.NO_POSITION
 
@@ -56,6 +58,7 @@ func load_file() -> void:
 	sight_glitches = bool(file.get_value(SECTION, "sight_glitches", sight_glitches))
 	size_percent = _valid_size(int(file.get_value(SECTION, "size_percent", size_percent)))
 	show_performance = bool(file.get_value(SECTION, "show_performance", show_performance))
+	light_shafts = bool(file.get_value(SECTION, "light_shafts", light_shafts))
 	performance_compact = bool(file.get_value(SECTION, "performance_compact", performance_compact))
 	var at: Variant = file.get_value(SECTION, "performance_position", performance_position)
 	if at is Vector2 and (at as Vector2).is_finite():
@@ -84,6 +87,11 @@ func set_sight_glitches(on: bool) -> void:
 
 func set_show_performance(on: bool) -> void:
 	show_performance = on
+	_store()
+
+
+func set_light_shafts(on: bool) -> void:
+	light_shafts = on
 	_store()
 
 
@@ -123,6 +131,7 @@ func _store() -> void:
 		file.set_value(SECTION, "sight_glitches", sight_glitches)
 		file.set_value(SECTION, "size_percent", size_percent)
 		file.set_value(SECTION, "show_performance", show_performance)
+		file.set_value(SECTION, "light_shafts", light_shafts)
 		file.set_value(SECTION, "performance_compact", performance_compact)
 		file.set_value(SECTION, "performance_position", performance_position)
 		var error := file.save(PATH)

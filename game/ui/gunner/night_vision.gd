@@ -84,6 +84,8 @@ static func _build(day: Environment) -> Environment:
 	var env: Environment = day.duplicate() if day != null else Environment.new()
 	env.background_energy_multiplier *= SKY_SHARE
 	env.ambient_light_energy *= 0.8 / SKY_SHARE
+	# JUG-335: el tubo amplificaría la bruma iluminada y velaría toda la imagen.
+	env.volumetric_fog_enabled = false
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = EXPOSURE
 	env.glow_enabled = true

@@ -60,3 +60,4 @@ track_integrity = 100.0
 model_path = "res://assets/vehicles/blue/bradley_m3a3/bradley_m3a3.glb"
 rig_path = "res://assets/vehicles/blue/bradley_m3a3/rig.json"
 link_model_path = "res://assets/vehicles/blue/bradley_m3a3/track_link.glb"
+armor_kit_path = "res://assets/vehicles/blue/bradley_m3a3/armor_kit.glb"

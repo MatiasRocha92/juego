@@ -17,6 +17,7 @@ missile = ExtResource("7")
 smoke_launcher = ExtResource("3")
 cookoff_explosive = ExtResource("4")
 vehicle_id = "bmp_2m"
+armor_kit_path = "res://assets/vehicles/red/bmp_2m/armor_kit.glb"
 display_name = "BMP-2M"
 sight_language = "ru"
 mass_kg = 14500.0

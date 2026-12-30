@@ -82,6 +82,7 @@ func _init() -> void:
 	_flashes = _instances("Flashes", quad, _flash_material)
 	for i in MAX_LIGHTS:
 		var light := OmniLight3D.new()
+		light.light_volumetric_fog_energy = LightShafts.fire_air()
 		light.light_color = LIGHT_COLOR
 		light.visible = false
 		add_child(light)

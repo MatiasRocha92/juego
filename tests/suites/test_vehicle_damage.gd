@@ -347,17 +347,53 @@ func _test_external_parts() -> void:
 	var ready := v.smoke_launcher.ready_count()
 	check(model.part_state("smoke_launcher_right") == VehicleDamageModel.PartState.DESTROYED and ready == v.smoke_launcher.tubes.size() / 2,
 		"el lanzahumos derecho roto deja %d de %d tubos listos" % [ready, v.smoke_launcher.tubes.size()])
-	# Placa: se agrieta y después se cae (y el costado protege menos).
+	# JUG-337: los proyectiles (AP y HE) agrietan la placa y dejan su agujero, pero no sueltan ni un ladrillo.
+	var kit := v.armor_kit
+	check(kit != null and kit.pieces.size() == 11, "el Bradley lleva su blindaje añadido")
+	if kit == null:
+		await _close(lab)
+		return
+	var on_turret := 0
+	for piece in kit.pieces:
+		if v.turret_node.is_ancestor_of(piece):
+			on_turret += 1
+	check(on_turret == 3, "la parte de la torreta gira con ella (%d)" % on_turret)
+	var hull := v.find_child("Hull", true, false) as MeshInstance3D
+	var hull_mesh := hull.mesh
+	var bricks := kit.bricks_left("plate_left_rear")
 	var before := _hit(v, AP_30, Vector3(-1.72, 1.4, 2.0), Vector3.RIGHT, Vector3.LEFT, 1500.0)
-	var guard := 0
-	while int(model.plate_state["plate_left_rear"]) < 2 and guard < 12:
+	var he_30: ExplosiveDefinition = load("res://content/definitions/vehicles/explosive_30mm_he.tres")
+	for i in 14:
 		_hit(v, AP_30, Vector3(-1.72, 1.2, 2.2), Vector3.RIGHT, Vector3.LEFT, 1500.0)
-		guard += 1
+		model.apply_explosion(v.global_transform * Vector3(-1.95, 1.2, 1.8), he_30, "prueba")
+	check(int(model.plate_state["plate_left_rear"]) == 1, "14 impactos de 30 mm AP y HE agrietan la placa y no la sacan (%d)" % int(model.plate_state["plate_left_rear"]))
+	check(bricks > 0 and kit.bricks_lost == 0 and kit.bricks_left("plate_left_rear") == bricks, "ningún ladrillo se cae por proyectiles (%d)" % bricks)
+	# Una explosión sí: se van los ladrillos cercanos, la chapa del casco queda entera y las rejas se doblan y cortan.
+	var fence := kit.linked["OpenTurret"] as MeshInstance3D
+	var whole := fence.mesh
+	var bomb: ExplosiveDefinition = load("res://content/definitions/weapons/explosive_mortar_120.tres")
+	model.apply_explosion(v.global_transform * Vector3(-2.3, 1.2, 2.0), bomb, "prueba")
+	check(kit.bricks_lost > 0 and kit.bricks_left("plate_right_mid") > 0 and kit.bricks_left("plate_left_front") > 0,
+		"una explosión al lado suelta ladrillos cercanos (%d) y no los del otro lado" % kit.bricks_lost)
+	check(int(model.plate_state["plate_left_rear"]) == 2 and kit.bricks_left("plate_left_rear") == 0, "la placa de ese costado queda sin ladrillos")
+	check(hull.mesh == hull_mesh, "la chapa del casco no se arranca")
+	check(v.part_visuals.fallen_bodies.size() > 0, "los ladrillos caen al suelo (%d cuerpos)" % v.part_visuals.fallen_bodies.size())
 	var after := _hit(v, AP_30, Vector3(-1.72, 1.4, 2.0), Vector3.RIGHT, Vector3.LEFT, 1500.0)
-	check(int(model.plate_state["plate_left_rear"]) == 2, "la placa trasera izquierda se cae tras %d impactos" % guard)
 	check(float(after["effective_mm"]) < float(before["effective_mm"]) - 20.0,
 		"sin la placa el costado protege menos (%.0f → %.0f mm)" % [before["effective_mm"], after["effective_mm"]])
-	check(int(model.plate_state["plate_left_mid"]) == 0, "la placa de al lado sigue puesta")
+	kit.apply_blast(fence.global_transform * (fence.get_aabb().get_center() + Vector3(0.0, 0.0, fence.get_aabb().size.z * 0.5 + 0.2)), 2.2)
+	kit.flush()
+	var bent := 0.0
+	var old: PackedVector3Array = whole.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var now: PackedVector3Array = fence.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for i in mini(old.size(), now.size()):
+		bent = maxf(bent, old[i].distance_to(now[i]))
+	check(kit.bars_cut > 0 and bent > 0.08 and bent < 0.42, "la reja se dobla (%.2f m) y se corta (%d tramos)" % [bent, kit.bars_cut])
+	v.part_visuals.restore_all()
+	check(kit.bricks_left("plate_left_rear") == bricks and fence.mesh == whole, "al reparar vuelve todo")
+	# El hueco mide lo que el proyectil.
+	check(absf(VehicleDamageEffects.hole_diameter(30.0) - 0.0345) < 0.001 and absf(VehicleDamageEffects.hole_diameter(152.0) - 0.175) < 0.002,
+		"el agujero es del tamaño del proyectil (30 mm: %.1f cm; misil de 152 mm: %.1f cm)" % [VehicleDamageEffects.hole_diameter(30.0) * 100.0, VehicleDamageEffects.hole_diameter(152.0) * 100.0])
 	await _close(lab)
 
 

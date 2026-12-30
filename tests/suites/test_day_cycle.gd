@@ -15,6 +15,7 @@ func run() -> void:
 	_check_fire_glow()
 	await _check_blast_light()
 	await _check_play()
+	await _check_shafts()
 	await _check_vehicle_lab()
 	DayCycle._kept.clear()
 
@@ -34,6 +35,44 @@ func _check_sun() -> void:
 		last = now
 	check(rises and is_equal_approx(last, 1.0), "cuanto más alto el sol, más luz del cielo")
 	check(is_zero_approx(DayCycle.light_at(DayCycle.SUN_OUT_DEG)[0]), "la luz del sol ya es cero cuando pasa a ser la luna")
+
+
+## JUG-335 (D649): la luz volumétrica: bruma por hora y altura, la opción que la apaga, y que no toca el recurso compartido.
+func _check_shafts() -> void:
+	var scene := Node3D.new()
+	var world := WorldEnvironment.new()
+	world.environment = preload("res://content/environments/battlefield_day.tres")
+	scene.add_child(world)
+	scene.add_child(DirectionalLight3D.new())
+	tree.root.add_child(scene)
+	var day := DayCycle.attach(scene, null, "luz")
+	var shafts := LightShafts.attach(scene, day, func(_at: Vector3) -> float: return 3.0)
+	var camera := Camera3D.new()
+	scene.add_child(camera)
+	camera.position = Vector3(0, 6, 0)
+	camera.make_current()
+	await tree.process_frame
+	await tree.process_frame
+	check(day.environment.volumetric_fog_enabled and not (world.environment == day.source) and not day.source.volumetric_fog_enabled,
+		"la luz volumétrica se pone en la copia del ambiente, no en el recurso compartido")
+	var low := float(shafts._material.get_shader_parameter(&"density"))
+	camera.position.y = 60.0
+	await tree.process_frame
+	var high := float(shafts._material.get_shader_parameter(&"density"))
+	check(high > 0.0 and high < low * 0.3 and is_equal_approx(float(shafts._material.get_shader_parameter(&"ground")), 3.0),
+		"desde arriba hay menos bruma (%.4f a %.4f), apoyada en el terreno" % [low, high])
+	check(float(LightShafts.at_hour(6.2)[0]) > 2.0 * float(LightShafts.at_hour(11.4)[0]) and LightShafts.at_hour(0.0) == LightShafts.at_hour(24.0),
+		"más bruma al amanecer que al mediodía, sin salto a medianoche")
+	shafts.add_room(Transform3D.IDENTITY, AABB(Vector3.ZERO, Vector3(5, 3, 5)))
+	var kept := HudSettings.shared().light_shafts
+	HudSettings.shared().set_light_shafts(false)
+	check(not day.environment.volumetric_fog_enabled and not shafts._volume.visible and not shafts._rooms[0].visible, "la opción la apaga del todo")
+	HudSettings.shared().set_light_shafts(true)
+	check(day.environment.volumetric_fog_enabled and shafts._rooms[0].visible, "y la vuelve a prender")
+	check(not NightVision._build(day.environment).volumetric_fog_enabled, "la cámara nocturna del artillero no la usa")
+	HudSettings.shared().set_light_shafts(kept)
+	scene.queue_free()
+	await tree.process_frame
 
 
 ## Escena mínima: a la hora de siempre no cambia nada y el recurso compartido queda intacto.

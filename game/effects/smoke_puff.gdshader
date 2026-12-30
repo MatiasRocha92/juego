@@ -4,6 +4,9 @@ shader_type spatial;
 // COLOR: color de la bocanada. INSTANCE_CUSTOM: r alfa, g giro (rad), b semilla, a densidad del núcleo.
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, unshaded;
 
+#include "res://game/effects/smoke_haze.gdshaderinc"
+global uniform vec3 day_ambient;
+
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 uniform float soft_distance = 0.8;
 // JUG-316: luz del cielo y del sol a esta hora (DayCycle; 1 = de día).
@@ -58,6 +61,7 @@ void vertex() {
 }
 
 void fragment() {
+	FOG = smoke_haze(VERTEX, day_ambient);
 	vec2 c = UV * 2.0 - 1.0;
 	float r = length(c);
 	float n = fbm(UV * 3.0 + vec2(seed * 17.0, seed * 31.0));

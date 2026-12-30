@@ -7,6 +7,10 @@ extends TestSuite
 ## - RP-4: si se rompe el piso de arriba, su montículo cae a la planta de abajo.
 ## - RP-5: se guarda con el campo y vuelve igual.
 ## - RP-7: con un soldado encima, la caja espera sin pedir rutas de nuevo.
+## - RP-8: al salir de la casa, el montículo tapa el borde del piso.
+## - RP-9: un impacto directo abre el piso, menos bajo las paredes en pie; se ve la tierra, se puede cruzar y se guarda.
+## - RP-10: el borde de cemento de la terraza (casa en L) se rompe con un impacto encima o al lado, y la tierra llega al terreno;
+##   con la pared en pie, uno de afuera no rompe adentro.
 ## - RP-6: una explosión deja montículo y menos trozos sueltos que antes; las cajas de colisión no encierran a un soldado.
 
 var world: Node3D
@@ -31,6 +35,9 @@ func run() -> void:
 	_check_save()
 	await _check_blast()
 	await _check_soldier()
+	await _check_ledge()
+	await _check_floor()
+	await _check_border()
 	world.queue_free()
 	await tree.process_frame
 
@@ -195,6 +202,175 @@ func _check_save() -> void:
 	other.restore({"level": 0, "grid": [other.nx, other.nz], "cells": "AAAA", "mix": [[99, 1, 2], 7]})
 	check(other.mix.size() == 1, "RP-5: datos rotos, ignorados")
 	other.queue_free()
+
+
+func _raised(at: Vector3, prefix: String, up: float = 0.45, type: String = "square") -> DestructibleStructure:
+	var builder := HouseBuilder.new()
+	builder.layout = UkrainianHouseGenerator.create(4, 1, type)
+	_terrace = builder.layout.terrace_entry
+	var region := Node3D.new()
+	world.add_child(region)
+	region.position = at + Vector3(0, up, 0)
+	builder.region = region
+	builder.prefix = prefix
+	builder.gameplay = false
+	builder.foundation_depth = up + 0.35
+	builder.build(world, prefix, region.global_transform)
+	return service.add_built_house(builder)
+
+
+var _terrace := Vector3.INF
+
+
+func _opened(ground: HouseFloor) -> void:
+	for k in 240:
+		await tree.physics_frame
+		if k > 16 and not service._open_floors.has(ground.structure):
+			return
+
+
+func _check_border() -> void:
+	for outside: float in [-0.5, 0.6]:
+		var target := _raised(Vector3(1820 + outside * 40.0, 0, 1820), "RPB%d_" % int(outside * 10.0 + 10.0), 0.45, "l_shape")
+		var ground := service.floor_of(target)
+		var frame := target.global_transform
+		var at := Vector3(_terrace.x + 1.8, 0.0, -ground.half.y - outside)
+		service.strike_floor(frame * (at + Vector3(0, 0.1 if outside < 0.0 else -0.4, 0)), 2.6, 1.0)
+		await _opened(ground)
+		var gone := 0
+		var worst := 0.0
+		var measured := 0
+		for x in ground.nx:
+			if ground.broken[x] == 0:
+				continue
+			gone += 1
+			var px := (x + 0.5) * ground.step.x - ground.half.x
+			var from := frame * Vector3(px, 0.6, -ground.half.y + 0.03)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.0, 1))
+			# Los escalones de la terraza se rompen aparte (HouseProps), con la onda.
+			if not hit.is_empty() and str((hit["collider"] as Node).name).contains("Steps"):
+				continue
+			measured += 1
+			worst = maxf(worst, absf((hit["position"] as Vector3).y) if not hit.is_empty() else INF)
+		check(gone >= 4 and measured >= 2 and worst < 0.08, "RP-10: impacto a %.1f m del borde: %d celdas del borde rotas, la tierra a %.2f m del terreno" % [outside, gone, worst])
+	var closed := _raised(Vector3(1900, 0, 1820), "RPW_")
+	var floor_ := service.floor_of(closed)
+	service.strike_floor(closed.global_transform * Vector3(floor_.half.x + 0.5, -0.4, 0), 2.6, 1.0)
+	await _opened(floor_)
+	check(floor_.craters.size() == 1 and floor_.broken.count(1) == 0, "RP-10: con la pared en pie, un impacto afuera no rompe el piso (%d celdas)" % floor_.broken.count(1))
+
+
+func _check_ledge() -> void:
+	house = _raised(Vector3(1820, 0, 1700), "RPL_")
+	for k in 3:
+		await tree.physics_frame
+	var box := house.graph.world_box(_panel())
+	var out := signf(box.get_center().z)
+	for k in house.graph.element_count():
+		var other := house.graph.world_box(k)
+		if absf(other.get_center().z - box.get_center().z) < 0.4 and other.position.y < 1.5:
+			house.graph.alive[k] = 0
+			house._wake(k)
+			house._drop_body(k)
+	var edge := Vector3(box.get_center().x, 0.0, box.get_center().z + out * box.size.z * 0.5)
+	service.piles.pour(house, edge - Vector3(0, -0.4, out * 0.5), 1.2, _look(), 1800.0)
+	await _wait()
+	var pile := _pile(0)
+	var lowest := INF
+	var outside := 0
+	for k in 7:
+		var cell := pile.cell_at(edge + Vector3((k - 3) * 0.25, 0, out * 0.13))
+		# Solo donde el escombro sale: en los costados, sin nada adentro, no hay borde que tapar.
+		var inner := pile.cell_at(edge + Vector3((k - 3) * 0.25, 0, -out * 0.12))
+		if pile.floors[cell] < -0.2 and pile.heights[inner] > 0.04:
+			outside += 1
+			lowest = minf(lowest, pile.floors[cell] + pile._drawn[cell])
+	var previous := INF
+	var smooth := true
+	for k in 5:
+		var cell := pile.cell_at(edge + Vector3(0, 0, out * (0.13 + k * 0.25)))
+		var surface := pile.floors[cell] + pile._drawn[cell]
+		smooth = smooth and (k == 0 or previous - surface < 0.3)
+		previous = surface
+	check(outside > 3 and lowest > 0.05 and smooth, "RP-8: afuera, junto al borde, el montículo llega a %.2f m sobre el piso (%d celdas) y baja parejo" % [lowest, outside])
+
+
+func _check_floor() -> void:
+	var target := _raised(Vector3(1820, 0, 1760), "RPF_", 1.6)
+	var ground := service.floor_of(target)
+	var frame := target.global_transform
+	var room := frame.affine_inverse() * target.building.room_floor(target.building.room_ids()[0])
+	check(ground != null and not service.strike_floor(frame * (room + Vector3(0, 2.0, 0)), 2.6, 1.0) and not service.strike_floor(frame * room, 0.4, 0.1),
+		"RP-9: un estallido alto o un proyectil chico no abren el piso")
+	# Con la explosión que rompe la casa a la vez: el piso espera a que termine (más pasos que FLOOR_WAIT).
+	for k in 12:
+		service.queue_blast(frame * (room + Vector3(0, 0.2, 0)), 6.0)
+	service.strike_floor(frame * (room + Vector3(0, 0.2, 0)), 2.6, 1.0)
+	var waited := 0
+	while ground.broken.count(1) == 0 and waited < 240:
+		waited += 1
+		await tree.physics_frame
+	check(waited > StructureService.FLOOR_WAIT + 1 and waited < 240, "RP-9: mientras la casa se rompe el piso espera, y después se abre (%d pasos)" % waited)
+	for k in 1:
+		await tree.physics_frame
+	# Otro en el mismo lugar mientras se abre: no lo deja a medias.
+	service.strike_floor(frame * (room + Vector3(0, 0.2, 0)), 2.6, 1.0)
+	for k in 240:
+		await tree.physics_frame
+		if k > 16 and not service._open_floors.has(target):
+			break
+	var open := 0
+	var under_wall := 0
+	var solid := ground._standing()
+	for k in ground.broken.size():
+		open += ground.broken[k]
+		under_wall += ground.broken[k] * solid[k]
+	var space := world.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(frame * (room + Vector3(0, 0.5, 0)), frame * (room + Vector3(0, -2.0, 0)), 1))
+	var deep := (frame.affine_inverse() * (hit.get("position", frame * room) as Vector3)).y
+	check(open > 25 and under_wall == 0 and deep < -0.4 and absf(deep - ground.height_at(room.x, room.z)) < 0.12,
+		"RP-9: %d celdas abiertas (%d bajo paredes), tierra a %.2f m" % [open, under_wall, deep])
+	# Se puede cruzar.
+	var mesh := NavigationMesh.new()
+	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	mesh.cell_size = 0.1
+	mesh.cell_height = 0.1
+	mesh.agent_radius = 0.3
+	mesh.agent_height = 1.7
+	mesh.agent_max_climb = 0.3
+	var source := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, source, ground._body.get_parent())
+	NavigationServer3D.bake_from_source_geometry_data(mesh, source)
+	var map := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_cell_size(map, 0.1)
+	NavigationServer3D.map_set_cell_height(map, 0.1)
+	NavigationServer3D.map_set_active(map, true)
+	NavigationServer3D.map_set_use_async_iterations(map, false)
+	var region := NavigationServer3D.region_create()
+	NavigationServer3D.region_set_use_async_iterations(region, false)
+	NavigationServer3D.region_set_map(region, map)
+	NavigationServer3D.region_set_navigation_mesh(region, mesh)
+	NavigationServer3D.map_force_update(map)
+	for k in 60:
+		if NavigationServer3D.map_get_closest_point(map, Vector3(0, 0, -3)).z < -2.0:
+			break
+		await tree.physics_frame
+	var bottom := room + Vector3(0, deep, 0)
+	# El horneado queda en el marco de la región de la casa.
+	var to_region := (ground._body.get_parent() as Node3D).global_transform.affine_inverse()
+	var door := to_region * target.building.portal_center(target.building.portal_ids()[0])
+	var goal := to_region * (frame * bottom)
+	var path := NavigationServer3D.map_get_path(map, door, goal, true)
+	var missed := Vector2(path[-1].x - goal.x, path[-1].z - goal.z).length() if not path.is_empty() else INF
+	check(missed < 0.3, "RP-9: hay camino desde la puerta hasta el fondo del cráter (a %.2f m)" % missed)
+	NavigationServer3D.free_rid(region)
+	NavigationServer3D.free_rid(map)
+	var data: Variant = JSON.parse_string(JSON.stringify(service.capture_field()))["houses"][str(target.name)]["floor"]
+	var again := HouseFloor.new()
+	again._body = ground._body
+	again.half = ground.half
+	check(again.restore(data) and again.craters.size() == 2 and not HouseFloor.new().restore("x"),
+		"RP-9: el cráter del piso se guarda y vuelve")
 
 
 ## Con un soldado encima, esa caja espera sin rehacer nada; cuando se va, aparece.

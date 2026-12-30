@@ -180,7 +180,21 @@ const SCORCH_FADE_M: float = 220.0
 ## 12,7 → 2 cm, 25 → 4 cm; el anillo de pintura saltada y metal pelado claro ~50 %: 11 y 22 cm; la aureola de hollín
 ## con estrella ~85 %: 19 y 38 cm). Desde la cámara de RTS el costado se ve escorzado y en sombra: lo que se lee es lo
 ## claro. Rayón: largo y ancho por mm.
-const HOLE_DECAL_PER_MM: float = 0.018
+## JUG-337: el hueco mide lo que el proyectil (HOLE_OVER veces su calibre): 25 mm, 3 cm; un misil de 152 mm, 17 cm. El
+## decal es más grande: el hueco ocupa HOLE_CORE de su lado (tools/build_damage_marks.py). Desde HEAT_HOLE_MM, la marca de
+## misil o cohete.
+const HOLE_OVER: float = 1.15
+const HOLE_CORE: Dictionary = {"shell": 0.16, "heat": 0.20}
+const HEAT_HOLE_MM: float = 60.0
+## En un vehículo con blindaje añadido, un agujero alcanza además esto (m): hacia adentro si cayó sobre un ladrillo (si se
+## cae, la chapa de atrás lo tiene); hacia afuera si entró por la junta entre dos (los bordes también quedan marcados).
+const HOLE_BEHIND_M: float = 0.22
+const HOLE_FRONT_M: float = 0.16
+const HOLE_MAPS: Dictionary = {
+	"shell": [preload("res://assets/textures/damage/hole_shell_color.png"), preload("res://assets/textures/damage/hole_shell_normal.png"),
+		preload("res://assets/textures/damage/hole_shell_orm.png"), preload("res://assets/textures/damage/hole_shell_glow.png")],
+	"heat": [preload("res://assets/textures/damage/hole_heat_color.png"), preload("res://assets/textures/damage/hole_heat_normal.png"),
+		preload("res://assets/textures/damage/hole_heat_orm.png"), preload("res://assets/textures/damage/hole_heat_glow.png")]}
 const SCRATCH_LENGTH_BASE_M: float = 0.3
 const SCRATCH_LENGTH_PER_MM: float = 0.02
 const SCRATCH_WIDTH_PER_MM: float = 0.0075
@@ -861,6 +875,7 @@ func _make_debris() -> void:
 
 func _make_light(node_name: String, color: Color, light_range: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
+	light.light_volumetric_fog_energy = LightShafts.fire_air()
 	light.name = node_name
 	light.light_color = color
 	light.omni_range = light_range
@@ -1560,19 +1575,20 @@ func _visible_surface(vehicle: Node3D, point: Vector3, normal: Vector3, dir: Vec
 			found = out[out.size() - 1]
 			found["normal"] = -(found["normal"] as Vector3)
 	_surface_key = key
-	_surface_last = _outermost(surface, found)
+	_surface_last = _outermost(surface, found, dir == Vector3.ZERO)
 	return _surface_last.duplicate()
 
 
 ## JUG-235: si delante de `found` (sobre su normal, a menos de SURFACE_COVER_M) hay más chapa visible, `found` está
 ## tapado (una capa de adentro, detrás del faldón; p. ej. las esquirlas del HEI que el modelo resuelve ya adentro):
 ## pasa a la chapa más de afuera de esa línea, que es la que se ve.
-func _outermost(surface: VehicleVisibleSurface, found: Dictionary) -> Dictionary:
+## JUG-336: con el tiro conocido, un ladrillo vecino no tapa (el tiro pasó por al lado): `with_kit` false.
+func _outermost(surface: VehicleVisibleSurface, found: Dictionary, with_kit: bool) -> Dictionary:
 	if found.is_empty():
 		return found
 	var p: Vector3 = found["position"]
 	var n: Vector3 = found["normal"]
-	var cover := surface.crossings(p + n * 0.02, p + n * SURFACE_COVER_M)
+	var cover := surface.crossings(p + n * 0.02, p + n * SURFACE_COVER_M, with_kit)
 	if cover.is_empty():
 		return found
 	var outer: Dictionary = cover[cover.size() - 1]
@@ -1716,6 +1732,7 @@ func add_mark(vehicle: Node3D, local_point: Vector3, local_normal: Vector3, cali
 	var cal := maxf(caliber_mm, 5.0)
 	var kind_i := clampi(kind, 0, 2)
 	var size := Vector3.ONE
+	decal.texture_normal = null
 	match kind_i:
 		MarkKind.SCRATCH:
 			var length := SCRATCH_LENGTH_BASE_M + cal * SCRATCH_LENGTH_PER_MM
@@ -1724,20 +1741,27 @@ func add_mark(vehicle: Node3D, local_point: Vector3, local_normal: Vector3, cali
 			decal.texture_orm = textures[1]
 			decal.texture_emission = null
 		MarkKind.HOLE:
-			var d := clampf(cal * HOLE_DECAL_PER_MM, 0.12, 1.4)
+			var type := "heat" if cal >= HEAT_HOLE_MM else "shell"
+			var d := hole_diameter(cal) / float(HOLE_CORE[type])
 			size = Vector3(d, MARK_DEPTH_M + MARK_REACH_OUT_M, d)
-			decal.texture_albedo = textures[2]
-			decal.texture_orm = textures[3]
-			decal.texture_emission = textures[4]
+			var maps: Array = HOLE_MAPS[type]
+			decal.texture_albedo = maps[0]
+			decal.texture_normal = maps[1]
+			decal.texture_orm = maps[2]
+			decal.texture_emission = maps[3]
 		_:
 			var d := clampf(0.5 + cal * 0.012, 0.6, 3.0)
 			size = Vector3(d, maxf(d * 0.35, MARK_DEPTH_M + MARK_REACH_OUT_M), d)
-			decal.texture_albedo = textures[5]
+			decal.texture_albedo = textures[2]
 			decal.texture_orm = null
 			decal.texture_emission = null
 	if on_surface:
 		size.y = 2.0 * (clampf(size.x * 0.1, MARK_SURFACE_HALF_M, MARK_SCORCH_HALF_MAX_M) if kind_i == MarkKind.SCORCH
 			else MARK_SURFACE_HALF_M)
+	var behind := 0.0
+	if on_surface and kind_i == MarkKind.HOLE and vehicle.get("armor_kit") != null:
+		behind = HOLE_BEHIND_M if bool(surface.get("kit", false)) else -HOLE_FRONT_M
+	size.y += absf(behind)
 	decal.size = size
 	decal.albedo_mix = 1.0
 	decal.normal_fade = 0.15
@@ -1751,6 +1775,7 @@ func add_mark(vehicle: Node3D, local_point: Vector3, local_normal: Vector3, cali
 	decal.distance_fade_length = 25.0
 	decal.set_meta("kind", kind_i)
 	decal.set_meta("caliber", cal)
+	decal.set_meta("behind", behind)
 	decal.set_meta("born", _now)
 	# JUG-235: de la torreta solo si la chapa tocada es de la torreta (antes, todo lo que caía en la caja de la torreta
 	# y el cañón, también el techo del casco de al lado: al girar la torreta, la marca quedaba en el aire).
@@ -1768,7 +1793,7 @@ func add_mark(vehicle: Node3D, local_point: Vector3, local_normal: Vector3, cali
 	var frame := Basis(tangent, n, tangent.cross(n).normalized()).orthonormalized()
 	var lift := (size.y * 0.5 - MARK_DEPTH_M) if kind_i != MarkKind.SCORCH or size.y <= MARK_DEPTH_M + MARK_REACH_OUT_M + 0.001 else 0.0
 	if on_surface:
-		lift = 0.0
+		lift = -behind * 0.5
 	decal.global_transform = vehicle.global_transform * Transform3D(frame, local_point + n * lift)
 	decal.set_meta("vehicle", key)
 	list.append(decal)
@@ -1784,6 +1809,11 @@ func add_mark(vehicle: Node3D, local_point: Vector3, local_normal: Vector3, cali
 			if _marks.has(owner_key):
 				(_marks[owner_key] as Array).erase(oldest)
 			oldest.queue_free()
+
+
+## JUG-337: diámetro (m) del hueco que deja un proyectil de `caliber_mm`.
+static func hole_diameter(caliber_mm: float) -> float:
+	return caliber_mm * 0.001 * HOLE_OVER
 
 
 ## JUG-233: borra todas las marcas de `vehicle` (reparar de laboratorio; el Bradley invencible las acumula).
@@ -3286,39 +3316,6 @@ static func _mark_textures_get() -> Array[Texture2D]:
 			scratch.set_pixel(x, y, Color(col.r, col.g, col.b, clampf(alpha, 0.0, 1.0) * minf(taper * 3.0, 1.0)))
 			# Poco metálico: con metálico 1 reflejaba el entorno (oscuro) y el surco salía marrón oscuro.
 			scratch_orm.set_pixel(x, y, Color(1.0, lerpf(0.85, 0.4, groove), groove * 0.3, 1.0))
-	# Agujero (JUG-229): hueco negro chico (radio 0,055 del lado del decal: 12,7 → 2 cm, 25 → 3,9 cm), labio de metal
-	# arrancado brillante, anillo de pintura saltada (chapa clara a manchas) y aureola de hollín con estrella de
-	# quemado hasta ~0,45: de lejos se lee la mancha oscura con el punto claro alrededor del hueco.
-	var hs := 128
-	var hole := Image.create(hs, hs, false, Image.FORMAT_RGBA8)
-	var hole_orm := Image.create(hs, hs, false, Image.FORMAT_RGBA8)
-	var hole_glow := Image.create(hs, hs, false, Image.FORMAT_RGBA8)
-	for y in hs:
-		for x in hs:
-			var p := Vector2(float(x) / (hs - 1), float(y) / (hs - 1)) - Vector2(0.5, 0.5)
-			var ang := atan2(p.y, p.x)
-			var jag := noise.get_noise_2d(x * 1.6, y * 1.6) * 0.012
-			var r := p.length() + jag
-			var core := 1.0 - smoothstep(0.042, 0.05, r)
-			# JUG-239 (foto real de agujeros de 25 mm): el labio se abre en pétalos desparejos de chapa arrancada y la
-			# pintura saltada tiene borde mordido (no un anillo redondo).
-			var petals := pow(absf(sin(ang * 3.0 + noise.get_noise_2d(x * 0.2 + 11.0, y * 0.2) * 3.0)), 4.0) * 0.035
-			var lip := (1.0 - smoothstep(0.052, 0.08 + petals, r)) * (1.0 - core)
-			var bite := pow(absf(sin(ang * 6.0 + noise.get_noise_2d(x * 0.35 + 70.0, y * 0.35) * 5.0)), 2.0) * 0.07
-			var chip_edge := 0.22 + bite + noise.get_noise_2d(x * 0.9 + 40.0, y * 0.9) * 0.1
-			var chip := (1.0 - smoothstep(chip_edge - 0.02, chip_edge, r)) * (1.0 - core) * (1.0 - lip)
-			# Estrella de quemado: rayos irregulares de hollín que salen del agujero.
-			var rays := pow(absf(sin(ang * 5.0 + noise.get_noise_2d(x * 0.25, y * 0.25) * 4.0)), 3.0) * 0.14
-			var soot_edge := 0.33 + rays + noise.get_noise_2d(x * 0.7 + 90.0, y * 0.7) * 0.05
-			var soot := (1.0 - smoothstep(soot_edge - 0.1, soot_edge, r)) * (1.0 - core) * (1.0 - lip) * (1.0 - chip)
-			var col := Color(0.0, 0.0, 0.0)
-			col = col.lerp(Color(0.035, 0.03, 0.026), soot)
-			col = col.lerp(Color(0.68, 0.66, 0.62), chip)
-			col = col.lerp(Color(0.9, 0.88, 0.84), lip)
-			hole.set_pixel(x, y, Color(col.r, col.g, col.b, clampf(core + lip + chip * 0.95 + soot * 0.85, 0.0, 1.0)))
-			hole_orm.set_pixel(x, y, Color(1.0, lerpf(0.95, 0.4, maxf(lip, chip * 0.6)), maxf(lip, chip) * 0.3, 1.0))
-			var glow := clampf(lip + (1.0 - smoothstep(0.06, 0.13, r)) * (1.0 - core) * 0.6, 0.0, 1.0)
-			hole_glow.set_pixel(x, y, Color(glow, 0.3 * glow, 0.04 * glow, 1.0))
 	# Quemadura: mancha negra de hollín irregular, más densa al centro, con rayos de la onda y pintura chamuscada
 	# marrón en el borde.
 	var bs := 128
@@ -3339,7 +3336,7 @@ static func _mark_textures_get() -> Array[Texture2D]:
 			var pit := smoothstep(0.62, 0.72, noise.get_noise_2d(x * 4.1 + 300.0, y * 4.1)) * (1.0 - smoothstep(0.35, 0.8, r))
 			col = col.lerp(Color(0.62, 0.6, 0.56), pit)
 			scorch.set_pixel(x, y, Color(col.r, col.g, col.b, clampf(a * 1.15, 0.0, 0.97)))
-	for img in [scratch, scratch_orm, hole, hole_orm, hole_glow, scorch]:
+	for img in [scratch, scratch_orm, scorch]:
 		(img as Image).generate_mipmaps()
 		_mark_textures.append(ImageTexture.create_from_image(img))
 	return _mark_textures

@@ -4,6 +4,33 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## Blindaje del Bradley (JUG-336)
+
+1. Laboratorio de vehículos: gira alrededor del Bradley y mira los ladrillos, el escudo del comandante y las rejas de atrás.
+2. Gira la torreta y baja la rampa (B): nada se atraviesa.
+3. Tira al costado con 25 o 30 mm: quedan agujeros chicos y no cae ningún ladrillo.
+4. Tira un RPG y un TOW: agujero grande y caen los ladrillos cercanos; el casco no se rasga.
+5. Mortero o artillería cerca de la parte de atrás: las rejas se doblan y se cortan.
+
+## Rejas y jaulas antidrones (JUG-338)
+
+1. Laboratorio de vehículos: agrega un BMP-2M («+ BMP-2M») y míralo de todos lados.
+2. Abre sus puertas: cada reja se abre con la suya. Gira la torreta y sube el cañón: no toca la jaula.
+3. Tira mortero cerca del BMP y del Bradley: las barras se doblan y se cortan.
+
+## Luz volumétrica (JUG-335)
+
+1. En un mapa con árboles, O y «Atardecer»: baja la cámara y mira hacia el sol; se ven rayos entre los troncos.
+2. De noche, una explosión (F7): el aire de alrededor se enciende y el fuego conserva su forma.
+3. Esc, Vistas, «Luz volumétrica»: se apaga y se prende.
+
+## Piso de la casa que se rompe (JUG-334)
+
+1. Rompe una fachada con artillería y mira de costado: el montículo tapa el borde del piso y baja parejo hacia afuera.
+2. Sigue tirando en el mismo lugar, ya sin techo: en el piso queda un cráter con tierra, tablas partidas y pocos cascotes.
+3. En la casa en L, tira sobre la terraza y también al pasto pegado a ella: el borde de cemento se parte.
+4. Manda soldados a cruzarlo. Guarda el mapa y vuelve a abrirlo: el cráter sigue.
+
 ## JUG-333 — Montículos de escombro (29/12/2026)
 
 En «laboratorio_destruccion», F7 (152 mm) contra la fachada de una casa:

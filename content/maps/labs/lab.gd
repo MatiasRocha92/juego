@@ -160,6 +160,7 @@ var game_menu := GameMenu.new()
 ## JUG-316: la hora del día y su panel (O).
 var day: DayCycle
 var day_panel: DayPanel
+var light_shafts: LightShafts
 ## Vista previa de puestos con Ctrl (D123), en el mundo.
 var cover_preview := CoverPreview.new()
 ## Explosiones (RTS-025, D128): metralla y onda por la línea de tiro; F6 hace explotar una de prueba.
@@ -422,6 +423,9 @@ func _ready() -> void:
 	game_menu.add_view("ThreatView", "Dónde les pueden ver a los elegidos (F11)", func() -> bool: return threat_map_view.visible, func(on: bool) -> void: threat_map_view.visible = on)
 	day = DayCycle.attach(self, clock, day_key())
 	day_panel = DayPanel.attach($Presentation, day)
+	light_shafts = LightShafts.attach(self, day, _shafts_ground)
+	game_menu.add_view("LightShafts", "Luz volumétrica (rayos de sol, aire encendido)", func() -> bool: return HudSettings.shared().light_shafts,
+		func(on: bool) -> void: HudSettings.shared().set_light_shafts(on))
 	if day_panel != null:
 		game_menu.add_action("DayHour", "Hora del día (O)", func() -> void:
 			game_menu.close()
@@ -934,3 +938,8 @@ func _on_soldier_down(entity_id: String, killer_id: String, soldier: Soldier) ->
 
 func _on_soldier_died(entity_id: String, cause: String) -> void:
 	hud.add_log("[DMG] %s muere: %s" % [entity_id, cause])
+
+
+## JUG-335: altura del suelo bajo un punto, para la bruma. Los laboratorios son planos; MapLab usa su terreno.
+func _shafts_ground(_point: Vector3) -> float:
+	return 0.0

@@ -1,71 +1,69 @@
-## Avance vigente — montículos de escombro (JUG-333), D647, 29/12/2026
+## Avance vigente — rejas del BMP-2M y jaulas antidrones (JUG-338), D652, 30/12/2026
 
-Hito y tarjeta activos: destrucción y rendimiento; [JUG-333](tareas/JUG-333.md), falta que el usuario la apruebe.
-Última entrega comprobada: lo roto de una casa deja la mitad de los trozos sueltos y un montículo alto contra la pared.
-Versión / renderer / backend: Godot 4.7.2, Forward+, Jolt.
-Implementado y validado: forma, puertas, pisos altos, guardado, colisión; 10 % peor del derrumbe, de 54–55 a 58–61 FPS.
-Implementado sin validar: batalla grande; vehículo contra un montículo.
-Pruebas ejecutadas y resultado: rubble_piles (RP-1 a RP-7), structures, debris_look, debris_physics, building, building_entry, house_models, house_generator, house_defense, procedural_clearing, clearing, two_storey, cellar_*, craters, tree_craters, vegetation, vehicle_trees, trench_shelters, explosions, smooth_blasts, blast_effects, he_burst, native_code, map_editor, sound, obstacles, wounds y boot, sin fallos. Suite completa no corrida.
-Evidencia: `logs/jug333/` (`casa.gd`, `foto.gd`, `con9`, `con10`, `fin1`, `sin*.log`).
-Limitaciones conocidas: solo casas sin bodega; la ganancia de FPS es chica.
-Decisiones nuevas: D647.
-Próximo incremento concreto: humo a menor resolución, si el usuario lo aprueba.
-Punto de reanudación y archivos relevantes: `game/destruction/rubble_pile.gd`, `rubble_piles.gd`, `rubble_pile.gdshader`.
+- **Hito y tarjeta activos:** modelos de vehículos; [JUG-338](tareas/JUG-338.md), falta que el usuario la apruebe.
+- **Última entrega comprobada:** BMP-2M con rejas en costados y puertas; BMP-2M y Bradley con jaula antidrones en la torreta.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt; Blender 5.2.
+- **Escena principal y comando:** laboratorio de vehículos; `Godot --path . --script res://logs/jug338/ver.gd -- <carpeta> bmp_2m`.
+- **Implementado y validado:** piezas comunes en `tools/armor_kit_parts.py`; jaulas que giran con la torreta y se rompen con explosiones.
+- **Pruebas ejecutadas y resultado:** 15 suites sin fallos (detalle en la tarjeta). Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug338/`.
+- **Limitaciones conocidas:** solo se ven, no frenan cohetes ni drones.
+- **Decisiones nuevas:** D652.
+- **Próximo incremento concreto:** ofrecido, que ladrillos, rejas y jaulas protejan de verdad.
+- **Punto de reanudación y archivos relevantes:** `tools/build_bmp2m_armor_kit.py`, `tools/build_bradley_armor_kit.py`, `game/units/vehicles/vehicle_armor_kit.gd`.
 
-## Avance histórico — la explosión deshace ramas y hojas (JUG-332), D646, 29/12/2026
+## Avance histórico — daño realista y textura del Bradley (JUG-337), D651, 30/12/2026
 
-Hito y tarjeta activos: rendimiento y explosiones; [JUG-332](tareas/JUG-332.md), falta que el usuario la apruebe.
-Última entrega comprobada: lo arrancado cae sin hojas y las ramas finas cercanas se deshacen; el tronco queda.
-Versión / renderer / backend: Godot 4.7.2, Forward+, Jolt.
-Pruebas ejecutadas y resultado: las de la tarjeta, sin fallos. Suite completa no corrida.
-Evidencia: `logs/jug328/f332_*.log`, `tronco.jpg`.
-Limitaciones conocidas: no baja el pico de la explosión.
-Decisiones nuevas: D646.
-Próximo incremento concreto: humo a menor resolución, si el usuario lo aprueba.
-Punto de reanudación y archivos relevantes: `tree_breaker.gd` (`_survivors`, `PULVERIZE`).
+- **Hito y tarjeta activos:** modelos de vehículos; [JUG-337](tareas/JUG-337.md), falta que el usuario la apruebe.
+- **Última entrega comprobada:** el casco ya no se rasga; agujeros del tamaño del proyectil; ladrillos y rejas que solo ceden con explosiones; textura nueva.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt; Blender 5.2.
+- **Escena principal y comando:** laboratorio de vehículos; `Godot --path . --script res://logs/jug337/ver.gd -- <carpeta>`.
+- **Implementado y validado:** placas `baked`, `VehicleArmorKit.apply_blast`, marcas por calibre, atlas horneado.
+- **Pruebas ejecutadas y resultado:** 16 suites de vehículos, efectos y arranque sin fallos (lista en la tarjeta). Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug337/`; 0,08 ms de placa con ocho Bradley.
+- **Limitaciones conocidas:** no hay proyectiles de tanque todavía; el BMP-2M sigue perdiendo sus faldones como antes.
+- **Decisiones nuevas:** D651.
+- **Próximo incremento concreto:** lo que elija el usuario; ofrecido, que ladrillos y rejas protejan de verdad.
+- **Punto de reanudación y archivos relevantes:** `game/units/vehicles/vehicle_armor_kit.gd`, `game/effects/vehicle_damage_effects.gd`, `tools/texture_bradley.py`.
 
-## Avance histórico — humo residual corto y árboles caídos sin hojas (JUG-331), D645, 29/12/2026
+## Avance histórico — blindaje BUSK y rejas del Bradley (JUG-336), D650, 30/12/2026
 
-Hito y tarjeta activos: rendimiento; [JUG-331](tareas/JUG-331.md), falta que el usuario la apruebe.
-Última entrega comprobada: unos 27 s después de una salva, la placa baja de 15 a 5,2 ms por cuadro.
-Versión / renderer / backend: Godot 4.7.2, Forward+, Jolt.
-Implementado y validado: humo de explosión de 12 a 26 s; lo caído de un árbol, solo madera; hojas del suelo, 12 s; sin palos rectos en el árbol ancho quebrado.
-Implementado sin validar: que al usuario le guste la duración del humo y de las hojas.
-Pruebas ejecutadas y resultado: las de la tarjeta, sin fallos. Suite completa no corrida.
-Evidencia: `logs/jug328/{bosque3,nuevo2}.log`, `tronco.jpg`.
-Limitaciones conocidas: el pico de la explosión no cambia.
-Decisiones nuevas: D645.
-Próximo incremento concreto: humo a menor resolución, si el usuario lo aprueba.
-Punto de reanudación y archivos relevantes: `smoke_fluid.gd`, `tree_breaker.gd`, `tree_models.gd`, `leaf_fall.gd`.
+- **Hito y tarjeta activos:** modelos de vehículos; [JUG-336](tareas/JUG-336.md), falta que el usuario la apruebe.
+- **Última entrega comprobada:** el Bradley lleva 95 ladrillos reactivos, las piezas del BUSK y rejas traseras.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt; Blender 5.2.
+- **Escena principal y comando:** laboratorio de vehículos; `Godot --path . --script res://logs/jug336/ver.gd -- <carpeta> [roto]`.
+- **Implementado y validado:** `VehicleArmorKit`, caída de los ladrillos con su placa, efectos sobre los ladrillos.
+- **Pruebas ejecutadas y resultado:** sin fallos con el código final: vehicle_damage, vehicles, vehicle_effects, vehicle_explosion, vehicle_tow, vehicle_bmp, vehicle_btr, vehicle_hull_smoke, vehicle_wheel_wreck, smooth_blasts, boot. Antes del último ajuste: vehicle_dismount, vehicle_medevac, vehicle_mobility, vehicle_trees, gunner_view. Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug336/`; 0,04 ms de placa con ocho Bradley.
+- **Limitaciones conocidas:** solo se ve, no protege más; la rampa va sin reja.
+- **Decisiones nuevas:** D650.
+- **Próximo incremento concreto:** que el blindaje proteja de verdad, si el usuario lo quiere.
+- **Punto de reanudación y archivos relevantes:** `game/units/vehicles/vehicle_armor_kit.gd`, `tools/build_bradley_armor_kit.py`.
 
-## Avance histórico — más partes en C++ y FPS sin tope (JUG-330), D644, 29/12/2026
+## Avance histórico — luz volumétrica (JUG-335), D649, 30/12/2026
 
-Hito y tarjeta activos: rendimiento; [JUG-330](tareas/JUG-330.md), falta que el usuario la apruebe.
-Última entrega comprobada: salva de 10 de 152 mm: media de 36 a 51–52 FPS, 10 % peor de 15 a 26–28, peor cuadro de 96 a 56–62 ms.
-Versión / renderer / backend: Godot 4.7.2, Forward+, Jolt.
-Escena principal y comando: la de siempre; compilar el C++ con `bash tools/dev/build_native.sh`.
-Implementado y validado: ocho grupos de cálculos en C++ con respaldo en guion; cráter y lectura de navegación repartidos; vehículo quieto barato; sin sincronización vertical.
-Implementado sin validar: exportar; batalla grande.
-Pruebas ejecutadas y resultado: las de la tarjeta, sin fallos salvo la vaina (inestable por orden, de antes). Suite completa no corrida.
-Evidencia: `logs/jug328/` (`g1_guion`, `g4_*`, `g5_*`, `fin`, `hoja_cpp.jpg`, `hoja_guion.jpg`).
-Limitaciones conocidas: la placa ocupa 13 ms del cuadro durante la salva; `detonate` sigue siendo el pico.
-Decisiones nuevas: D644.
-Próximo incremento concreto: el que elija el usuario (placa, batalla en mapas grandes, o seguir con las salvas).
-Punto de reanudación y archivos relevantes: `native/src/`, `game/native/native_code.gd`, `tests/suites/test_native_code.gd`.
+- **Hito y tarjeta activos:** luces; [JUG-335](tareas/JUG-335.md), falta que el usuario la apruebe.
+- **Última entrega comprobada:** rayos de sol y luna entre árboles y por las ventanas; el fuego enciende el aire.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt.
+- **Escena principal y comando:** cualquier mapa; `Godot --path . --script res://logs/jug335/luz.gd -- <carpeta> <mapa> <ver|medir|fuego>`.
+- **Implementado y validado:** `LightShafts`, opción del menú, humo sin bruma delante.
+- **Pruebas ejecutadas y resultado:** sin fallos: day_cycle, bmis_hud, gunner_view, boot, explosions, blast_effects, he_burst, smooth_blasts, vehicle_explosion, rubble_piles, structures. Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug335/`; de 0,25 a 0,6 ms de placa por cuadro a 1920×1080.
+- **Limitaciones conocidas:** velado a contraluz al atardecer desde arriba; sin faros ni linternas; no está en el creador; sin medir en batalla grande.
+- **Decisiones nuevas:** D649.
+- **Próximo incremento concreto:** faros de vehículos y linternas, si el usuario los quiere.
+- **Punto de reanudación y archivos relevantes:** `game/world/light_shafts.gd`, `light_shafts.gdshader`, `game/effects/smoke_haze.gdshaderinc`.
 
-## Avance histórico — trocitos en C++, prueba (JUG-329), D643, 29/12/2026
+## Avance histórico — escalón del montículo y piso que se rompe (JUG-334), D648, 30/12/2026
 
-```text
-Hito y tarjeta activos: rendimiento, JUG-329 (el usuario aprobó probar una pieza en C++).
-Última entrega comprobada: los trocitos de las explosiones cuestan 234 ms con el guion y 50 en C++ en la misma salva.
-Versión / renderer / backend: Godot 4.7.2, Forward+, Vulkan, RTX 3070 Ti; godot-cpp 10.0.1, GCC 16.2.
-Escena principal y comando: content/maps/play/map_play.tscn; compilar con bash tools/dev/build_native.sh.
-Implementado y validado: StreakSim, mismo resultado que el guion; sin la biblioteca el juego sigue con el guion.
-Implementado sin validar: exportar el juego con la biblioteca.
-Pruebas ejecutadas y resultado: smooth_blasts (SB-05 nueva), blast_effects con y sin la biblioteca, vehicle_effects, he_burst, vehicle_damage, explosions, boot, lab_movement; sin fallos. No se corrió la suite completa.
-Evidencia (comando, escena, versión, semilla/configuración y log): logs/jug328/parity.gd, nat_guion.log, nat_cpp.log.
-Limitaciones conocidas: los FPS de la salva casi no cambian con una sola pieza; solo Windows de 64 bits.
-Decisiones nuevas: D643.
-Próximo incremento concreto: si el usuario lo aprueba, pasar a C++ hojas, tierra, astillas y árboles.
-Punto de reanudación y archivos relevantes: docs/tareas/JUG-329.md, native/, game/native/.
-```
+- **Hito y tarjeta activos:** destrucción de casas; [JUG-334](tareas/JUG-334.md).
+- **Última entrega comprobada:** el montículo que sale de la casa tapa el borde del piso; un impacto directo abre un cráter de tierra en el piso de la planta baja, y rompe el borde de cemento donde no hay pared.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt.
+- **Escena principal y comando:** mapa `laboratorio_destruccion`; `Godot --path . --script res://logs/jug334/piso.gd`.
+- **Implementado y validado:** `HouseFloor`, `RubblePile._over_ledges`, guardado y navegación del cráter.
+- **Pruebas ejecutadas y resultado:** sin fallos: rubble_piles (24), structures, craters, building_entry, map_editor, debris_look, house_models, building, two_storey, trench_shelters, explosions, smooth_blasts, native_code, cellar_damage. Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug334/`; derrumbe de 5 casas: media 102 FPS, 10 % peor 53, igual que antes; abrir el piso, 3,3 ms por paso como mucho.
+- **Limitaciones conocidas:** un proyectil que pega en el techo no llega al piso. Sin probar: batalla con soldados cruzando el cráter, vehículos.
+- **Decisiones nuevas:** D648.
+- **Próximo incremento concreto:** el que elija el usuario (`CONTINUAR.md`).
+- **Punto de reanudación y archivos relevantes:** `game/destruction/house_floor.gd`, `rubble_pile.gd`, `structure_service.gd`.

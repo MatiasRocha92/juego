@@ -304,6 +304,17 @@ func _test_armor() -> void:
 	check(int(entered.get("outcome", -1)) == VehicleDamageModel.Outcome.PENETRATED, "por la puerta abierta entra la bala de fusil (%s)" % entered.get("region", ""))
 	var plates: Array = v.damage_model.layout.external_parts.filter(func(p: VehicleDamageLayout.ExternalPart) -> bool: return p.kind == "plate")
 	check(plates.size() == 8, "ocho faldones")
+	# JUG-338: rejas en los costados y en cada puerta, y jaula antidrones en la torreta.
+	var kit := v.armor_kit
+	check(kit != null and kit.pieces.size() == 4, "lleva rejas y jaula antidrones")
+	if kit != null:
+		var on_doors := v.find_child("Door_L", true, false).is_ancestor_of(kit.linked["OpenDoorL"]) and v.find_child("Door_R", true, false).is_ancestor_of(kit.linked["OpenDoorR"])
+		check(on_doors and v.turret_node.is_ancestor_of(kit.linked["OpenCage"]), "cada puerta mueve su reja y la jaula gira con la torreta")
+		var cage := (kit.linked["OpenCage"] as MeshInstance3D).mesh
+		kit.apply_blast(v.global_transform * Vector3(-2.0, 1.2, 0.0), 1.1)
+		kit.flush()
+		check(kit.bars_cut > 0 and (kit.linked["OpenCage"] as MeshInstance3D).mesh.get_faces().size() == cage.get_faces().size(), "un cohete al costado corta barras (%d) y no la jaula" % kit.bars_cut)
+		kit.restore()
 	for p: VehicleDamageLayout.ExternalPart in v.damage_model.layout.external_parts:
 		check(int(v.part_visuals.triangle_counts.get(p.id, 0)) > 0, "%s tiene su parte de la malla (%d)" % [p.id, v.part_visuals.triangle_counts.get(p.id, 0)])
 	await _close()

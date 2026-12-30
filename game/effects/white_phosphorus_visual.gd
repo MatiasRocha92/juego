@@ -76,6 +76,7 @@ func _ready() -> void:
 		add_child(mesh)
 		_flash_meshes.append(mesh)
 		var light := OmniLight3D.new()
+		light.light_volumetric_fog_energy = LightShafts.fire_air()
 		light.light_color = Color(1.0, 0.92, 0.75)
 		light.omni_range = 14.0
 		light.shadow_enabled = false
@@ -85,6 +86,7 @@ func _ready() -> void:
 		_flash_age.append(FLASH_SECONDS)
 	for i in MAX_LIGHTS:
 		var light := OmniLight3D.new()
+		light.light_volumetric_fog_energy = LightShafts.fire_air()
 		light.light_color = LIGHT_COLOR
 		light.omni_range = 5.0
 		light.shadow_enabled = false

@@ -110,6 +110,7 @@ func _ready() -> void:
 	_sparks.set_taper(0.4)
 	add_child(_sparks)
 	_light = OmniLight3D.new()
+	_light.light_volumetric_fog_energy = LightShafts.fire_air()
 	_light.light_color = FLASH_COLOR
 	_light.light_energy = 4.0 * DayCycle.eye
 	_light.omni_range = 6.0

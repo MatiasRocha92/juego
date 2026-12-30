@@ -181,6 +181,8 @@ extends Resource
 @export_file("*.glb", "*.tscn") var model_path: String = ""
 @export_file("*.json") var rig_path: String = ""
 @export_file("*.glb", "*.tscn") var link_model_path: String = ""
+## JUG-336: blindaje añadido que se cuelga del modelo (VehicleArmorKit); vacío: sin él.
+@export_file("*.glb", "*.tscn") var armor_kit_path: String = ""
 
 
 func max_speed_mps(on_road: bool) -> float:

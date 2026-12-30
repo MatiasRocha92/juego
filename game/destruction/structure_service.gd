@@ -234,6 +234,13 @@ func _floor_under(point: Vector3) -> float:
 			var level := vault.earth.floor_under(point)
 			if not is_nan(level):
 				return level
+	# JUG-334: en el cráter del piso de una casa, su tierra.
+	for structure: DestructibleStructure in _floors:
+		if not is_instance_valid(structure) or _floors[structure].craters.is_empty():
+			continue
+		var at := structure.global_transform.affine_inverse() * point
+		if _floors[structure].is_open(at):
+			return structure.global_position.y + _floors[structure].height_at(at.x, at.z)
 	return _ground_height.call(point)
 
 
@@ -311,6 +318,9 @@ func add_built_house(builder: HouseBuilder) -> DestructibleStructure:
 	structure.global_transform = builder.building.global_transform
 	structure.setup_house("%sStructure" % builder.prefix, StructureBuilder.from_layout(builder.layout), builder)
 	_register(structure)
+	var ground := HouseFloor.of(self, structure, builder)
+	if ground != null:
+		_floors[structure] = ground
 	var props := HouseProps.new()
 	props.setup(self, structure, builder)
 	_props.append(props)
@@ -410,7 +420,65 @@ func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 	var start := Time.get_ticks_usec()
 	# JUG-173 (D371): las granadas no rompen casas, pero sí los objetos con grafo (muros, sacos...).
 	queue_blast(report.origin, report.definition.charge_kg, not report.definition.breaks_structures)
+	if report.definition.breaks_structures and not report.airburst:
+		strike_floor(report.origin, report.definition.crater_radius, report.definition.crater_depth)
 	blast_usec_total += Time.get_ticks_usec() - start
+
+
+## JUG-334 (D648): impacto directo contra el piso de una planta baja. El hueco se abre cuando la casa terminó de romper esa explosión
+## (bajo una pared en pie el piso queda).
+func strike_floor(point: Vector3, radius: float, depth: float) -> bool:
+	for structure: DestructibleStructure in _floors:
+		if is_instance_valid(structure) and _floors[structure].hit(point, radius, depth):
+			_open_floors[structure] = FLOOR_WAIT
+			return true
+	return false
+
+
+## Pasos hasta abrir el piso, como poco: lo tapa el fogonazo.
+const FLOOR_WAIT: int = 4
+var _floors: Dictionary[DestructibleStructure, HouseFloor] = {}
+var _open_floors: Dictionary[DestructibleStructure, int] = {}
+
+
+## Terreno (sin casas) bajo `point`.
+func terrain_height(point: Vector3) -> float:
+	return float(_ground_height.call(point)) if _ground_height.is_valid() else 0.0
+
+
+func floor_of(structure: DestructibleStructure) -> HouseFloor:
+	return _floors.get(structure)
+
+
+func _step_floors() -> void:
+	for structure: DestructibleStructure in _open_floors.keys():
+		if not is_instance_valid(structure):
+			_open_floors.erase(structure)
+			continue
+		if _open_floors[structure] < 0:
+			# Ya se está abriendo: un trozo por paso.
+			if not _floors[structure].build_step():
+				_open_floors.erase(structure)
+				_floor_opened(structure)
+			return
+		# Sin pasar de 0 mientras la casa sigue rompiéndose: negativo quiere decir que ya se está abriendo.
+		_open_floors[structure] = maxi(_open_floors[structure] - 1, 0)
+		if _open_floors[structure] > 0 or _busy.has(structure) or _blast_queue.any(func(job: Array) -> bool: return job[0] == structure):
+			continue
+		if _floors[structure].break_cells():
+			_open_floors[structure] = -1
+		else:
+			_open_floors.erase(structure)
+		return
+
+
+func _floor_opened(structure: DestructibleStructure) -> void:
+	var box := _floors[structure].changed_box()
+	disturb(box)
+	piles.disturb(structure, box)
+	structure.last_change = box
+	structure_changed.emit(structure)
+	navigation_dirty.emit()
 
 
 ## JUG-304: piezas que se arman por paso y elementos que se calculan por paso (cantidades, no tiempo: el resultado
@@ -493,6 +561,8 @@ func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
 	var finished := _step_structures()
 	_step_support()
+	if not _open_floors.is_empty():
+		_step_floors()
 	for vault in _vaults:
 		if is_instance_valid(vault.structure):
 			vault.step()
@@ -1022,6 +1092,8 @@ func capture_field() -> Dictionary:
 		var heaps := piles.capture(structure)
 		if not heaps.is_empty():
 			entry["piles"] = heaps
+		if _floors.has(structure) and not _floors[structure].craters.is_empty():
+			entry["floor"] = _floors[structure].capture()
 		houses[str(structure.name)] = entry
 	var rubble: Array = []
 	for body: CollisionObject3D in _rubble + _debris + _pending_bodies:
@@ -1046,6 +1118,8 @@ func restore_field(data: Dictionary) -> int:
 			props.restore_state(entry)
 		if structure.vault != null:
 			structure.vault.restore((entry as Dictionary).get("vault", {}))
+		if _floors.has(structure) and _floors[structure].restore((entry as Dictionary).get("floor")) and _floors[structure].rebuild().size != Vector3.ZERO:
+			_floor_opened(structure)
 		piles.restore(structure, (entry as Dictionary).get("piles"))
 		_dirty[structure] = true
 		# F8-4 (JUG-116): las brechas del daño guardado son portales.

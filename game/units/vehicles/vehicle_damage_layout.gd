@@ -86,6 +86,9 @@ class ExternalPart:
 	var side: int = 0
 	var armor_mm: float = 0.0
 	var material: String = "hhs"
+	## JUG-337: es parte de la chapa del casco: los proyectiles la agrietan pero no la sacan (solo una explosión, que se
+	## lleva los ladrillos de encima); la malla del casco nunca se arranca.
+	var baked: bool = false
 
 
 var valid: bool = false
@@ -335,6 +338,7 @@ func _read(data: Dictionary) -> void:
 			p.side = int(e.get("side", 0))
 			p.armor_mm = float(e.get("armor_mm", 0.0))
 			p.material = String(e.get("material", "hhs"))
+			p.baked = bool(e.get("baked", false))
 			external_parts.append(p)
 	valid = not regions.is_empty()
 	if not valid:

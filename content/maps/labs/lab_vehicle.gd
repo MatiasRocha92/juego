@@ -367,6 +367,7 @@ func _ready() -> void:
 	_build_hud()
 	day = DayCycle.attach(self, clock, scene_file_path)
 	day_panel = DayPanel.attach(self, day)
+	LightShafts.attach(self, day)
 	if manual_control:
 		var first: Array[TrackedVehicle] = [vehicle]
 		select_vehicles(first)

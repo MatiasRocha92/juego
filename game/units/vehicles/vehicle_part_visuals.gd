@@ -70,12 +70,18 @@ func break_part(part_id: String, fall: bool = false, push: Vector3 = Vector3.ZER
 	hidden[part.node] = ids
 	var instance: MeshInstance3D = _instances[part.node]
 	var data: Dictionary = _cache[_keys[part.node]]
+	# JUG-337: una placa horneada en el casco no se arranca (dejaba un agujero desgarrado que nadie había hecho): se van
+	# los ladrillos que lleva encima y la chapa queda.
+	if part.baked:
+		if fall and vehicle.armor_kit != null:
+			vehicle.armor_kit.drop_all(part_id, push)
+		return true
 	if fall:
 		_drop(instance, data, part_id, push)
 	if _own.has(part.node):
 		_erase_triangles(_own[part.node], data, part_id)
 	else:
-		_own[part.node] = _mesh_without(data, ids)
+		_own[part.node] = _mesh_without(data, ids.filter(func(id: String) -> bool: return not layout.external_part(id).baked))
 		instance.mesh = _own[part.node]
 	return true
 
@@ -92,6 +98,8 @@ func restore_all() -> void:
 		var data: Dictionary = _cache[_keys[node_path]]
 		instance.mesh = data["mesh"]
 	hidden.clear()
+	if vehicle.armor_kit != null:
+		vehicle.armor_kit.restore()
 	_own.clear()
 
 

@@ -222,6 +222,8 @@ func _ready_text() -> String:
 
 func _start_battle() -> void:
 	super._start_battle()
+	if light_shafts != null:
+		light_shafts.add_houses(structures.structures)
 	# JUG-120: en el laboratorio de explosiones, F7 empieza por el 155 mm.
 	if map.map_id == "laboratorio_explosiones":
 		_heavy_index = HEAVY_155_INDEX
@@ -1347,3 +1349,7 @@ func back_to_editor() -> void:
 	craters.restore_map()
 	MapEditor.pending_map = map
 	get_tree().change_scene_to_file(EDITOR_SCENE)
+
+
+func _shafts_ground(point: Vector3) -> float:
+	return map.on_ground(point).y if map != null else 0.0

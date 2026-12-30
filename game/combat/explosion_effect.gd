@@ -204,6 +204,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 				break
 			start += Vector3.UP * SolidField.CELL
 	flash = OmniLight3D.new()
+	flash.light_volumetric_fog_energy = LightShafts.fire_air()
 	flash.light_color = FLASH_COLOR
 	_root_kg = root
 	var reach := 1.0 + night_reach * (DayCycle.eye - 1.0)
@@ -219,6 +220,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	add_child(flash)
 	flash.global_position = start + Vector3.UP * (0.8 + 0.4 * root)
 	fire_light = OmniLight3D.new()
+	fire_light.light_volumetric_fog_energy = LightShafts.fire_air()
 	fire_light.light_color = FIRE_LIGHT_COLOR
 	fire_light.omni_range = (5.0 + 6.0 * root) * reach
 	_fire_energy = 2.0 + 2.5 * root

@@ -7,6 +7,8 @@ shader_type spatial;
 // tierra, a hollín (JUG-124). El polvo varía entre tierra seca clara y tierra húmeda oscura según la zona.
 render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, blend_mix, shadows_disabled;
 
+#include "res://game/effects/smoke_haze.gdshaderinc"
+
 uniform sampler3D smoke : filter_linear, repeat_disable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 // JUG-125 (D319): ruido de valores precalculado (NoiseTexture3D 64³ que se repite, una celda del retículo
@@ -173,6 +175,7 @@ void vertex() {
 }
 
 void fragment() {
+	FOG = smoke_haze(VERTEX, day_ambient);
 	vec3 ro = local_camera;
 	vec3 rd = normalize(local_vertex - ro);
 	vec3 half_size = volume_size * 0.5;
