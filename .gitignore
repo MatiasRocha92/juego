@@ -32,3 +32,9 @@ __pycache__/
 *.tmp
 .claude/*.lock
 .claude/settings.local.json
+
+# Extensión C++ (JUG-329): se sube el código y la .dll, no lo intermedio
+/native/build/
+/native/.sconsign.dblite
+/game/native/*.a
+/game/native/~*

@@ -30,8 +30,11 @@ const ARRAYS_META: StringName = &"far_proxy_arrays"
 const SWITCH_DISTANCE: float = 50.0
 ## Histéresis del cambio (m), para que no parpadee justo en el límite.
 const SWITCH_MARGIN: float = 4.0
-## Espera tras el último cambio antes de rehacer (s): más que la caída de una puerta (0,35 s).
-const REBUILD_DELAY: float = 1.0
+## Espera tras el último cambio antes de rehacer (s): más que la caída de una puerta (0,35 s). JUG-328: 1 → 3: en un bombardeo
+## se rehacía entre explosión y explosión (unos 10 ms cada vez).
+const REBUILD_DELAY: float = 3.0
+## La primera vez (al cargar) no hay nada que esperar.
+const FIRST_DELAY: float = 1.0
 ## Tiempo de rehacer sustitutos por cuadro, entre todas las casas (µs).
 const FRAME_BUDGET_USEC: int = 4000
 ## Propiedades que pueden cambiar en un material «liso».
@@ -98,8 +101,9 @@ func invalidate() -> void:
 	for part in _parts:
 		if is_instance_valid(part):
 			part.visible = false
+	_drop_job()
 	_pending = true
-	_due_msec = Time.get_ticks_msec() + int(REBUILD_DELAY * 1000.0)
+	_due_msec = Time.get_ticks_msec() + int((REBUILD_DELAY if rebuilds > 0 else FIRST_DELAY) * 1000.0)
 	set_process(true)
 
 
@@ -125,7 +129,10 @@ func _process(_delta: float) -> void:
 	if _budget_used >= FRAME_BUDGET_USEC:
 		return
 	var start := Time.get_ticks_usec()
-	rebuild()
+	if _job.is_empty():
+		_begin()
+	if not _job.is_empty():
+		_advance(start + FRAME_BUDGET_USEC - _budget_used)
 	_budget_used += Time.get_ticks_usec() - start
 
 
@@ -156,11 +163,36 @@ func _on_mesh_exiting(mesh: MeshInstance3D) -> void:
 		invalidate()
 
 
-## Vuelve a fundir las mallas que se ven ahora.
+## Vuelve a fundir las mallas que se ven ahora, de una vez.
 func rebuild() -> void:
+	_drop_job()
+	_begin()
+	if not _job.is_empty():
+		_advance(0)
+
+
+## JUG-328: fundido a medio hacer (vacío: ninguno). Una casa grande son unos 40 ms: se hace de a FRAME_BUDGET_USEC por cuadro
+## y el sustituto aparece recién al final, entero. Si algo cambia en el medio, `invalidate` lo tira.
+var _job: Dictionary = {}
+
+
+func _drop_job() -> void:
+	if _job.is_empty():
+		return
+	for part: Variant in (_job["meshes"] as Dictionary).values():
+		if is_instance_valid(part) and not (part as Node).is_inside_tree():
+			(part as Node).free()
+	_job = {}
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_drop_job()
+
+
+## Suelta el sustituto anterior y anota qué mallas hay que fundir.
+func _begin() -> void:
 	var start := Time.get_ticks_usec()
-	_pending = false
-	set_process(false)
 	for mesh in _watched:
 		if is_instance_valid(mesh):
 			mesh.visibility_changed.disconnect(invalidate)
@@ -177,19 +209,36 @@ func rebuild() -> void:
 		if is_instance_valid(mesh):
 			mesh.visibility_parent = NodePath()
 	if not is_inside_tree():
+		_pending = false
+		set_process(false)
 		return
 	var candidates := _candidates()
 	if _is_preview():
 		# Vista previa del creador (el fantasma que sigue al ratón): sin sustituto ni vigilancia.
 		candidates.clear()
-	var to_local := global_transform.affine_inverse()
-	var groups: Dictionary = {}
 	hidden_count = 0
 	mirrored_count = 0
 	for mesh in candidates:
 		mesh.visibility_changed.connect(invalidate)
 		mesh.tree_exiting.connect(_on_mesh_exiting.bind(mesh))
 		_watched.append(mesh)
+	_job = {"candidates": candidates, "next": 0, "groups": {}, "built": 0, "meshes": {}, "linked": 0,
+		"spent": Time.get_ticks_usec() - start}
+
+
+## Sigue el fundido hasta `until` (µs; 0: hasta terminar).
+func _advance(until: int) -> void:
+	var start := Time.get_ticks_usec()
+	var candidates: Array[MeshInstance3D] = _job["candidates"]
+	var groups: Dictionary = _job["groups"]
+	var meshes: Dictionary = _job["meshes"]
+	var to_local := global_transform.affine_inverse()
+	while int(_job["next"]) < candidates.size():
+		if until > 0 and Time.get_ticks_usec() >= until:
+			_job["spent"] += Time.get_ticks_usec() - start
+			return
+		var mesh := candidates[_job["next"]]
+		_job["next"] += 1
 		if not mesh.is_visible_in_tree():
 			hidden_count += 1
 			continue
@@ -219,9 +268,13 @@ func rebuild() -> void:
 				(group["c"] as Array).append(colors)
 		_members.append(mesh)
 	# Una malla por cubo (sombra y capas): cada pieza depende de la de su cubo.
-	var meshes: Dictionary = {}
-	for name_key: String in groups:
-		var group: Dictionary = groups[name_key]
+	var keys := groups.keys()
+	while int(_job["built"]) < keys.size():
+		if until > 0 and Time.get_ticks_usec() >= until:
+			_job["spent"] += Time.get_ticks_usec() - start
+			return
+		var group: Dictionary = groups[keys[_job["built"]]]
+		_job["built"] += 1
 		if int(group["count"]) == 0:
 			continue
 		var bucket: String = group["bucket"]
@@ -250,17 +303,30 @@ func rebuild() -> void:
 			surface_material = _plain_material((group["material"] as StandardMaterial3D).roughness)
 		array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		array_mesh.surface_set_material(array_mesh.get_surface_count() - 1, surface_material)
-	for bucket: String in meshes:
-		var part: MeshInstance3D = meshes[bucket]
-		add_child(part)
-		_parts.append(part)
-	for mesh in _members:
+	# Ocultos mientras se atan las piezas (un sustituto oculto no cuenta para sus dependientes).
+	if _parts.is_empty():
+		for bucket: String in meshes:
+			var part: MeshInstance3D = meshes[bucket]
+			part.visible = false
+			add_child(part)
+			_parts.append(part)
+	while int(_job["linked"]) < _members.size():
+		if until > 0 and Time.get_ticks_usec() >= until:
+			_job["spent"] += Time.get_ticks_usec() - start
+			return
+		var mesh := _members[_job["linked"]]
+		_job["linked"] += 1
 		var part: MeshInstance3D = meshes.get("%d|%d" % [mesh.cast_shadow, mesh.layers])
 		if part != null:
 			mesh.visibility_parent = mesh.get_path_to(part)
+	for part in _parts:
+		part.visible = true
+	_pending = false
+	set_process(false)
 	merged_count = _members.size()
 	rebuilds += 1
-	last_rebuild_usec = Time.get_ticks_usec() - start
+	last_rebuild_usec = int(_job["spent"]) + Time.get_ticks_usec() - start
+	_job = {}
 
 
 ## Una casa cuyos cuerpos no tienen capa de colisión es una vista previa (el creador se la quita a su

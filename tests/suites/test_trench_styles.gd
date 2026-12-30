@@ -270,7 +270,7 @@ func _check_litter(lab: MapLab) -> void:
 	for k in range(before, litter.count()):
 		var at := litter.position_of(k)
 		var gap := at.y - lab.trenches.ground_height(lab.map, at)
-		if litter._size[k] > 0.0 and gap > 0.35:
+		if litter.size_of(k) > 0.0 and gap > 0.35:
 			floating += 1
 		worst = maxf(worst, gap)
 		if at.y < -0.4:
@@ -282,7 +282,7 @@ func _check_litter(lab: MapLab) -> void:
 	copy.restore(data)
 	var alive := 0
 	for k in litter.count():
-		alive += 1 if litter._size[k] > 0.0 else 0
+		alive += 1 if litter.size_of(k) > 0.0 else 0
 	check(litter.count() - before >= 8 and inside >= 5 and floating == 0 and litter.flying_count() == 0 and copy.count() == alive,
 		"TS-05: dos morteros junto al borde: %d terrones sueltos, %d en el fondo, %d en el aire (el que más, %.2f m); guardados %d de %d" % [
 			litter.count() - before, inside, floating, worst, copy.count(), alive])

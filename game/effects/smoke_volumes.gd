@@ -5,7 +5,7 @@ extends Node3D
 ## un volumen activo (lejos de su borde) suma su humo a ese; si no, toma uno libre o crea otro.
 ## JUG-127 (D321): antes había 3 y la cuarta explosión lejos borraba el humo de la más vieja. Ahora se
 ## crean hasta MAX_VOLUMES (unos 31 MB de GPU cada uno); con todos ocupados, la explosión se suma al
-## volumen activo más cercano que la contenga, y solo si ninguno la contiene se recicla el más viejo.
+## volumen activo más cercano que la contenga, y solo si ninguno la contiene se recicla el que menos dura (JUG-326).
 ## Sin GPU no crea nada (`SmokeFluid.available()`).
 
 const POOL: int = 5
@@ -220,7 +220,7 @@ func prepare_area(center: Vector3) -> void:
 	if chosen == null:
 		chosen = volumes[0]
 		for v in volumes:
-			if v.age > chosen.age:
+			if v.left() < chosen.left():
 				chosen = v
 		chosen.deactivate()
 	var flat_wind := Vector3(SmokeFluid.DEFAULT_WIND.x, 0.0, SmokeFluid.DEFAULT_WIND.z)
@@ -272,7 +272,7 @@ func _volume_for(at: Vector3, margin: float = EDGE_MARGIN_M, shift: float = 0.18
 	if chosen == null:
 		chosen = volumes[0]
 		for v in volumes:
-			if v.age > chosen.age:
+			if v.left() < chosen.left():
 				chosen = v
 		chosen.deactivate()
 	if not chosen.active:
@@ -347,9 +347,43 @@ func muzzle_ground(at: Vector3, direction: Vector3) -> Vector3:
 	return hit["position"] if not hit.is_empty() else Vector3.INF
 
 
-## JUG-288 (D550): entre todos los volúmenes no se dan más de MAX_FRAME_STEPS pasos en un cuadro (con cinco nubes
-## coincidían hasta diez: un cuadro de 40 ms). Van primero los más atrasados; el resto da el suyo en el que sigue.
-const MAX_FRAME_STEPS: int = 3
+## JUG-288 (D550): tope de pasos por cuadro entre todos los volúmenes (con cinco nubes coincidían hasta diez: un cuadro de
+## 40 ms). JUG-326 (D640): el tope sigue al tiempo del cuadro (con 3 fijos, a 30 cuadros y diez nubes el humo iba a un tercio
+## de su velocidad: la «cámara lenta») y van primero las que recién recibieron algo; el resto, por atraso.
+const STEPS_PER_SECOND: float = 280.0
+const MIN_FRAME_STEPS: int = 3
+const MAX_FRAME_STEPS: int = 8
+const FRESH_SECONDS: float = 2.0
+
+
+static func frame_steps(delta: float) -> int:
+	return clampi(ceili(delta * STEPS_PER_SECOND), MIN_FRAME_STEPS, MAX_FRAME_STEPS)
+
+
+## JUG-328: muestras por píxel del humo y paso mínimo (m): una nube sola, todo el detalle; con CROWD o más (encimadas, la
+## de adelante tapa a las otras), dos tercios. Cambia de a poco para que no se note.
+const CROWD: int = 3
+const ALONE_STEPS: float = 96.0
+const CROWD_STEPS: float = 64.0
+const ALONE_STEP_M: float = 0.18
+const CROWD_STEP_M: float = 0.25
+var crowding: float = 0.0
+## Medidas: 0 deja siempre todo el detalle.
+static var crowd_limit: float = 1.0
+
+
+static func crowding_for(clouds: int) -> float:
+	return clampf(float(clouds - 1) / float(CROWD - 1), 0.0, 1.0)
+
+
+func _share_detail(delta: float) -> void:
+	var clouds := 0
+	for v in volumes:
+		if v.active:
+			clouds += 1
+	crowding = move_toward(crowding, crowding_for(clouds) * crowd_limit, delta)
+	for v in volumes:
+		v.set_detail(roundi(lerpf(ALONE_STEPS, CROWD_STEPS, crowding)), lerpf(ALONE_STEP_M, CROWD_STEP_M, crowding))
 
 
 func _share_steps(delta: float) -> void:
@@ -358,8 +392,11 @@ func _share_steps(delta: float) -> void:
 		v.granted = 0
 		if v.active and v.steps_due(delta) > 0:
 			waiting.append(v)
-	waiting.sort_custom(func(a: SmokeFluid, b: SmokeFluid) -> bool: return a.lag() > b.lag())
-	var left := MAX_FRAME_STEPS
+	waiting.sort_custom(func(a: SmokeFluid, b: SmokeFluid) -> bool:
+		var fresh_a := a.quiet < FRESH_SECONDS
+		var fresh_b := b.quiet < FRESH_SECONDS
+		return fresh_a if fresh_a != fresh_b else a.lag() > b.lag())
+	var left := frame_steps(delta)
 	for turn in SmokeFluid.MAX_STEPS_PER_FRAME:
 		for v in waiting:
 			if left > 0 and v.steps_due(delta) > v.granted:
@@ -373,6 +410,7 @@ func _process(delta: float) -> void:
 	if volumes.is_empty():
 		return
 	_share_steps(delta)
+	_share_detail(delta)
 	# JUG-288: siempre queda uno libre hecho: crearlo (unos 31 MB de texturas) justo en la explosión sumaba 8 ms a su cuadro.
 	if volumes.size() < MAX_VOLUMES and volumes.all(func(v: SmokeFluid) -> bool: return v.active):
 		_new_volume()

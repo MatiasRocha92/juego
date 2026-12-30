@@ -23,8 +23,6 @@ const GRID_MIN_FRACTION: float = 0.16
 var zoom: float = 1.0
 var vehicle_force: VehicleForce
 var topo_msec: float = 0.0
-## Borde de arriba de la consola, en px de pantalla (0: la pantalla entera).
-var dock_top: float = 0.0
 var _view: Rect2 = Rect2()
 var _collecting: bool = false
 var _topo: ImageTexture
@@ -45,10 +43,6 @@ func setup(lab: Lab) -> void:
 		_read_roads(play.map)
 	if _vehicle_layer == null:
 		_vehicle_layer = _add_layer("Vehicles", _draw_vehicles)
-
-
-func view_bottom() -> float:
-	return dock_top if dock_top > 0.0 else super.view_bottom()
 
 
 func _collect_obstacles(root: Node) -> void:

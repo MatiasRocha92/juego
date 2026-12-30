@@ -23,7 +23,9 @@ void vertex() {
 	v_low = VERTEX.y;
 	VERTEX += (vec4(push, 0.0) * MODEL_MATRIX).xyz / size2;
 	if (bone_hidden(COLOR.a)) {
-		VERTEX = vec3(0.0);
+		// JUG-331: sin lugar, la placa descarta el triángulo entero. Con el origen, los pocos que unen dos huesos (árbol ancho)
+		// se estiraban como palos rectos hasta el pie.
+		VERTEX = vec3(uintBitsToFloat(0x7fc00000u));
 	}
 }
 

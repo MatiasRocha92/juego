@@ -21,7 +21,7 @@ extends Node3D
 ##   asfalto…) con el radio y la fuerza del pincel. Hasta MapData.MAX_GROUND_LAYERS texturas por
 ##   mapa; la primera vez se pone de base la primera de pasto que haya.
 ## - WB-4 (JUG-098, D287): «V · Pasto alto» lo pinta y «B · Quitar pasto» lo borra, con el pincel.
-## Cámara: la táctica de la partida (WASD, Q/E, rueda).
+## Cámara: la táctica de la partida (WASD, Q/E, rueda y rueda apretada).
 ## La escena no tiene más que este nodo: todo lo demás se crea en `_ready`.
 ## JUG-150 (D344): el HUD (MapEditorHud) se arma aparte y llama a estas operaciones; acá quedan la
 ## edición, las capas de edición por tipo de contenido (visibilidad y bloqueo, solo del editor) y la
@@ -40,9 +40,6 @@ const OVERVIEW_PITCH_DEG: float = 88.0
 const VIEW_FAR_MIN: float = 1500.0
 ## Sombras del sol: alcance de 100 m (lo de siempre) que crece al alejar; de más lejos, sin sombras
 ## (desde arriba casi no se ven y dibujar todo el mapa en el mapa de sombras cuesta).
-const SHADOW_BASE_M: float = 100.0
-const SHADOW_PER_DISTANCE: float = 1.6
-const SHADOW_MAX_M: float = 500.0
 const SHADOW_OFF_DISTANCE: float = 350.0
 const DEFAULT_SIZE: int = 128
 const DEFAULT_RADIUS: float = 6.0
@@ -386,6 +383,10 @@ var _earth_lines: MeshInstance3D
 ## JUG-163: caminos rehechos por la última tierra (para no rehacerlos otra vez).
 var _roads_rebuilt: Dictionary = {}
 var _earth_crown: MeshInstance3D
+## JUG-325: la vista previa del terraplén se arma en otro hilo sobre `_earth_copy` (sin el camino `_earth_copy_without`).
+var _earth_job := LatestJob.new()
+var _earth_copy: MapData
+var _earth_copy_without: String = ""
 ## Al hacer clic en el vacío con «Seleccionar»: dónde (por si cae en un camino).
 var _box_hit := Vector3.INF
 
@@ -472,6 +473,7 @@ func _process(_delta: float) -> void:
 	if camera != null:
 		camera.set_process(not is_typing())
 		_update_view_range()
+	_show_earth_preview(_earth_job.collect())
 
 
 ## JUG-150: un campo de texto tiene el foco (los atajos del mapa no corren).
@@ -493,7 +495,7 @@ func _mark_dirty() -> void:
 
 ## JUG-150: lo que se recupera al volver de probar.
 func capture_session() -> Dictionary:
-	return {"map_id": map.map_id, "camera_position": camera.position, "camera_yaw": camera.rotation.y,
+	return {"map_id": map.map_id, "camera_position": camera.position, "camera_yaw": camera.rotation.y, "camera_tilt": camera.tilt_degrees,
 		"camera_distance": camera.distance, "overview_return": _overview_return.duplicate(), "tool": tool, "selected_id": selected_id, "item_layer": item_layer_id,
 		"definition": object_definition_id, "page": hud.page if hud != null else ""}
 
@@ -501,6 +503,7 @@ func capture_session() -> Dictionary:
 func restore_session(state: Dictionary) -> void:
 	camera.position = state.get("camera_position", camera.position)
 	camera.rotation.y = float(state.get("camera_yaw", camera.rotation.y))
+	camera.tilt_degrees = float(state.get("camera_tilt", 0.0))
 	camera.distance = minf(float(state.get("camera_distance", camera.distance)), camera.max_distance)
 	_overview_return = state.get("overview_return", {})
 	choose_item_layer(str(state.get("item_layer", "")))
@@ -1002,6 +1005,7 @@ func open_map(data: MapData) -> void:
 		cover_map.clear()
 		_cover_wait = 0
 	camera.bounds_half_extent = map.half_size()
+	camera.ground_height = map.height_at
 	# JUG-184/185: se puede alejar hasta ver el mapa entero desde arriba («Ver todo el mapa»).
 	_overview_return = {}
 	_fit_max_distance()
@@ -1292,7 +1296,11 @@ func _refresh_after_step(area: Rect2i) -> void:
 		"grass":
 			terrain.refresh_grass(area)
 		_:
-			terrain.refresh(area)
+			var areas := history.last_road_areas(map)
+			if areas.is_empty():
+				terrain.refresh(area)
+			else:
+				terrain.refresh_areas(areas)
 
 
 ## JUG-186: tras deshacer o rehacer: un paso de objetos sueltos pone al día solo esos objetos (sin recorrer
@@ -1300,7 +1308,10 @@ func _refresh_after_step(area: Rect2i) -> void:
 func _after_step(area: Rect2i) -> void:
 	var ids := history.last_object_ids()
 	if ids.is_empty():
-		_after_history(_terrain_area_of_step(area))
+		var zones: Array[Rect2] = []
+		for zone in history.last_road_areas(map):
+			zones.append(_plan_rect(zone.grow(1)))
+		_after_history(_terrain_area_of_step(area), zones)
 		return
 	_keep_existing_selection()
 	_refresh_spawns()
@@ -1365,13 +1376,14 @@ func _terrain_area_of_step(area: Rect2i) -> Rect2i:
 
 ## Pone todo al día tras un paso del historial o una operación de capas o de grupo. JUG-186: solo lo que
 ## cambió (objetos por firma, caminos por su estado guardado) y, con `terrain_area`, lo que pisa esa zona.
-func _after_history(terrain_area: Rect2i = Rect2i()) -> void:
+## `zones`: las partes de esa zona que cambiaron de verdad (vacío: toda).
+func _after_history(terrain_area: Rect2i = Rect2i(), zones: Array[Rect2] = []) -> void:
 	_keep_existing_selection()
 	_refresh_spawns()
 	_refresh_objects(terrain_area)
 	roads.rebuild_changed()
 	if terrain_area.size != Vector2i.ZERO:
-		roads.refresh_ground(_plan_rect(terrain_area))
+		roads.refresh_ground(_plan_rect(terrain_area), zones)
 	if not chosen_road_id.is_empty() and map.find_road(chosen_road_id) == null:
 		choose_road("")
 	elif not chosen_road_id.is_empty():
@@ -1423,11 +1435,14 @@ func finish_road() -> MapData.Road:
 	road.berm = road_berm
 	road.elevations.fill(road_elevation)
 	var grass := _clear_grass_under(road)
+	_roads_rebuilt.clear()
 	var earth := _earth_for([road]) if road.graded else {}
 	history.record_road("add_road", road, grass, earth.get("heights", {}), earth.get("base", {}))
 	_road_draft.clear()
 	roads.preview(_road_template(), PackedVector2Array())
-	roads.rebuild(road.road_id)
+	# JUG-325: la tierra ya lo armó (antes se armaba dos veces).
+	if not _roads_rebuilt.has(road.road_id):
+		roads.rebuild(road.road_id)
 	choose_road(road.road_id)
 	_say("%s %s: %d puntos, %.0f m de largo." % ["Trinchera" if road.is_trench() else "Camino", road.road_id, road.points.size(),
 		RoadPath.sample(road.points).length()])
@@ -1481,10 +1496,14 @@ func move_road_point(road_id: String, index: int, point: Vector3) -> void:
 	if index == 0 or index == road.points.size() - 1:
 		p = snap_to_roads(p, road_id)
 	road.points[index] = p
-	# Mientras se arrastra, malla liviana; al soltar se arma la buena.
-	roads.rebuild(road_id, road_id == _road_drag_id)
+	# Mientras se arrastra, malla liviana (JUG-325: en otro hilo); al soltar se arma la buena.
+	var dragging := road_id == _road_drag_id
+	if dragging and not road.is_trench():
+		roads.preview_drag(road_id)
+	else:
+		roads.rebuild(road_id, dragging)
 	_refresh_road_markers()
-	_update_earth_preview()
+	_update_earth_preview(PackedVector2Array(), not dragging)
 
 
 ## Punto nuevo en el camino, en el tramo más cercano a `point`. Devuelve su índice (-1 si no).
@@ -1553,7 +1572,9 @@ func _end_road_drag() -> void:
 		move_road_point(_road_drag_id, _road_drag_index, _road_pending_move)
 		_road_pending_move = Vector3.INF
 	var road := map.find_road(_road_drag_id)
-	if road != null and road.to_dict() != _road_drag_before:
+	var changed := road != null and road.to_dict() != _road_drag_before
+	_roads_rebuilt.clear()
+	if changed:
 		var grass := _clear_grass_under(road)
 		var old := MapData.Road.from_dict(_road_drag_before)
 		var earth := _earth_for([old, road]) if road.graded or old.graded else {}
@@ -1561,8 +1582,11 @@ func _end_road_drag() -> void:
 	var dragged := _road_drag_id
 	_road_drag_id = ""
 	_road_drag_index = -1
-	if road != null:
-		roads.rebuild(dragged)
+	# JUG-325: un clic que no movió nada no rehace el camino.
+	if changed or roads.is_drag_previewing():
+		roads.preview(_road_template(), PackedVector2Array())
+		if not changed or not _roads_rebuilt.has(dragged):
+			roads.rebuild(dragged)
 	_update_earth_preview()
 
 
@@ -1573,7 +1597,8 @@ func _clear_grass_under(road: MapData.Road) -> Dictionary:
 		return before
 	var samples := RoadPath.sample(road.points, 1.0)
 	var reach := road.width * 0.5 + 0.6 + road.shoulder * 0.5
-	var area := Rect2i()
+	# JUG-325: una zona por trozo de pasto (la caja de un camino largo era el mapa entero).
+	var areas := {}
 	# Un disco de `reach` m alrededor de cada muestra (cada metro): solo los vértices cercanos.
 	var cells := ceili(reach / MapData.CELL_M)
 	for p in samples.positions:
@@ -1588,9 +1613,10 @@ func _clear_grass_under(road: MapData.Road) -> Dictionary:
 					before[index] = map.grass_density[index]
 					map.grass_density[index] = 0
 					var cell := Rect2i(ix, iz, 1, 1)
-					area = cell if area.size == Vector2i.ZERO else area.merge(cell)
-	if area.size != Vector2i.ZERO:
-		terrain.refresh_grass(area.grow(1))
+					var key := Vector2i(ix, iz) / MapGrass.CHUNK_CELLS
+					areas[key] = (areas[key] as Rect2i).merge(cell) if areas.has(key) else cell
+	for area: Rect2i in areas.values():
+		terrain.refresh_grass_soon(area.grow(1))
 	return before
 
 
@@ -1605,7 +1631,7 @@ func _update_road_preview(hit: Vector3) -> void:
 		if points[points.size() - 1].distance_to(at) > 0.5:
 			points.append(at)
 	roads.preview(_road_template(), points)
-	_update_earth_preview(points)
+	_update_earth_preview(points, not hit.is_finite())
 
 
 ## Marcas en los puntos de control de los caminos (solo con «Camino»).
@@ -2997,7 +3023,7 @@ func _fit_max_distance() -> void:
 ## Pone la cámara mirando el mapa entero desde arriba, con el norte (−Z) arriba.
 func view_whole_map() -> void:
 	_fit_max_distance()
-	camera.rotation.y = 0.0
+	camera.reset_view()
 	camera.distance = camera.max_distance
 	# El centro del mapa, en el centro de la zona libre (no tapado por el panel de la derecha).
 	var view := get_viewport().get_visible_rect().size
@@ -3017,11 +3043,12 @@ func toggle_overview() -> void:
 	if is_overview():
 		camera.position = _overview_return["position"]
 		camera.rotation.y = float(_overview_return["yaw"])
+		camera.tilt_degrees = float(_overview_return.get("tilt", 0.0))
 		camera.distance = minf(float(_overview_return["distance"]), camera.max_distance)
 		_overview_return = {}
 		_say("Vuelta a la vista de antes.")
 	else:
-		_overview_return = {"position": camera.position, "yaw": camera.rotation.y, "distance": camera.distance}
+		_overview_return = {"position": camera.position, "yaw": camera.rotation.y, "tilt": camera.tilt_degrees, "distance": camera.distance}
 		view_whole_map()
 		_say("Todo el mapa (%d m). Inicio otra vez: volver a donde estabas." % map.size_m)
 	_update_view_range()
@@ -3044,7 +3071,7 @@ func _update_view_range() -> void:
 	cam.near = clampf(distance * 0.002, 0.05, 2.0)
 	if _sun != null:
 		_sun.shadow_enabled = distance <= SHADOW_OFF_DISTANCE
-		_sun.directional_shadow_max_distance = clampf(distance * SHADOW_PER_DISTANCE, SHADOW_BASE_M, SHADOW_MAX_M)
+		_sun.directional_shadow_max_distance = camera.shadow_reach()
 
 
 # --- Imagen de fondo para calcar (JUG-185) -------------------------------------------------------------
@@ -5487,7 +5514,7 @@ func _sync_earth_controls() -> void:
 
 
 ## Línea de obra de un camino (sin preparar).
-func _road_line(road: MapData.Road) -> Earthwork.Line:
+static func _road_line(road: MapData.Road) -> Earthwork.Line:
 	var line := Earthwork.Line.new()
 	line.id = road.road_id
 	line.points = road.points
@@ -5505,13 +5532,13 @@ func _road_line(road: MapData.Road) -> Earthwork.Line:
 
 
 ## El camino que nivela al que se une la punta `end` (0 o 1) de `road`: el que pasa por ahí (T) o, si
-## las dos puntas se tocan, el que manda. null si ninguno.
-func _join_host(road: MapData.Road, end: int) -> MapData.Road:
+## las dos puntas se tocan, el que manda. null si ninguno. `on`: el mapa (o una copia para otro hilo).
+static func _join_host(on: MapData, road: MapData.Road, end: int) -> MapData.Road:
 	if road.points.size() < 2:
 		return null
 	var p := road.points[0 if end == 0 else road.points.size() - 1]
 	var best: MapData.Road = null
-	for other in map.roads:
+	for other in on.roads:
 		if other == road or other.road_id == road.road_id or not other.graded or other.is_trench() or other.points.size() < 2:
 			continue
 		if not RoadNetwork.bounds_of(other).has_point(p):
@@ -5530,21 +5557,21 @@ func _join_host(road: MapData.Road, end: int) -> MapData.Road:
 
 ## Prepara la línea de `road` (antes, la de los caminos a los que se une). `done`: Road -> Line;
 ## `order`: las líneas en orden de preparación (los que reciben uniones antes).
-func _prepare_road(road: MapData.Road, done: Dictionary, order: Array[Earthwork.Line], visiting: Dictionary) -> Earthwork.Line:
+static func _prepare_road(on: MapData, road: MapData.Road, done: Dictionary, order: Array[Earthwork.Line], visiting: Dictionary) -> Earthwork.Line:
 	if done.has(road):
 		return done[road]
 	visiting[road] = true
 	var line := _road_line(road)
 	for end in 2:
-		var host := _join_host(road, end)
+		var host := _join_host(on, road, end)
 		if host == null or visiting.has(host):
 			continue
-		var host_line := _prepare_road(host, done, order, visiting)
+		var host_line := _prepare_road(on, host, done, order, visiting)
 		if host_line.is_ready():
 			var p := road.points[0 if end == 0 else road.points.size() - 1]
 			line.end_heights[end] = host_line.grade_at(RoadPath.nearest(host_line.samples, p).y)
 	# JUG-163: cruces en X a nivel con un camino que manda: a su altura (sobre un puente, no).
-	for other in map.roads:
+	for other in on.roads:
 		if other == road or not other.graded or other.points.size() < 2 or visiting.has(other) or not RoadNetwork.outranks(other, road):
 			continue
 		if not RoadNetwork.bounds_of(other).intersects(RoadNetwork.bounds_of(road)):
@@ -5554,14 +5581,14 @@ func _prepare_road(road: MapData.Road, done: Dictionary, order: Array[Earthwork.
 		var hits := RoadJoins.crossings(other, so, road, sr)
 		if hits.is_empty():
 			continue
-		var other_line := _prepare_road(other, done, order, visiting)
+		var other_line := _prepare_road(on, other, done, order, visiting)
 		if not other_line.is_ready():
 			continue
 		for hit in hits:
 			if RoadJoins.bridge_at(other, so, hit.z) or RoadJoins.bridge_at(road, sr, hit.w):
 				continue
 			line.pins.append(Vector2(hit.w, other_line.grade_at(hit.z)))
-	Earthwork.prepare(map, map.earth_base, line)
+	Earthwork.prepare(on, on.earth_base, line)
 	done[road] = line
 	order.append(line)
 	visiting.erase(road)
@@ -5579,7 +5606,7 @@ func _prepare_lines(area: Rect2) -> Array[Earthwork.Line]:
 	var done := {}
 	var order: Array[Earthwork.Line] = []
 	for road in candidates:
-		_prepare_road(road, done, order, {})
+		_prepare_road(map, road, done, order, {})
 	order.reverse()
 	var kept: Array[Earthwork.Line] = []
 	for line in order:
@@ -5635,13 +5662,18 @@ func rebuild_earth(area: Rect2, defer_collision: bool = false) -> Dictionary:
 	var a := map.grid_of(Vector3(area.position.x, 0, area.position.y))
 	var b := map.grid_of(Vector3(area.end.x, 0, area.end.y))
 	var grid := Rect2i(Vector2i(floori(a.x), floori(a.y)), Vector2i(ceili(b.x) - floori(a.x) + 1, ceili(b.y) - floori(a.y) + 1))
-	var changes := Earthwork.rebuild(map, map.earth_base, _prepare_lines(area), grid)
+	var changes := Earthwork.rebuild_tiled(map, map.earth_base, _prepare_lines(area), grid)
 	var changed: Rect2i = changes["area"]
 	if changed.size != Vector2i.ZERO:
-		terrain.refresh(changed.grow(1), defer_collision)
+		var zones: Array[Rect2i] = []
+		var planned: Array[Rect2] = []
+		for zone: Rect2i in changes["areas"]:
+			zones.append(zone.grow(1))
+			planned.append(_plan_rect(zone.grow(1)))
+		terrain.refresh_areas(zones, defer_collision)
 		_refresh_spawn_heights()
 		_refresh_objects(changed.grow(1))
-		_rebuild_roads_near(changed.grow(1))
+		_rebuild_roads_near(changed.grow(1), planned)
 	return changes
 
 
@@ -5681,7 +5713,8 @@ func _plan_rect(grid: Rect2i) -> Rect2:
 
 
 ## Rehace las mallas de los caminos que pisan la zona de vértices `grid` (el terreno cambió debajo).
-func _rebuild_roads_near(grid: Rect2i) -> void:
+## `zones`: las partes que cambiaron de verdad (vacío: toda).
+func _rebuild_roads_near(grid: Rect2i, zones: Array[Rect2] = []) -> void:
 	var from := map.vertex_position(clampi(grid.position.x, 0, map.side() - 1), clampi(grid.position.y, 0, map.side() - 1))
 	var to := map.vertex_position(clampi(grid.end.x, 0, map.side() - 1), clampi(grid.end.y, 0, map.side() - 1))
 	var rect := Rect2(Vector2(from.x, from.z), Vector2.ZERO).expand(Vector2(to.x, to.z))
@@ -5689,13 +5722,12 @@ func _rebuild_roads_near(grid: Rect2i) -> void:
 		if road.points.size() >= 2 and RoadNetwork.bounds_of(road).intersects(rect):
 			_roads_rebuilt[road.road_id] = true
 	# JUG-163: solo los tramos que pisan la zona (los caminos que cambiaron de forma, enteros).
-	roads.refresh_ground(rect)
+	roads.refresh_ground(rect, zones)
 
 
 func _build_earth_preview() -> void:
 	_earth_lines = MeshInstance3D.new()
 	_earth_lines.name = "EarthLines"
-	_earth_lines.mesh = ImmediateMesh.new()
 	_earth_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var lines_material := StandardMaterial3D.new()
 	lines_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -5706,7 +5738,6 @@ func _build_earth_preview() -> void:
 	add_child(_earth_lines)
 	_earth_crown = MeshInstance3D.new()
 	_earth_crown.name = "EarthCrown"
-	_earth_crown.mesh = ImmediateMesh.new()
 	_earth_crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var crown_material := StandardMaterial3D.new()
 	crown_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -5721,7 +5752,9 @@ func _build_earth_preview() -> void:
 ## Vista previa del terraplén: bordes de la corona (amarillo), pie del talud sobre el terreno original
 ## (naranja) y rayas de talud cada 6 m. Al trazar (`draft_points`) o arrastrar un nodo, también la corona
 ## translúcida. Con «Camino» puesto: el camino a medio trazar, o si no el elegido.
-func _update_earth_preview(draft_points: PackedVector2Array = PackedVector2Array()) -> void:
+## JUG-325 (D639): se calcula en otro hilo, sobre una copia del mapa; `fresh` falso (el ratón se mueve) usa la misma
+## copia de antes.
+func _update_earth_preview(draft_points: PackedVector2Array = PackedVector2Array(), fresh: bool = true) -> void:
 	if _earth_lines == null:
 		return
 	var road: MapData.Road = null
@@ -5731,60 +5764,110 @@ func _update_earth_preview(draft_points: PackedVector2Array = PackedVector2Array
 			var points := draft_points if draft_points.size() >= 2 else _road_draft
 			if points.size() >= 2:
 				road = _road_template()
-				road.points = points
+				road.points = points.duplicate()
 				road.elevations.resize(points.size())
 				road.elevations.fill(road_elevation)
 				floating = true
 		elif not chosen_road_id.is_empty():
-			road = map.find_road(chosen_road_id)
+			var chosen := map.find_road(chosen_road_id)
+			if chosen != null:
+				road = MapData.Road.new()
+				road.assign(chosen)
+				road.road_id = chosen.road_id
 			floating = not _road_drag_id.is_empty()
 	if road == null or not road.graded or road.points.size() < 2:
+		_earth_job.cancel()
+		_earth_copy = null
 		_earth_lines.visible = false
 		_earth_crown.visible = false
 		return
-	var order: Array[Earthwork.Line] = []
-	var line := _prepare_road(road, {}, order, {})
-	var outline := Earthwork.outline(map, map.earth_base, line, 2.0)
-	var mesh := _earth_lines.mesh as ImmediateMesh
-	mesh.clear_surfaces()
-	var yellow := Color(1.0, 0.9, 0.3)
-	var orange := Color(1.0, 0.5, 0.12)
-	for key: String in ["crown_left", "crown_right", "toe_left", "toe_right"]:
-		var list: PackedVector3Array = outline[key]
-		if list.size() < 2:
+	if fresh or _earth_copy == null or _earth_copy_without != road.road_id:
+		_earth_copy = _copy_for_earth(road.road_id)
+		_earth_copy_without = road.road_id
+	var on := _earth_copy
+	_earth_job.request(func() -> Array[ArrayMesh]: return _earth_meshes(on, road, floating))
+
+
+## Lo que la obra de tierra lee del mapa, sin el camino `without`: el hilo no puede leer el que se está editando.
+func _copy_for_earth(without: String) -> MapData:
+	var copy := MapData.new()
+	copy.size_m = map.size_m
+	copy.heights = map.heights.duplicate()
+	copy.earth_base = map.earth_base.duplicate()
+	for other in map.roads:
+		if not other.graded or other.is_trench() or (not without.is_empty() and other.road_id == without):
 			continue
-		mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-		for q in list:
-			mesh.surface_set_color(yellow if key.begins_with("crown") else orange)
-			mesh.surface_add_vertex(q + Vector3.UP * 0.12)
-		mesh.surface_end()
+		var twin := MapData.Road.new()
+		twin.assign(other)
+		twin.road_id = other.road_id
+		copy.roads.append(twin)
+	return copy
+
+
+## [rayas, corona] del terraplén de `road` (la corona vacía si no `floating`). Corre en otro hilo.
+static func _earth_meshes(on: MapData, road: MapData.Road, floating: bool) -> Array[ArrayMesh]:
+	var lines := ArrayMesh.new()
+	var crown := ArrayMesh.new()
+	var order: Array[Earthwork.Line] = []
+	var outline := Earthwork.outline(on, on.earth_base, _prepare_road(on, road, {}, order, {}), 2.0)
 	var crown_l: PackedVector3Array = outline["crown_left"]
 	var crown_r: PackedVector3Array = outline["crown_right"]
 	var toe_l: PackedVector3Array = outline["toe_left"]
 	var toe_r: PackedVector3Array = outline["toe_right"]
 	if crown_l.size() < 2:
-		_earth_lines.visible = false
-		_earth_crown.visible = false
-		return
-	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		return [lines, crown]
+	var yellow := Color(1.0, 0.9, 0.3)
+	var orange := Color(1.0, 0.5, 0.12)
+	var lift := Vector3.UP * 0.12
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	for list: PackedVector3Array in [crown_l, crown_r, toe_l, toe_r]:
+		var color := yellow if list == crown_l or list == crown_r else orange
+		for n in range(1, list.size()):
+			points.append(list[n - 1] + lift)
+			points.append(list[n] + lift)
+			colors.append(color)
+			colors.append(color)
 	for n in range(0, crown_l.size(), 3):
-		for pair: Array in [[crown_l, toe_l], [crown_r, toe_r]]:
-			mesh.surface_set_color(orange)
-			mesh.surface_add_vertex((pair[0] as PackedVector3Array)[n] + Vector3.UP * 0.12)
-			mesh.surface_set_color(orange)
-			mesh.surface_add_vertex((pair[1] as PackedVector3Array)[n] + Vector3.UP * 0.12)
-	mesh.surface_end()
-	_earth_lines.visible = true
-	var crown := _earth_crown.mesh as ImmediateMesh
-	crown.clear_surfaces()
-	_earth_crown.visible = floating and crown_l.size() >= 2
-	if _earth_crown.visible:
-		crown.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for q: Vector3 in [crown_l[n], toe_l[n], crown_r[n], toe_r[n]]:
+			points.append(q + lift)
+			colors.append(orange)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	lines.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+	if floating:
+		var strip := PackedVector3Array()
 		for n in crown_l.size():
-			crown.surface_add_vertex(crown_l[n] + Vector3.UP * 0.1)
-			crown.surface_add_vertex(crown_r[n] + Vector3.UP * 0.1)
-		crown.surface_end()
+			strip.append(crown_l[n] + Vector3.UP * 0.1)
+			strip.append(crown_r[n] + Vector3.UP * 0.1)
+		var flat: Array = []
+		flat.resize(Mesh.ARRAY_MAX)
+		flat[Mesh.ARRAY_VERTEX] = strip
+		crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, flat)
+	return [lines, crown]
 
+
+func _show_earth_preview(built: Variant) -> void:
+	if built == null:
+		return
+	var meshes: Array[ArrayMesh] = built
+	_earth_lines.mesh = meshes[0]
+	_earth_crown.mesh = meshes[1]
+	_earth_lines.visible = meshes[0].get_surface_count() > 0
+	_earth_crown.visible = meshes[1].get_surface_count() > 0
+
+
+## Espera y muestra las vistas previas de caminos pendientes (pruebas, capturas).
+func finish_road_previews() -> void:
+	roads.finish_preview()
+	_show_earth_preview(_earth_job.finish())
+
+
+func _exit_tree() -> void:
+	_earth_job.cancel()
+	_earth_job.finish()
 
 
 # --- Parcela (C-9, JUG-164, D361; JUG-165, D362) ---------------------------------------------------

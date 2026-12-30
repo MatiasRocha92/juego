@@ -84,6 +84,20 @@ func piece(size: float) -> Vector3:
 	return Vector3(size, size * randf_range(0.45, 0.75), size * randf_range(0.65, 1.0))
 
 
+## Como `piece`, con su propio azar (para que un montículo dé siempre los mismos).
+func piece_with(rng: RandomNumberGenerator, size: float) -> Vector3:
+	match kind:
+		Kind.BRICK:
+			return Vector3(rng.randf_range(0.08, BRICK_SIZE.x) if size < 0.17 else BRICK_SIZE.x, BRICK_SIZE.y, BRICK_SIZE.z)
+		Kind.WOOD:
+			return Vector3(size * rng.randf_range(2.2, 4.0), rng.randf_range(0.018, 0.032), rng.randf_range(0.05, 0.125))
+		Kind.SLATE, Kind.METAL:
+			return Vector3(size * 1.9, 0.01, size * 1.4)
+		Kind.THATCH:
+			return Vector3(size * rng.randf_range(1.6, 2.6), 0.025, rng.randf_range(0.03, 0.07))
+	return Vector3(size, size * rng.randf_range(0.45, 0.75), size * rng.randf_range(0.65, 1.0))
+
+
 ## De qué es un cascote suelto: casi siempre de lo de dentro; a veces, un pedazo del revoque.
 func fragment() -> DebrisLook:
 	if kind == Kind.WOOD or color.is_equal_approx(core):
@@ -166,9 +180,10 @@ static func set_cutaways(boxes: Array[Array]) -> void:
 	var count := centers.size()
 	centers.resize(MAX_CUTAWAYS)
 	halves.resize(MAX_CUTAWAYS)
-	material().set_shader_parameter(&"cut_centers", centers)
-	material().set_shader_parameter(&"cut_halves", halves)
-	material().set_shader_parameter(&"cut_count", count)
+	for target: ShaderMaterial in [material(), RubblePile.material()]:
+		target.set_shader_parameter(&"cut_centers", centers)
+		target.set_shader_parameter(&"cut_halves", halves)
+		target.set_shader_parameter(&"cut_count", count)
 
 
 static func material() -> ShaderMaterial:

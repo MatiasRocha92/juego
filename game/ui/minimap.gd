@@ -161,22 +161,22 @@ func marks() -> Array[Dictionary]:
 	return found
 
 
-## Hasta dónde llega lo que se ve del campo, en píxeles desde arriba (JUG-297: el HUD BMIS tapa el resto).
-func view_bottom() -> float:
-	return get_viewport_rect().size.y
+## Hasta dónde se dibuja lo que ve la cámara cuando mira al horizonte.
+const VIEW_REACH_M: float = 3000.0
 
 
 ## Esquinas en el suelo de lo que ve la cámara (y = 0), en el mundo.
 func view_corners() -> PackedVector3Array:
 	var corners := PackedVector3Array()
 	var camera := _lab.tactical_camera.camera
-	var viewport_size := Vector2(get_viewport_rect().size.x, view_bottom())
+	var viewport_size := get_viewport_rect().size
 	for pixel in [Vector2.ZERO, Vector2(viewport_size.x, 0), viewport_size, Vector2(0, viewport_size.y)]:
 		var origin := camera.project_ray_origin(pixel)
 		var direction := camera.project_ray_normal(pixel)
-		if absf(direction.y) < 0.0001:
-			continue
-		corners.append(origin + direction * (-origin.y / direction.y))
+		# Un borde que mira al cielo no toca el suelo: se corta lejos, en esa misma dirección.
+		var flat := Vector3(direction.x, 0.0, direction.z)
+		var reach := origin.y * flat.length() / -direction.y if direction.y < -0.0001 else INF
+		corners.append(Vector3(origin.x, 0.0, origin.z) + flat.normalized() * minf(reach, VIEW_REACH_M))
 	return corners
 
 

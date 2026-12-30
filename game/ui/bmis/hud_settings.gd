@@ -16,6 +16,10 @@ const USER_FONTS_DIR: String = "user://fonts"
 const DEFAULT_FONT: String = "jetbrains_mono"
 const SYSTEM_FONT: String = "sistema"
 
+## JUG-322: tamaño del HUD. La barra del menú va de 0 a 100 de a SIZE_STEP; en la pantalla eso es de MIN_SCALE a 1.
+const SIZE_STEP: int = 20
+const MIN_SCALE: float = 0.75
+
 static var _shared: HudSettings
 ## Las pruebas lo apagan para no tocar las preferencias del usuario.
 static var persistent: bool = true
@@ -27,6 +31,12 @@ var show_tools: bool = false
 var show_full_data: bool = false
 ## JUG-300: destellos y fallas de imagen de la mira al disparar (apagado: solo vibra).
 var sight_glitches: bool = true
+## Lo que marca la barra «Tamaño del HUD» (0–100).
+var size_percent: int = 100
+## JUG-327: ventana de rendimiento: si está abierta, si muestra solo los cuadros por segundo y dónde.
+var show_performance: bool = false
+var performance_compact: bool = false
+var performance_position: Vector2 = PerfWindow.NO_POSITION
 
 
 static func shared() -> HudSettings:
@@ -44,6 +54,12 @@ func load_file() -> void:
 	show_tools = bool(file.get_value(SECTION, "show_tools", show_tools))
 	show_full_data = bool(file.get_value(SECTION, "show_full_data", show_full_data))
 	sight_glitches = bool(file.get_value(SECTION, "sight_glitches", sight_glitches))
+	size_percent = _valid_size(int(file.get_value(SECTION, "size_percent", size_percent)))
+	show_performance = bool(file.get_value(SECTION, "show_performance", show_performance))
+	performance_compact = bool(file.get_value(SECTION, "performance_compact", performance_compact))
+	var at: Variant = file.get_value(SECTION, "performance_position", performance_position)
+	if at is Vector2 and (at as Vector2).is_finite():
+		performance_position = at
 
 
 func set_font(id: String) -> void:
@@ -66,6 +82,38 @@ func set_sight_glitches(on: bool) -> void:
 	_store()
 
 
+func set_show_performance(on: bool) -> void:
+	show_performance = on
+	_store()
+
+
+func set_performance_compact(on: bool) -> void:
+	performance_compact = on
+	_store()
+
+
+func set_performance_position(at: Vector2) -> void:
+	performance_position = at
+	_store()
+
+
+func set_size_percent(value: int) -> void:
+	value = _valid_size(value)
+	if value == size_percent:
+		return
+	size_percent = value
+	_store()
+
+
+## Por cuánto se multiplican las medidas del HUD: MIN_SCALE con la barra en 0, 1 con la barra en 100.
+func hud_scale() -> float:
+	return lerpf(MIN_SCALE, 1.0, size_percent / 100.0)
+
+
+static func _valid_size(value: int) -> int:
+	return clampi(snappedi(value, SIZE_STEP), 0, 100)
+
+
 func _store() -> void:
 	if persistent:
 		var file := ConfigFile.new()
@@ -73,6 +121,10 @@ func _store() -> void:
 		file.set_value(SECTION, "show_tools", show_tools)
 		file.set_value(SECTION, "show_full_data", show_full_data)
 		file.set_value(SECTION, "sight_glitches", sight_glitches)
+		file.set_value(SECTION, "size_percent", size_percent)
+		file.set_value(SECTION, "show_performance", show_performance)
+		file.set_value(SECTION, "performance_compact", performance_compact)
+		file.set_value(SECTION, "performance_position", performance_position)
 		var error := file.save(PATH)
 		if error != OK:
 			push_warning("No se pudieron guardar las preferencias de la interfaz: %s" % error_string(error))

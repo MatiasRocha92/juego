@@ -38,6 +38,8 @@ var _age := PackedFloat32Array()
 var _buffer := PackedFloat32Array()
 ## Total lanzado (pruebas).
 var spawned_total: int = 0
+## JUG-330: el mismo cálculo en C++ (native/src/debris_sims.cpp), solo con `solids`; null: el de este guion.
+var _sim: RefCounted
 
 
 func _init() -> void:
@@ -62,11 +64,20 @@ func _init() -> void:
 
 ## Un pedazo de `size` (m) en `transform` (mundo), lanzado a `velocity`.
 func add(transform: Transform3D, size: Vector3, velocity: Vector3, color: Color) -> bool:
-	if _position.size() >= MAX_SPLINTERS:
+	if count() >= MAX_SPLINTERS:
 		return false
+	var spin := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(3.0, 14.0)
+	if _sim == null and solids != null and _position.is_empty():
+		_sim = NativeCode.make(&"SplinterSim")
+		if _sim != null:
+			_sim.call(&"setup", multimesh)
+	if _sim != null:
+		_sim.call(&"add", transform, size, velocity, spin, color)
+		spawned_total += 1
+		return true
 	_position.append(transform.origin)
 	_velocity.append(velocity)
-	_spin.append(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(3.0, 14.0))
+	_spin.append(spin)
 	_basis.append(transform.basis.orthonormalized())
 	_size.append(size)
 	_color.append(color)
@@ -138,10 +149,14 @@ static func _color_of(mesh_node: MeshInstance3D) -> Color:
 
 
 func count() -> int:
+	if _sim != null:
+		return _sim.call(&"count")
 	return _position.size()
 
 
 func flying_count() -> int:
+	if _sim != null:
+		return _sim.call(&"flying_count")
 	var flying := 0
 	for r in _resting:
 		flying += 1 - r
@@ -150,6 +165,9 @@ func flying_count() -> int:
 
 func _process(delta: float) -> void:
 	global_transform = Transform3D.IDENTITY
+	if _sim != null:
+		_sim.call(&"step", delta, NativeCode.space_of(solids), solids.collision_mask if solids != null else 0)
+		return
 	if _position.is_empty():
 		multimesh.visible_instance_count = 0
 		return
@@ -172,7 +190,7 @@ func _process(delta: float) -> void:
 		var target := _position[i] + move
 		var normal := Vector3.ZERO
 		if solids != null:
-			target = solids.sweep(_position[i], move)
+			target = solids.fly(_position[i], move)
 			normal = solids.hit_normal
 		else:
 			var floor_y := float(ground_height.call(target))

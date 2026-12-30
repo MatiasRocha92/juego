@@ -44,7 +44,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 b;
 	vec4 c;
 	vec4 d;            // x: dt, y: tamaño de celda (m), z: trozos en y, w: trozos en z
-	vec4 e;            // JUG-140: w: botes de humo (en los últimos lugares del búfer de inyecciones)
+	vec4 e;            // JUG-326: y: queda fuego. JUG-140: w: botes de humo (en los últimos lugares del búfer de inyecciones)
 } pc;
 
 // JUG-261: humo gris que deja cada unidad de hollín que se aclara (la extinción del hollín es 1,8 veces la del humo;
@@ -236,6 +236,9 @@ vec4 sample_sca(vec3 x, vec4 fb) {
 	vec4 c11 = mix(sca_near(i + ivec3(0, 1, 1), fb), sca_near(i + ivec3(1, 1, 1), fb), f.x);
 	return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
 }
+
+// JUG-326: calor de una celda, 0 en lo sólido, los cuerpos y fuera de la rejilla.
+float heat_at(ivec3 q) { return !inside(q) || is_solid(q) || is_body(q) ? 0.0 : sca_cur(q).g; }
 
 vec4 sample_tint(vec3 x, vec4 fb) {
 	x -= 0.5;
@@ -669,9 +672,11 @@ void main() {
 		// Resplandor del fuego: el fuego de la celda y de las vecinas a 1 y 2 m (temperatura por encima de 1).
 		float glow = max(sca_cur(p).g - 1.0, 0.0);
 		const vec3 dirs[6] = vec3[](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
-		for (int k = 0; k < 6; k++) {
-			glow += max(sample_sca(here + dirs[k] * (1.0 / h), vec4(0.0)).g - 1.0, 0.0) * 0.6;
-			glow += max(sample_sca(here + dirs[k] * (2.0 / h), vec4(0.0)).g - 1.0, 0.0) * 0.3;
+		// JUG-326 (D640): una lectura por vecina (caen en el centro de su celda; interpolar leía ocho y daba lo mismo), y solo
+		// si en el volumen queda fuego (e.y). Era casi la mitad de lo que costaba un paso.
+		for (int k = 0; k < 6 && pc.e.y > 0.5; k++) {
+			glow += max(heat_at(ivec3(floor(here + dirs[k] * (1.0 / h)))) - 1.0, 0.0) * 0.6;
+			glow += max(heat_at(ivec3(floor(here + dirs[k] * (2.0 / h)))) - 1.0, 0.0) * 0.3;
 		}
 		// JUG-317: b.w fuegos, desde el lugar a.w del búfer: rec[0] = punto y alcance (celdas), rec[1] = fuerza y media
 		// distancia (m). El humo del medio la tapa menos que al sol (FIRE_THROUGH): dentro de la nube la luz rebota.
@@ -713,9 +718,9 @@ void main() {
 		vec3 dust_back = here - (v - vec3(0.0, pc.a.z, 0.0)) * dt / h;
 		float dust = sample_sca(dust_back, own).b;
 		// JUG-136: el color viaja con el polvo (mismo recorrido); se guarda otra vez escalado al polvo nuevo.
-		vec4 own_t = tint_cur(p);
-		vec4 t = sample_tint(dust_back, own_t);
-		vec3 dust_rgb = dust > 1e-4 ? clamp(t.rgb / dust, 0.0, 1.0) : vec3(0.0);
+		// JUG-326: el color solo se lee donde hay polvo o humo (casi toda la rejilla es aire).
+		vec4 own_t = dust > 1e-4 || s.r > 1e-4 ? tint_cur(p) : vec4(0.0);
+		vec3 dust_rgb = dust > 1e-4 ? clamp(sample_tint(dust_back, own_t).rgb / dust, 0.0, 1.0) : vec3(0.0);
 		// JUG-138: la parte blanca del humo viaja con el humo (su recorrido, sin caída).
 		float white = s.r > 1e-4 ? clamp(sample_tint(here - v * dt / h, own_t).a / s.r, 0.0, 1.0) : 0.0;
 		// JUG-218: la pluma de humo blanco se engrosa hacia arriba al alejarse del bote (mezcla turbulenta:

@@ -20,6 +20,11 @@ var _trunk: PackedInt32Array
 static var _cache: Dictionary = {}
 
 
+## `copy` es la misma madera que `mesh`: usa su esqueleto.
+static func share(mesh: Mesh, copy: Mesh) -> void:
+	_cache[copy] = of(mesh)
+
+
 static func of(mesh: Mesh) -> TreeSkeleton:
 	if _cache.has(mesh):
 		return _cache[mesh]

@@ -230,7 +230,8 @@ static func _straight(grade: PackedFloat32Array, from: int, to: int) -> void:
 ## Rehace la obra de todas las `lines` (ya preparadas; en orden: la última manda) en la zona `area` de
 ## vértices, partiendo del terreno original. Devuelve {"heights": índice -> Vector2(antes, después),
 ## "base": índice -> Vector2(antes, después) (NAN: sin original guardado), "area": Rect2i cambiada}.
-static func rebuild(map: MapData, base: Dictionary, lines: Array[Line], area: Rect2i) -> Dictionary:
+## `spans` (JUG-325): por línea, las muestras (de x a y) que pueden llegar a `area`; vacío: todas.
+static func rebuild(map: MapData, base: Dictionary, lines: Array[Line], area: Rect2i, spans: Array[Vector2i] = []) -> Dictionary:
 	var result := {"heights": {}, "base": {}, "area": Rect2i()}
 	area = area.intersection(Rect2i(0, 0, map.side(), map.side()))
 	if area.size.x <= 0 or area.size.y <= 0:
@@ -257,11 +258,12 @@ static func rebuild(map: MapData, base: Dictionary, lines: Array[Line], area: Re
 	var along_grade := PackedFloat32Array()
 	dist.resize(w * h)
 	along_grade.resize(w * h)
-	for line in lines:
+	for n in lines.size():
+		var line := lines[n]
 		if not line.is_ready():
 			continue
 		dist.fill(INF)
-		_nearest(map, line, area, dist, along_grade)
+		_nearest(map, line, area, dist, along_grade, spans[n] if n < spans.size() else Vector2i(0, line.samples.positions.size() - 1))
 		var ditch_center := line.ditch_from + DITCH_OFFSET
 		for v in w * h:
 			var d := dist[v]
@@ -311,16 +313,81 @@ static func rebuild(map: MapData, base: Dictionary, lines: Array[Line], area: Re
 	return result
 
 
+## Vértices por lado de las casillas de `rebuild_tiled` (las de los trozos del terreno).
+const TILE: int = 32
+
+
+## JUG-325 (D639): lo mismo que `rebuild`, pero solo en las casillas de TILE vértices que alcanza alguna línea o que ya
+## tenían obra. En un camino que cruza un mapa de 1024 m, el rectángulo entero era casi todo campo sin tocar: 1,4 s.
+## Suma "areas": Array[Rect2i], la zona cambiada de cada casilla ("area" es la caja de todas).
+static func rebuild_tiled(map: MapData, base: Dictionary, lines: Array[Line], area: Rect2i) -> Dictionary:
+	var areas: Array[Rect2i] = []
+	var result := {"heights": {}, "base": {}, "area": Rect2i(), "areas": areas}
+	area = area.intersection(Rect2i(0, 0, map.side(), map.side()))
+	if area.size.x <= 0 or area.size.y <= 0:
+		return result
+	# Casilla -> {número de línea -> (primera, última muestra) que llega}.
+	var tiles := {}
+	for n in lines.size():
+		var line := lines[n]
+		if not line.is_ready():
+			continue
+		# El margen de _nearest y uno más.
+		var cells := ceili(line.reach / MapData.CELL_M) + 3
+		for i in line.samples.positions.size():
+			var p := line.samples.positions[i]
+			var g := map.grid_of(Vector3(p.x, 0.0, p.y))
+			for tz in range(floori((g.y - cells) / TILE), floori((g.y + cells) / TILE) + 1):
+				for tx in range(floori((g.x - cells) / TILE), floori((g.x + cells) / TILE) + 1):
+					var key := Vector2i(tx, tz)
+					if not tiles.has(key):
+						tiles[key] = {}
+					var own: Dictionary = tiles[key]
+					var span: Vector2i = own.get(n, Vector2i(i, i))
+					own[n] = Vector2i(span.x, i)
+	var side := map.side()
+	for index: int in base:
+		var at := index if index >= 0 else offset_key(index)
+		var key := Vector2i((at % side) / TILE, (at / side) / TILE)
+		if not tiles.has(key):
+			tiles[key] = {}
+	var heights: Dictionary = result["heights"]
+	var base_changes: Dictionary = result["base"]
+	var changed := Rect2i()
+	for key: Vector2i in tiles:
+		var rect := Rect2i(key * TILE, Vector2i(TILE, TILE)).intersection(area)
+		if rect.size.x <= 0 or rect.size.y <= 0:
+			continue
+		var near: Array[Line] = []
+		var spans: Array[Vector2i] = []
+		var own: Dictionary = tiles[key]
+		# En el orden de `lines`: la última manda.
+		for n in lines.size():
+			if own.has(n):
+				near.append(lines[n])
+				spans.append(own[n])
+		var part := rebuild(map, base, near, rect, spans)
+		heights.merge(part["heights"])
+		base_changes.merge(part["base"])
+		var box: Rect2i = part["area"]
+		if box.size != Vector2i.ZERO:
+			areas.append(box)
+			changed = box if changed.size == Vector2i.ZERO else changed.merge(box)
+	result["area"] = changed
+	return result
+
+
 ## Distancia de cada vértice de `area` al eje de `line` (si es menor que su alcance) y la rasante ahí.
 ## JUG-163: cada tramo de muestra recorre solo su franja (las celdas que caen entre las perpendiculares
 ## de sus dos puntas, más un margen que crece con lo que dobla la curva ahí); las puntas de la línea, todo
 ## su alrededor. Antes recorría un cuadrado de alcance × alcance por tramo.
-static func _nearest(map: MapData, line: Line, area: Rect2i, dist: PackedFloat32Array, grade_out: PackedFloat32Array) -> void:
+static func _nearest(map: MapData, line: Line, area: Rect2i, dist: PackedFloat32Array, grade_out: PackedFloat32Array,
+		span: Vector2i) -> void:
 	var w := area.size.x
 	var positions := line.samples.positions
 	var cells := ceili(line.reach / MapData.CELL_M) + 1
 	var count := positions.size()
-	for i in range(1, count):
+	for i in range(maxi(span.x, 1), mini(span.y + 1, count - 1) + 1):
 		var a := positions[i - 1]
 		var ab := positions[i] - a
 		var len2 := maxf(ab.length_squared(), 0.000001)

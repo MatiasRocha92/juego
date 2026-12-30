@@ -27,6 +27,16 @@ static func relax(map: MapData, area: Rect2i, blocked: Callable = Callable()) ->
 	var box := area.grow(SPREAD).intersection(whole)
 	if box.size == Vector2i.ZERO:
 		return Rect2i()
+	var tools := NativeCode.make(&"GroundSampler")
+	if tools != null:
+		# JUG-330: lo mismo en C++ sobre una copia de la caja; se escribe solo lo que cambió (sin copiar el mapa entero).
+		var made: Array = tools.call(&"relax", map.heights, map.side(), box, blocked)
+		var part: PackedFloat32Array = made[0]
+		var touched: Rect2i = made[1]
+		for iz in range(touched.position.y, touched.end.y):
+			for ix in range(touched.position.x, touched.end.x):
+				map.heights[iz * map.side() + ix] = part[(iz - box.position.y) * box.size.x + ix - box.position.x]
+		return touched
 	var heights := map.heights
 	var side := map.side()
 	# JUG-288: `blocked` se pregunta solo donde algo va a caer, y desde la segunda vuelta se miran solo los vértices que

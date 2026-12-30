@@ -5,6 +5,9 @@ extends TestSuite
 ## - SB-01: el suelo de las coberturas respondido de antemano (CoverFooting) es igual a preguntarle al navmesh, y buscar
 ##   cobertura en todo el mapa no hace ninguna pregunta en el momento.
 ## - SB-02: tras un cráter y su horneado, las respuestas se renuevan solas y vuelven a ser iguales a las del navmesh nuevo.
+## - SB-04 (JUG-328): lo que se abarató para las salvas: el rayo no atraviesa paredes, el humo baja el detalle solo con varias
+##   nubes, el vehículo quieto se levanta si se le quita el suelo y pierde goma sin hundirse.
+## - SB-05 (JUG-329): los trocitos calculados en C++ vuelan, chocan y mueren igual que con el guion.
 ## - SB-03: la metralla sobre un vehículo repartida en pasos termina sola y toca parecido a la de una vez.
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
@@ -18,6 +21,8 @@ const REBAKE_STEPS: int = 1200
 func run() -> void:
 	await _check_cover()
 	await _check_fragments()
+	await _check_salvo()
+	await _check_native_bits()
 
 
 func _check_cover() -> void:
@@ -117,3 +122,95 @@ func _check_fragments() -> void:
 		"SB-03: %d esquirlas repartidas en %d pasos; tocan el vehículo %d, de una vez %d" % [pending, steps, touched[1], touched[0]])
 	world.queue_free()
 	await tree.physics_frame
+
+
+func _check_salvo() -> void:
+	var world := Node3D.new()
+	tree.root.add_child(world)
+	var floor_body := _box(world, Vector3(40.0, 1.0, 40.0), Vector3(0.0, -0.5, 0.0))
+	_box(world, Vector3(0.1, 4.0, 10.0), Vector3(5.0, 2.0, 0.0))
+	await tree.physics_frame
+	await tree.physics_frame
+	var solids := SolidField.new()
+	solids.setup(world)
+	await tree.physics_frame
+	var through := 0
+	for i in 40:
+		var from := Vector3(0.0, 1.0, -4.0 + i * 0.2)
+		through += 1 if solids.fly(from, Vector3(30.0, 0.0, 0.0)).x > 5.0 else 0
+	var free_flight := solids.fly(Vector3(0, 1, 0), Vector3(-10, 0, 0))
+	check(through == 0 and free_flight.is_equal_approx(Vector3(-10, 1, 0)), "SB-04: 40 rayos rápidos contra una pared de 10 cm: la cruzan %d; al aire libre llega entero (%s)" % [through, free_flight])
+	check(SmokeVolumes.crowding_for(0) == 0.0 and SmokeVolumes.crowding_for(1) == 0.0 and SmokeVolumes.crowding_for(3) == 1.0
+		and SmokeVolumes.crowding_for(10) == 1.0, "SB-04: una nube sola se dibuja con todo el detalle; tres o más, con menos")
+	var v := TrackedVehicle.create(BRADLEY, "SB4")
+	world.add_child(v)
+	v.global_position = Vector3(-8.0, 0.4, 0.0)
+	for i in 240:
+		await tree.physics_frame
+	var rest := v.global_position.y
+	for i in 60:
+		await tree.physics_frame
+	var drift := absf(v.global_position.y - rest)
+	floor_body.global_position.y -= 0.5
+	for i in 180:
+		await tree.physics_frame
+	var fell := rest - v.global_position.y
+	check(drift < 0.01 and absf(fell - 0.5) < 0.05, "SB-04: el vehículo quieto no se mueve (%.4f m) y baja con el suelo (%.2f m de 0,50)" % [drift, fell])
+	world.queue_free()
+	await tree.physics_frame
+
+
+func _check_native_bits() -> void:
+	if not ClassDB.class_exists(&"StreakSim"):
+		check(false, "SB-05: falta la extensión game/native/juego_native.dll (compilar con tools/dev/build_native.sh)")
+		return
+	var world := Node3D.new()
+	tree.root.add_child(world)
+	_box(world, Vector3(200.0, 1.0, 200.0), Vector3(0.0, -0.5, 0.0))
+	_box(world, Vector3(0.3, 3.0, 20.0), Vector3(6.0, 1.5, 0.0))
+	await tree.physics_frame
+	await tree.physics_frame
+	var solids := SolidField.new()
+	solids.setup(world)
+	for with_solids: bool in [true, false]:
+		var shots: Array[PackedVector3Array] = []
+		var before := EjectaStreaks.all_live
+		for native: bool in [false, true]:
+			EjectaStreaks.use_native = native
+			var bits := EjectaStreaks.new()
+			bits.solids = solids if with_solids else null
+			world.add_child(bits)
+			bits.set_process(false)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 9
+			for i in 400:
+				var way := Vector3(rng.randfn(), absf(rng.randfn()), rng.randfn()).normalized()
+				bits.add(Vector3(0.0, 0.4, 0.0), way * rng.randf_range(5.0, 40.0), rng.randf_range(1.5, 4.0), 0.02, Color.WHITE, 0.0, 0.0)
+			for f in 90:
+				bits.step(1.0 / 60.0)
+			shots.append(bits.positions())
+			for f in 200:
+				bits.step(1.0 / 60.0)
+			check(bits.count() == 0 and EjectaStreaks.all_live == before, "SB-05: al final no queda ninguno (C++: %s)" % native)
+			bits.free()
+		EjectaStreaks.use_native = true
+		var far := 0
+		for i in mini(shots[0].size(), shots[1].size()):
+			far += 1 if shots[0][i].distance_to(shots[1][i]) > 0.1 else 0
+		check(shots[0].size() > 300 and shots[0].size() == shots[1].size() and far <= 4,
+			"SB-05: a 1,5 s, %d y %d trocitos; en otro lugar, %d (con lo sólido: %s)" % [shots[0].size(), shots[1].size(), far, with_solids])
+	world.queue_free()
+	await tree.physics_frame
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	parent.add_child(body)
+	body.global_position = at
+	return body

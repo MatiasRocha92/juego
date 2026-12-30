@@ -233,15 +233,26 @@ func _fly(delta: float) -> void:
 	var drag := 1.0 - AIR_DRAG * delta
 	var query := PhysicsRayQueryParameters3D.new()
 	query.collision_mask = COLLISION_MASK
+	# JUG-328: con cuadros lentos (varios pasos seguidos) cada cascote avanza un paso de cada dos, el doble de largo.
+	var skip := SolidField.effort() < 1.0
+	var turn := _tick
+	if skip:
+		@warning_ignore("integer_division")
+		turn = _tick / 2
+		delta *= 2.0
+		drag = 1.0 - AIR_DRAG * delta
 	var n := 0
 	while n < _active.size():
 		var k := _active[n]
+		if skip and (k + _tick) % 2 == 0:
+			n += 1
+			continue
 		var velocity := _velocity[k] * drag
 		velocity.y -= GRAVITY * delta
 		var point := _position[k] + velocity * delta
 		var half := _scale[k].y * 0.5
 		var landed := false
-		if space != null and (k + _tick) % every == 0:
+		if space != null and (k + turn) % every == 0:
 			query.from = _checked[k]
 			query.to = point + velocity.normalized() * half
 			var hit := space.intersect_ray(query)
@@ -279,7 +290,7 @@ func _fly(delta: float) -> void:
 					point = (hit["position"] as Vector3) + normal * (half + 0.02)
 					_bounces[k] = mini(_bounces[k] + 1, 255)
 			_checked[k] = point
-		if not landed and velocity.y < 0.0 and (point.y < _floor[k] + half + NEAR_FLOOR_M or (k + _tick) % every == 0):
+		if not landed and velocity.y < 0.0 and (point.y < _floor[k] + half + NEAR_FLOOR_M or (k + turn) % every == 0):
 			var floor_y: float = ground_height.call(point)
 			_floor[k] = floor_y
 			if point.y <= floor_y + half:

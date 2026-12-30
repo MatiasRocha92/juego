@@ -81,7 +81,7 @@ func _physics_process(_delta: float) -> void:
 func _danger_zones() -> Array[AABB]:
 	var zones: Array[AABB] = []
 	for body in _structures.falling_debris():
-		var bounds := StructureService._body_bounds(body)
+		var bounds := StructureService.loose_bounds(body)
 		var drift := Vector3(body.linear_velocity.x, 0.0, body.linear_velocity.z) * DRIFT_SECONDS
 		var moved := AABB(bounds.position + drift, bounds.size).merge(bounds)
 		zones.append(moved.grow(MARGIN))

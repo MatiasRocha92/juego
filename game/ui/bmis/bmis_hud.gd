@@ -1,21 +1,25 @@
 class_name BmisHud
 extends Control
 
-## JUG-297 (doc 21): HUD BMIS de la partida. Arma la consola de abajo (monitor, estado de la unidad y matriz),
+## JUG-297 (doc 21): HUD BMIS de la partida. Arma los módulos de abajo (monitor, estado de la unidad y matriz),
 ## la barra de arriba y los avisos, y los une con el juego: lee la selección y manda por `CommandInput` y
 ## `VehicleForce`, como las teclas. El HUD anterior queda debajo, escondido: sigue dando el recuadro de
 ## selección, el registro y el panel de datos completos.
 ##
-## Medidas: todo está en px de la lámina de 2688 × 1512; `unit` los pasa a la pantalla.
+## JUG-322: los módulos van sueltos, sin chapa que los una, y el campo se ve y se toca entre ellos. El estado de
+## la unidad y la matriz solo están con algo elegido (o con la página de escuadrones abierta).
+##
+## Medidas: todo está en px de la lámina de 2688 × 1512; `unit` los pasa a la pantalla, con el tamaño que eligió
+## el jugador (`HudSettings.hud_scale()`).
 
 const MONITOR_SCALE: float = 0.694
-const MONITOR_X: float = 45.0
-const DOCK_HEIGHT: float = 508.0
-const PANEL_TOP: float = 1031.0
-const EDGE: float = 25.0
-## Con la consola tapando el tercio de abajo, el centro de lo que se ve queda esta fracción más arriba.
-const CAMERA_BIAS: float = 0.15
-const DOCK: Texture2D = preload("res://assets/ui/bmis/dock_base.png")
+const EDGE: float = 16.0
+## El centro de la cámara queda esta fracción más arriba, por los módulos. No cambia al elegir o soltar: movería
+## el campo debajo del puntero.
+const CAMERA_BIAS: float = 0.09
+## Lo que tardan en subir o bajar los módulos que dependen de la selección.
+const SLIDE_SECONDS: float = 0.16
+const SQUADS_REFRESH_SECONDS: float = 0.25
 
 var state := BmisState.new()
 var unit: float = 1.0
@@ -27,6 +31,9 @@ var _infantry_actions: BmisInfantryActions
 var commander := CommanderPanel.new()
 ## JUG-299: la vista del artillero (null sin vehículos).
 var gunner_view: GunnerView
+## 0: los módulos de la selección están escondidos; 1: en su lugar.
+var _shown: float = 0.0
+var _squads_left: float = 0.0
 
 @onready var top_bar: BmisTopBar = $TopBar
 @onready var feed: EventFeed = $EventFeed
@@ -34,12 +41,12 @@ var gunner_view: GunnerView
 @onready var monitor: BmisMonitor = $Dock/Monitor
 @onready var unit_panel: BmisUnitPanel = $Dock/UnitPanel
 @onready var matrix: BmisActionMatrix = $Dock/ActionMatrix
+@onready var squads_button: Button = $Dock/SquadsButton
 @onready var tools_button: Button = $ToolsButton
 
 
 func setup(lab: Lab) -> void:
 	_lab = lab
-	dock.draw.connect(_draw_dock)
 	top_bar.setup(lab)
 	monitor.setup(lab, state)
 	unit_panel.setup(state, lab.cover, lab.squads)
@@ -53,12 +60,32 @@ func setup(lab: Lab) -> void:
 	add_child(commander)
 	commander.setup(lab)
 	_bind_actions()
-	HudSettings.shared().changed.connect(_apply_settings)
+	squads_button.pressed.connect(matrix.show_page.bind(BmisActionMatrix.SQUADS))
+	HudSettings.shared().changed.connect(_layout)
 	_apply_settings()
 	_refresh_monitor()
-	lab.tactical_camera.view_bias = CAMERA_BIAS
 	resized.connect(_layout)
 	_layout()
+
+
+func _process(delta: float) -> void:
+	if _lab == null:
+		return
+	_squads_left -= delta
+	if _squads_left <= 0.0:
+		_squads_left = SQUADS_REFRESH_SECONDS
+		squads_button.text = "ESCUADRONES (%d)" % _squad_count()
+		squads_button.disabled = _squad_count() == 0
+	var target := 1.0 if wants_modules() else 0.0
+	if _shown != target:
+		# Sin la cámara lenta: la interfaz va siempre a su ritmo.
+		_shown = move_toward(_shown, target, delta / maxf(Engine.time_scale, 0.01) / SLIDE_SECONDS)
+		_place_modules()
+
+
+## Si hacen falta el estado de la unidad y la matriz. Sin selección, la matriz solo sirve para los escuadrones.
+func wants_modules() -> bool:
+	return not state.soldiers.is_empty() or not state.vehicles.is_empty() or matrix.page == BmisActionMatrix.SQUADS
 
 
 ## Los vehículos de la partida: el mapa los muestra y sus órdenes van en la matriz (JUG-298).
@@ -191,36 +218,33 @@ func _apply_settings() -> void:
 
 func _layout() -> void:
 	var reference := BmisTheme.REFERENCE
-	unit = minf(size.x / reference.x, size.y / reference.y)
+	var scale_factor := HudSettings.shared().hud_scale()
+	unit = minf(size.x / reference.x, size.y / reference.y) * scale_factor
 	if unit <= 0.0:
 		return
 	top_bar.set_unit(unit)
-	var floor_y := size.y
 	commander.set_unit(unit, size)
-	dock.position = Vector2(0, floor_y - DOCK_HEIGHT * unit)
-	dock.size = Vector2(size.x, DOCK_HEIGHT * unit)
+	_lab.tactical_camera.view_bias = CAMERA_BIAS * scale_factor
 	var monitor_unit := unit * MONITOR_SCALE
 	monitor.set_unit(monitor_unit)
-	monitor.position = Vector2(MONITOR_X * unit, dock.size.y - monitor.size.y - 4.0 * unit)
-	var panel_y := dock.size.y - (reference.y - PANEL_TOP) * unit
+	monitor.position = Vector2(EDGE * unit, size.y - monitor.size.y - EDGE * unit)
 	matrix.set_unit(unit)
-	matrix.position = Vector2(size.x - matrix.size.x - EDGE * unit, panel_y)
 	unit_panel.set_unit(unit)
-	# En pantallas más anchas, el centro queda a mitad de camino.
-	var left := monitor.position.x + monitor.size.x
-	unit_panel.position = Vector2(left + (matrix.position.x - left - unit_panel.size.x) * 0.5, panel_y)
-	_lab.squad_panel.bottom_margin = int(monitor.size.y + 14.0 * unit)
+	_place_modules()
+	_lab.squad_panel.bottom_margin = int(monitor.size.y + 2.0 * EDGE * unit)
 	_apply_settings()
 	feed.position.x = 14.0
 	feed.size.x = minf(430.0, size.x * 0.3)
-	monitor.map.dock_top = dock.position.y
-	dock.queue_redraw()
 
 
-func _draw_dock() -> void:
-	var scale_px := unit
-	var tile := DOCK.get_width() * scale_px
-	var x := 0.0
-	while x < dock.size.x:
-		dock.draw_texture_rect(DOCK, Rect2(x, 0, tile + 1.0, dock.size.y + 2.0), false)
-		x += tile
+## El estado de la unidad y la matriz, a la altura que les toca según `_shown`.
+func _place_modules() -> void:
+	var margin := EDGE * unit
+	var hidden_by := (matrix.size.y + margin) * (1.0 - ease(_shown, 0.4))
+	matrix.position = Vector2(size.x - matrix.size.x - margin, size.y - matrix.size.y - margin + hidden_by)
+	# En pantallas más anchas, el centro queda a mitad de camino.
+	var left := monitor.position.x + monitor.size.x
+	unit_panel.position = Vector2(left + (matrix.position.x - left - unit_panel.size.x) * 0.5, matrix.position.y)
+	matrix.visible = _shown > 0.0
+	unit_panel.visible = _shown > 0.0
+	squads_button.visible = _shown <= 0.0

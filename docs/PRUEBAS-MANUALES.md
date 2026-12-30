@@ -4,6 +4,80 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 
 **Vigentes:** PM-M3-06 (campo de pruebas), PM-M3-07 (posturas), PM-M3-08 (oído y señales), PM-M3-09 (avance cauteloso), PM-M4-01 (heridos y abatidos), PM-M4-02 (RCP), PM-M4-03 (tratamiento y rescate), PM-M4-04 (arrastre), PM-ART-02 (animaciones de bajas y rescate) y PM-ART-03 (posiciones de tiro y fuego en marcha). Desde D090 el menú de arranque abre esos dos laboratorios y, desde D108, también el de heridos. Los laboratorios de las pruebas PM-M1-01 a PM-M3-05 (movimiento, combate, cobertura y avance por saltos) quedan en `tests/fixtures/labs/` como escenarios de las pruebas automáticas, que cubren lo que comprobaban. Esas pruebas manuales se conservan como referencia; ya no se pueden hacer desde el menú.
 
+## JUG-333 — Montículos de escombro (29/12/2026)
+
+En «laboratorio_destruccion», F7 (152 mm) contra la fachada de una casa:
+
+1. Queda una pila alta contra la pared y baja lejos de ella, adentro y afuera, del material de la casa.
+2. Otra explosión en el mismo sitio la hace crecer; si la pared cae, la pila se achata.
+3. En una casa de dos plantas, al romper el piso lo de arriba cae abajo.
+4. Los soldados entran por la puerta y la brecha, y se cubren detrás de lo alto.
+
+## JUG-332 — Ramas deshechas (29/12/2026)
+
+1. En «arboles», tira una de 152 mm al pie de un árbol: quedan el tronco, pocas ramas peladas y astillas.
+2. Voltea un árbol chico con el Bradley: cae con hojas y las pierde al golpear el suelo.
+
+## JUG-331 — Humo, árboles caídos y hojas (29/12/2026)
+
+1. En «arboles», tira unas 10 de 152 mm: el humo se aclara solo y al medio minuto el terreno queda limpio.
+2. Los árboles caídos quedan en tronco y ramas, sin palos rectos; las hojas del suelo se van a los 12 s.
+3. Una granada de humo dura lo mismo que antes.
+
+## JUG-330 — FPS libres y explosiones (29/12/2026)
+
+1. Abre la ventana de rendimiento (tecla a la izquierda del 1): los FPS pasan de 60 y no figura un tope.
+2. En un mapa con árboles y casas, tira unas 10 de artillería seguidas: no debe trabarse, y hojas, tierra, terrones, humo y cráteres se ven como antes.
+3. Mueve un Bradley y páralo: las orugas giran al andar y quedan quietas al parar.
+
+## JUG-328 — Muchas explosiones (29/12/2026)
+
+1. Abre la ventana de rendimiento, elige F7 y 152 mm y tira 10 seguidos en «arboles». Mira el número más bajo y cuánto tarda en volver.
+2. Que los pedazos de tierra, astillas y trocitos no atraviesen paredes ni el suelo.
+3. De noche, una explosión junto a árboles: sigue proyectando sus sombras.
+4. Una sola explosión se ve igual que antes.
+
+## Ventana de rendimiento (JUG-327, 29/12/2026)
+
+1. Tecla a la izquierda del 1: aparece arriba a la derecha. Otra vez: se va. Igual en el creador, los laboratorios y el menú principal.
+2. Arrastrarla, achicarla con «–» y cerrar el juego: al volver está igual y en el mismo lugar.
+3. Tirar explosiones: el gráfico marca los tirones y la frase dice si frena la placa o el procesador.
+4. Escribir el nombre de un mapa en el creador con esa tecla: no abre nada.
+
+## Humo de las explosiones (JUG-326, 29/12/2026)
+
+1. Tirar unas 20 o 30 explosiones seguidas de distinto tipo en lugares separados. El humo nuevo debe abrirse a la misma velocidad que en la primera.
+2. Dejar de tirar y mirar las nubes 30 s: se mueven parejas, sin saltos, y las chicas se desvanecen antes que las de 155 mm.
+3. Tirar una explosión sobre una nube que ya se está yendo: la nueva se ve entera desde el principio.
+4. Granada de humo, fósforo, vehículo que se quema y explosión de noche: el aspecto de siempre.
+
+## Caminos en mapas grandes y cráteres (JUG-325, 29/12/2026)
+
+1. Creador, mapa nuevo de 1024 m, Caminos: trazar uno largo moviendo el ratón. Debe ir fluido; la franja amarilla puede ir apenas detrás.
+2. Terminarlo, arrastrar un nodo y soltar: queda como siempre (el terraplén, las uniones con otros caminos). Al terminar o soltar hay una pausa corta.
+3. Deshacer y rehacer: vuelve exacto.
+4. Partida en un mapa con pasto pintado, artillería (F7) varias veces: sin el tirón de cada cráter; el pasto desaparece del cráter unas décimas después.
+
+## Mirar como una persona y alejar más (JUG-324, 29/12/2026)
+
+1. Rueda apretada y arrastrar hacia arriba hasta el tope: se ve el campo a la altura de los ojos, con cielo.
+2. Así, elige soldados con un recuadro y mándalos con clic derecho: responden solo los que se ven.
+3. Aleja con la rueda hasta el tope: entra un mapa mediano entero y las casas tienen sombra.
+
+## Rueda apretada (JUG-323, 29/12/2026)
+
+1. En un mapa, aprieta la rueda y arrastra: gira a los lados y se inclina arriba y abajo. Al soltar, el puntero vuelve a su lugar.
+2. Acerca y aleja: la inclinación se mantiene. Dos toques a la rueda: vista normal.
+3. Baja la vista del todo al lado de una loma y muévete con WASD: la cámara nunca queda bajo tierra.
+4. Con la rueda apretada, Esc o Alt + Tab: el puntero vuelve a verse.
+
+## HUD que tapa menos (JUG-322, 29/12/2026)
+
+1. En un mapa, sin nada elegido: solo el monitor abajo y el botón «ESCUADRONES» en la esquina.
+2. Elige un escuadrón y un vehículo: suben los dos paneles. Haz clic en el campo entre ellos: suelta la selección y bajan.
+3. «ESCUADRONES» sin nada elegido: abre su página; < BACK la esconde.
+4. Esc → Interfaz: mueve «Tamaño del HUD» de 100 a 0 y mira si todo se lee. Cierra el juego y vuelve: se conserva.
+
 ## Refugio precario y tierra de las trincheras (JUG-321, 28/12/2026)
 
 1. T sobre una trinchera hecha: «Poner un refugio precario (hasta 4 soldados)». Asoma apenas del suelo.

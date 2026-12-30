@@ -2121,7 +2121,7 @@ func _refresh_status() -> void:
 
 
 static func _keys_for(which: MapEditor.Tool) -> String:
-	var common := "WASD · Q/E · rueda · Inicio ver todo · Ctrl+Z / Ctrl+Y"
+	var common := "WASD · Q/E · rueda (apretada: girar) · Inicio ver todo · Ctrl+Z / Ctrl+Y"
 	match which:
 		MapEditor.Tool.ROAD_LINE:
 			return "Enter terminar · Esc cancelar · Retroceso quita punto · Supr borra · Ctrl+Z / Ctrl+Y"

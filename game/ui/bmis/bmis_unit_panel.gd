@@ -104,7 +104,8 @@ func _draw_vehicle_lines() -> void:
 	var u := _unit
 	var px := BmisTheme.font_px(16.0, u)
 	var at := Vector2(MAIN.position.x + 11, MAIN.position.y + 44) * u
-	var width := TEXT_WIDTH * u
+	# Con el HUD chico la letra no baja del mínimo: el ancho la acompaña, para que los renglones corten igual.
+	var width := TEXT_WIDTH * px / 16.0
 	var bottom := (MAIN.end.y - 40) * u
 	for i in readout.alerts.size():
 		var row: Array = readout.alerts[i]

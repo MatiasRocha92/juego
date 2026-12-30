@@ -268,6 +268,7 @@ func warm_up(point: Vector3) -> void:
 	for k in range(-3, 4):
 		_chunk(_chunk_key(point + Vector3.UP * (k * CHUNK_M)))
 	if fast_terrain and is_nan(_excluded_top):
+		_mesh_list_ready = false
 		_excluded_top = _compute_excluded_top()
 
 
@@ -316,6 +317,32 @@ func _spend(t0: int) -> void:
 		_budget_frame = frame
 		_frame_usec = 0
 	_frame_usec += spent
+
+
+## JUG-328: a dónde llega lo que va de `from` en línea recta por `move`, con un rayo del motor de física; `hit_normal` como en
+## `sweep` (cero: no chocó). No desliza: para lo que rebota o se para. Recorrer la rejilla celda por celda desde un guion (y
+## armar los trozos que faltan) era lo que más costaba de una explosión.
+const SURFACE_GAP_M: float = 0.02
+var _ray := PhysicsRayQueryParameters3D.new()
+
+
+func fly(from: Vector3, move: Vector3) -> Vector3:
+	hit_normal = Vector3.ZERO
+	if not is_ready() or move == Vector3.ZERO:
+		return from + move
+	_ray.from = from
+	_ray.to = from + move
+	_ray.collision_mask = collision_mask
+	var hit := _world.get_world_3d().direct_space_state.intersect_ray(_ray)
+	if hit.is_empty():
+		return from + move
+	hit_normal = hit["normal"]
+	return (hit["position"] as Vector3) + hit_normal * SURFACE_GAP_M
+
+
+## JUG-329: el espacio físico donde choca `fly`, para el código en C++.
+func space() -> PhysicsDirectSpaceState3D:
+	return _world.get_world_3d().direct_space_state
 
 
 ## JUG-135 (D329): true si en toda la caja (mundo) no hay nada sólido: todos los trozos que toca están
@@ -384,7 +411,25 @@ func _may_refresh() -> bool:
 	return true
 
 
+## JUG-330: el trozo que se está armando, en C++ (native/src/chunk_raster.cpp); null: las cuentas de este guion.
+var _native: RefCounted
+static var _tools: RefCounted
+
+
+## Las cuentas sin estado de ChunkRaster (también desde otro hilo), o null.
+static func _native_tools() -> RefCounted:
+	if _tools == null:
+		_tools = NativeCode.make(&"ChunkRaster")
+	return _tools if NativeCode.enabled else null
+
+
+func _query_shapes() -> Array[Dictionary]:
+	return _world.get_world_3d().direct_space_state.intersect_shape(_query, MAX_SHAPES)
+
+
 func _build(key: Vector3i) -> void:
+	if _native == null or not NativeCode.enabled:
+		_native = NativeCode.make(&"ChunkRaster")
 	var t0 := Time.get_ticks_usec()
 	chunks_built += 1
 	_built_at[key] = Time.get_ticks_msec()
@@ -400,7 +445,7 @@ func _build(key: Vector3i) -> void:
 	var terrain: Array = _terrain_pass(origin) if fast_terrain else []
 	var fast := not terrain.is_empty()
 	_query.exclude = _excluded_rids if fast else _no_rids
-	var hits := _world.get_world_3d().direct_space_state.intersect_shape(_query, MAX_SHAPES)
+	var hits := _query_shapes()
 	query_hits += hits.size()
 	last_build_truncated = hits.size() >= MAX_SHAPES
 	if hits.is_empty() and terrain.size() <= 1:
@@ -412,19 +457,23 @@ func _build(key: Vector3i) -> void:
 		return
 	var data := PackedByteArray()
 	var any := false
+	if _native != null:
+		_native.call(&"begin", origin)
 	# Primero el terreno: si es lo primero que se marca, sus capas se arman de una vez (_tops_bytes).
 	for k in range(1, terrain.size()):
 		if terrain[k][0] != &"tops":
 			continue
 		var tops: PackedInt32Array = terrain[k][1]
-		if not any:
+		if _native != null:
+			_native.call(&"tops", tops)
+		elif not any:
 			var fresh := _tops_bytes(tops)
 			if not fresh.is_empty():
 				data = fresh
 				any = true
 		elif _raster_tops(data, tops):
 			any = true
-	if data.is_empty():
+	if data.is_empty() and _native == null:
 		data.resize(CHUNK * CHUNK * CHUNK)
 	for k in range(1, terrain.size()):
 		if terrain[k][0] == &"mesh" and _raster_binned(data, origin, terrain[k][1], terrain[k][2]):
@@ -445,7 +494,9 @@ func _build(key: Vector3i) -> void:
 			var grid_key := Vector2i(int(hit["collider_id"]), -1)
 			if not seen.has(grid_key):
 				seen[grid_key] = true
-				if _raster_heights(data, key, body.get_meta(HEIGHTS_META)):
+				if _native != null:
+					_native.call(&"grid", key, body.get_meta(HEIGHTS_META))
+				elif _raster_heights(data, key, body.get_meta(HEIGHTS_META)):
 					any = true
 			continue
 		var owner_id := body.shape_find_owner(int(hit["shape"]))
@@ -457,6 +508,10 @@ func _build(key: Vector3i) -> void:
 			_register_height_body(body)
 		if _rasterize(data, origin, owner.shape, owner.global_transform):
 			any = true
+	if _native != null:
+		any = _native.call(&"is_marked")
+		if any:
+			data = _native.call(&"result")
 	if starved:
 		# JUG-191: faltó una malla todavía en otro hilo: el trozo no está completo, se rearma luego.
 		_chunks.erase(key)
@@ -564,6 +619,7 @@ func _terrain_pass(origin: Vector3) -> Array:
 	var high := origin + Vector3.ONE * (CHUNK_M + MARGIN)
 	# Por encima de todo lo anotado (trozos en el aire, la mayoría): nada que mirar.
 	if is_nan(_excluded_top):
+		_mesh_list_ready = false
 		_excluded_top = _compute_excluded_top()
 	if low.y > _excluded_top + CELL:
 		return out
@@ -737,10 +793,37 @@ func _meta_pass(origin: Vector3, low: Vector3, high: Vector3, out: Array) -> boo
 ## sin preguntar a la consulta: una celda solo se marca si un triángulo pasa a menos de MARGIN de su centro, y
 ## entonces ese triángulo entra en la caja de la consulta (la tocaría seguro). Añade [&"mesh", forma,
 ## transformación] a `out`; false si un cuerpo cambió de formas (decide la consulta completa).
+## JUG-330: las mallas de los cuerpos anotados ([forma de colisión, malla, sitio, casillas]), para no recorrer todos los cuerpos
+## en cada trozo. Vale hasta que algo avisa un cambio (como `_excluded_top`) o una dejó de ser la misma.
+var _mesh_list: Array[Array] = []
+var _mesh_list_ready: bool = false
+
+
+## True si la lista guardada sirvió para el trozo `key`.
+func _mesh_list_pass(key: Vector3i, out: Array) -> bool:
+	if not _mesh_list_ready:
+		return false
+	var found: Array = []
+	for entry in _mesh_list:
+		if not (entry[3] as Dictionary).has(key):
+			continue
+		var owner: Variant = entry[0]
+		if not is_instance_valid(owner) or not (owner as CollisionShape3D).is_inside_tree() or (owner as CollisionShape3D).disabled \
+				or (owner as CollisionShape3D).shape != entry[1] or not (owner as CollisionShape3D).global_transform.is_equal_approx(entry[2]):
+			_mesh_list_ready = false
+			return false
+		found.append([&"mesh", entry[1], entry[2]])
+	out.append_array(found)
+	return true
+
+
 func _mesh_pass(origin: Vector3, out: Array) -> bool:
 	if _mesh_bodies.is_empty():
 		return true
 	var key := _chunk_key(origin + Vector3.ONE * CHUNK_M * 0.5)
+	if _mesh_list_pass(key, out):
+		return true
+	var list: Array[Array] = []
 	for rid: RID in _mesh_bodies.keys():
 		var body := (_mesh_bodies[rid] as WeakRef).get_ref() as CollisionObject3D
 		if body == null or not body.is_inside_tree():
@@ -762,9 +845,12 @@ func _mesh_pass(origin: Vector3, out: Array) -> bool:
 			var xform := owner.global_transform
 			var entry := _bins_of(shape, xform)
 			if entry.is_empty():
-				return true # JUG-191: malla en otro hilo; el trozo se descarta (starved) y se rearma luego.
+				return true # (la lista queda sin guardar) JUG-191: malla en otro hilo; el trozo se descarta (starved) y se rearma luego.
+			list.append([owner, shape, xform, entry["bins"]])
 			if (entry["bins"] as Dictionary).has(key):
 				out.append([&"mesh", shape, xform])
+	_mesh_list = list
+	_mesh_list_ready = true
 	return true
 
 
@@ -800,6 +886,9 @@ func _rasterize(data: PackedByteArray, origin: Vector3, shape: Shape3D, xform: T
 
 ## Celdas del trozo cuyo centro está a menos de MARGIN de la caja (local, medias medidas `half`).
 func _raster_box(data: PackedByteArray, origin: Vector3, xform: Transform3D, half: Vector3) -> bool:
+	if _native != null:
+		_native.call(&"box", xform, half)
+		return true
 	var inverse := xform.affine_inverse()
 	var scale := xform.basis.get_scale()
 	var grown := half + Vector3(MARGIN / maxf(scale.x, 0.001), MARGIN / maxf(scale.y, 0.001), MARGIN / maxf(scale.z, 0.001))
@@ -821,6 +910,9 @@ func _raster_box(data: PackedByteArray, origin: Vector3, xform: Transform3D, hal
 
 
 func _raster_capsule(data: PackedByteArray, origin: Vector3, a: Vector3, b: Vector3, radius: float) -> bool:
+	if _native != null:
+		_native.call(&"capsule", a, b, radius)
+		return true
 	var r := radius + MARGIN
 	var bounds := AABB(a, Vector3.ZERO).expand(b).grow(r)
 	var range_cells := _cells_in(origin, bounds)
@@ -846,6 +938,9 @@ func _raster_heightmap(data: PackedByteArray, origin: Vector3, shape: HeightMapS
 
 ## Marca en `data` cada columna (índice z * CHUNK + x) hasta su alto.
 func _raster_tops(data: PackedByteArray, tops: PackedInt32Array) -> bool:
+	if _native != null:
+		_native.call(&"tops", tops)
+		return true
 	var any := false
 	for i in tops.size():
 		for y in range(0, tops[i] + 1):
@@ -968,6 +1063,13 @@ func _terrain_columns(origin: Vector3, t: Vector3, width: int, depth: int, heigh
 	var cache: Dictionary = _columns_cache.get(shape_id, {})
 	if cache.has(column):
 		return cache[column]
+	var tools := _native_tools()
+	if tools != null:
+		var made: Array = tools.call(&"columns", origin, t, width, depth, heights)
+		if shape_id != 0:
+			cache[column] = made
+			_columns_cache[shape_id] = cache
+		return made
 	var col_i := PackedInt32Array()
 	var col_f := PackedFloat64Array()
 	var row_i := PackedInt32Array()
@@ -1084,6 +1186,9 @@ func _raster_binned(data: PackedByteArray, origin: Vector3, shape: ConcavePolygo
 	else:
 		marked = _mesh_cells(entry["faces"], list, Vector3(key) * CHUNK_M)
 		marked_by[key] = marked
+	if _native != null:
+		_native.call(&"cells", marked)
+		return true
 	for index in marked:
 		data[index] = 1
 	return not marked.is_empty()
@@ -1092,6 +1197,9 @@ func _raster_binned(data: PackedByteArray, origin: Vector3, shape: ConcavePolygo
 ## JUG-191: celdas (índices del trozo de esquina `origin`) que marcan los triángulos `list` de `faces`. Sin estado:
 ## se puede llamar desde otro hilo.
 static func _mesh_cells(faces: PackedVector3Array, list: PackedInt32Array, origin: Vector3) -> PackedInt32Array:
+	var tools := _native_tools()
+	if tools != null:
+		return tools.call(&"mesh_cells", faces, list, origin)
 	var scratch := PackedByteArray()
 	scratch.resize(CHUNK * CHUNK * CHUNK)
 	for i in list:
@@ -1218,6 +1326,9 @@ func _bins_of(shape: ConcavePolygonShape3D, xform: Transform3D) -> Dictionary:
 
 ## Casillas de una malla: caras en el mundo, triángulos por trozo, el alto mayor. Sin estado (otro hilo).
 static func _make_bins(source: PackedVector3Array, xform: Transform3D) -> Dictionary:
+	var tools := _native_tools()
+	if tools != null:
+		return tools.call(&"make_bins", source, xform)
 	var faces := PackedVector3Array()
 	faces.resize(source.size())
 	var bins: Dictionary = {}
@@ -1328,6 +1439,9 @@ func _raster_convex(data: PackedByteArray, origin: Vector3, shape: ConvexPolygon
 	var points := shape.points
 	if points.is_empty():
 		return false
+	if _native != null:
+		_native.call(&"convex", planes, points, xform)
+		return true
 	var bounds := AABB(xform * points[0], Vector3.ZERO)
 	for point in points:
 		bounds = bounds.expand(xform * point)
@@ -1398,12 +1512,19 @@ func _planes_of(shape: ConvexPolygonShape3D) -> Array[Plane]:
 
 func _raster_where(data: PackedByteArray, origin: Vector3, solid: Callable) -> bool:
 	var any := false
+	var marked := PackedInt32Array()
 	for y in CHUNK:
 		for z in CHUNK:
 			for x in CHUNK:
 				if solid.call(origin + (Vector3(x, y, z) + Vector3.ONE * 0.5) * CELL):
+					if _native != null:
+						marked.append((y * CHUNK + z) * CHUNK + x)
+						continue
 					data[(y * CHUNK + z) * CHUNK + x] = 1
 					any = true
+	if not marked.is_empty():
+		_native.call(&"cells", marked)
+		return true
 	return any
 
 

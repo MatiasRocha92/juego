@@ -93,6 +93,7 @@ func build(map: MapData) -> void:
 		child.queue_free()
 	_chunks.clear()
 	_masks.clear()
+	_tops.clear()
 	# JUG-103: la colisión recortada guardada era del mapa anterior.
 	_collision = PackedFloat32Array()
 	_cut_cache.clear()
@@ -211,6 +212,13 @@ func refresh_grass(area: Rect2i) -> void:
 		grass.refresh(area)
 
 
+## JUG-325 (D639): lo mismo en plena partida (cráteres): el pasto alto se arma en un hilo y se cambia al estar. En el
+## cuadro costaba de 140 a 310 ms por cráter en los mapas con pasto pintado.
+func refresh_grass_soon(area: Rect2i) -> void:
+	if grass != null:
+		grass.refresh_soon([area] as Array[Rect2i])
+
+
 ## JUG-144: rehace solo el material (por ejemplo, al girar una capa de suelo).
 func refresh_material() -> void:
 	if data != null:
@@ -232,6 +240,7 @@ signal cutouts_changed(box: AABB)
 func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = true, defer_mesh: bool = false) -> void:
 	if data == null or area.size == Vector2i.ZERO:
 		return
+	_forget_tops(area)
 	# JUG-163: con `defer_collision` (creador: RePág, deslizadores) la colisión se pone al día cuando se
 	# deja de cambiar el terreno un rato. Si no, enseguida (y con lo pendiente).
 	if defer_collision and collision_delay_frames > 0:
@@ -262,6 +271,43 @@ func refresh(area: Rect2i, defer_collision: bool = false, with_grass: bool = tru
 	if with_grass and grass != null and grass.data != null:
 		grass.refresh(area)
 	heights_changed.emit(area)
+
+
+## JUG-325 (D639): como `refresh` con varias zonas a la vez (la obra de un camino largo): cada trozo una sola vez y sin
+## tocar lo que queda entre ellas.
+func refresh_areas(areas: Array[Rect2i], defer_collision: bool = false) -> void:
+	if data == null or areas.is_empty():
+		return
+	var all := areas[0]
+	for area in areas:
+		all = all.merge(area)
+	if _update_material() or _collision.size() != data.heights.size():
+		refresh(all, defer_collision)
+		return
+	if defer_collision and collision_delay_frames > 0:
+		_collision_dirty = all if _collision_dirty.size == Vector2i.ZERO else _collision_dirty.merge(all)
+		_collision_wait = collision_delay_frames
+		set_physics_process(true)
+	else:
+		var rects := areas.duplicate()
+		if _collision_dirty.size != Vector2i.ZERO:
+			rects.append(_collision_dirty)
+			_collision_dirty = Rect2i()
+		_update_collision_rects(rects)
+	var meshes := {}
+	var clumps := {}
+	for area in areas:
+		_forget_tops(area)
+		for cz in range(maxi(0, (area.position.y - 2) / CHUNK_CELLS), (area.end.y + 1) / CHUNK_CELLS + 1):
+			for cx in range(maxi(0, (area.position.x - 2) / CHUNK_CELLS), (area.end.x + 1) / CHUNK_CELLS + 1):
+				if _chunks.has(Vector2i(cx, cz)):
+					meshes[Vector2i(cx, cz)] = true
+		if grass != null and grass.data != null:
+			grass.refresh(area, clumps)
+	for key: Vector2i in meshes:
+		_mesh_queue.erase(key)
+		_build_chunk(key.x, key.y)
+	heights_changed.emit(all)
 
 
 ## JUG-159 (D356): solo cambiaron los pesos del suelo (y quizá el pasto) en `area`: vuelve a poner los
@@ -1253,25 +1299,83 @@ func terrain_material() -> Material:
 
 ## Punto del terreno bajo un rayo de cámara (INF si no toca el terreno). Usa las alturas, no la
 ## física: sirve también en el editor sin esperar a un paso de física.
-func ray_hit(origin: Vector3, direction: Vector3, max_distance: float = 2000.0) -> Vector3:
+## JUG-325 (D639): el rayo se recorta a la caja del mapa y salta los trozos que pasa por encima de su punto más alto;
+## solo cerca del suelo avanza de a medio metro (antes, desde la cámara: hasta 5 ms por llamada desde lejos, y a más de
+## 2000 m no tocaba nada).
+func ray_hit(origin: Vector3, direction: Vector3, max_distance: float = 20000.0) -> Vector3:
 	if data == null:
 		return Vector3.INF
+	var half := data.half_size()
+	var enter := 0.0
+	var leave := max_distance
+	for axis: int in [0, 2]:
+		if absf(direction[axis]) < 0.000001:
+			if absf(origin[axis]) > half:
+				return Vector3.INF
+			continue
+		var t0 := (-half - origin[axis]) / direction[axis]
+		var t1 := (half - origin[axis]) / direction[axis]
+		enter = maxf(enter, minf(t0, t1))
+		leave = minf(leave, maxf(t0, t1))
 	var step := MapData.CELL_M * 0.5
-	var previous := origin
-	var travelled := 0.0
-	while travelled < max_distance:
-		var point := origin + direction * travelled
-		if data.contains(point) and point.y <= data.height_at(point):
-			# Afinar entre el punto anterior y este.
-			var low := previous
-			var high := point
-			for i in 12:
-				var middle := (low + high) * 0.5
-				if middle.y <= data.height_at(middle):
-					high = middle
-				else:
-					low = middle
-			return data.on_ground(high)
-		previous = point
-		travelled += step
+	var chunk_m := CHUNK_CELLS * MapData.CELL_M
+	var last := ceili(float(data.size_m) / CHUNK_CELLS) - 1
+	# Se miran los puntos a un número entero de pasos de la cámara (los mismos, se salte lo que se salte).
+	var n := ceili(enter / step)
+	while n * step <= leave:
+		var travelled := n * step
+		var at := origin + direction * travelled
+		var key := Vector2i(clampi(floori((at.x + half) / chunk_m), 0, last), clampi(floori((at.z + half) / chunk_m), 0, last))
+		# Hasta dónde sigue el rayo dentro de este trozo.
+		var exit := leave
+		for axis: int in [0, 2]:
+			if absf(direction[axis]) < 0.000001:
+				continue
+			var cell := key.x if axis == 0 else key.y
+			var edge := (cell + (1 if direction[axis] > 0.0 else 0)) * chunk_m - half
+			exit = minf(exit, (edge - origin[axis]) / direction[axis])
+		exit = maxf(exit, travelled)
+		var top := _top_of(key)
+		if minf(at.y, origin.y + direction.y * exit) <= top:
+			if at.y > top:
+				n = maxi(n, ceili((top - origin.y) / direction.y / step))
+			while n * step <= exit:
+				var point := origin + direction * (n * step)
+				if point.y <= data.height_at(point):
+					# Afinar entre el punto anterior y este.
+					var low := origin + direction * (maxi(n - 1, 0) * step)
+					var high := point
+					for i in 12:
+						var middle := (low + high) * 0.5
+						if middle.y <= data.height_at(middle):
+							high = middle
+						else:
+							low = middle
+					return data.on_ground(high)
+				n += 1
+		n = maxi(n, floori(exit / step) + 1)
 	return Vector3.INF
+
+
+## JUG-325: altura del vértice más alto de cada trozo (se calcula la primera vez que un rayo pasa por él).
+var _tops: Dictionary[Vector2i, float] = {}
+
+
+func _top_of(key: Vector2i) -> float:
+	if _tops.has(key):
+		return _tops[key]
+	var top := -INF
+	var x0 := key.x * CHUNK_CELLS
+	var x1 := mini(x0 + CHUNK_CELLS, data.size_m)
+	for iz in range(key.y * CHUNK_CELLS, mini(key.y * CHUNK_CELLS + CHUNK_CELLS, data.size_m) + 1):
+		var row := iz * data.side()
+		for k in range(row + x0, row + x1 + 1):
+			top = maxf(top, data.heights[k])
+	_tops[key] = top
+	return top
+
+
+func _forget_tops(area: Rect2i) -> void:
+	for cz in range(floori((area.position.y - 1.0) / CHUNK_CELLS), area.end.y / CHUNK_CELLS + 1):
+		for cx in range(floori((area.position.x - 1.0) / CHUNK_CELLS), area.end.x / CHUNK_CELLS + 1):
+			_tops.erase(Vector2i(cx, cz))

@@ -1,0 +1,3 @@
+{
+	"enabled_classes": ["Engine", "Image", "MultiMesh", "OS", "PhysicsDirectSpaceState3D", "PhysicsRayQueryParameters3D", "RefCounted"]
+}

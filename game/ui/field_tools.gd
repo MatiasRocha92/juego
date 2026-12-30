@@ -21,7 +21,7 @@ extends Control
 ## Solo pide cosas al laboratorio; el clic se resuelve en el frame de física siguiente,
 ## donde las consultas al espacio físico son seguras.
 
-const RAY_LENGTH: float = 500.0
+const RAY_LENGTH: float = 2000.0
 const WORLD_LAYER_MASK: int = 1
 const FACTION_NAMES: Dictionary = {"A": "azul", "B": "rojo"}
 const PANEL_MARGIN: int = 12

@@ -65,6 +65,9 @@ var _curves: Dictionary = {}
 var _layout_cache: Dictionary = {}
 var _layout_signature: int = 0
 var _preview: MeshInstance3D
+## JUG-325: arma la vista previa en otro hilo; `_preview_hides`: el camino de verdad que tapa (al arrastrarlo).
+var _preview_job := LatestJob.new()
+var _preview_hides: String = ""
 var _chunks: MultiMeshInstance3D
 var _chunk_body: Node3D
 var _shared_materials: Dictionary = {}
@@ -124,6 +127,8 @@ func build(map_data: MapData, collision: bool = false) -> void:
 	_segments.clear()
 	_built_state.clear()
 	_preview = null
+	_preview_job.cancel()
+	_preview_hides = ""
 	_chunks = null
 	_chunk_body = null
 	_chunk_groups.clear()
@@ -144,8 +149,9 @@ func build(map_data: MapData, collision: bool = false) -> void:
 func _process(_delta: float) -> void:
 	if not _trench_jobs.is_empty() or not _pending_wanted.is_empty():
 		_collect_trench_jobs(false)
+	_show_preview(_preview_job.collect())
 	if _scatter_queue.is_empty():
-		if _trench_jobs.is_empty():
+		if _trench_jobs.is_empty() and not _preview_job.is_busy():
 			set_process(false)
 		return
 	var start := Time.get_ticks_usec()
@@ -165,6 +171,8 @@ func pending_scatter() -> int:
 
 func _exit_tree() -> void:
 	_drop_scatter()
+	_preview_job.cancel()
+	_preview_job.finish()
 	for job in _damage_jobs:
 		if job.has("task"):
 			WorkerThreadPool.wait_for_task_completion(job["task"])
@@ -220,7 +228,8 @@ func rebuild(road_id: String, draft: bool = false) -> void:
 ## JUG-163: cambió el terreno en `rect` (planta): rehace solo los tramos de los caminos que lo pisan (y
 ## sus puentes) y los parches de las uniones. Un camino cuya forma cambió desde su última construcción
 ## entera se rehace entero.
-func refresh_ground(rect: Rect2) -> void:
+## JUG-325: `zones`: las partes de `rect` que cambiaron de verdad (vacío: todo).
+func refresh_ground(rect: Rect2, zones: Array[Rect2] = []) -> void:
 	if map == null:
 		return
 	for trench in editor_trenches:
@@ -246,7 +255,8 @@ func refresh_ground(rect: Rect2) -> void:
 			if not is_finite(s.x):
 				continue
 			var reach := s.z + 1.5
-			if rect.grow(reach).has_point(Vector2(s.x, s.y)):
+			var at := Vector2(s.x, s.y)
+			if rect.grow(reach).has_point(at) and (zones.is_empty() or zones.any(func(zone: Rect2) -> bool: return zone.grow(reach).has_point(at))):
 				only.append(k)
 		if not only.is_empty():
 			_rebuild_one(road.road_id, only)
@@ -589,7 +599,61 @@ func trench_views() -> Array[MeshInstance3D]:
 
 ## Camino a medio trazar (creador) con lo de `template` (tipo, ancho, texturas, banquina). Vacío o con
 ## menos de dos puntos: lo esconde.
+## JUG-325 (D639): la malla se arma en otro hilo y se cambia al estar (un camino de 400 m costaba 14 ms por movimiento
+## del ratón, y crecía con el largo).
 func preview(template: MapData.Road, points: PackedVector2Array) -> void:
+	_preview_hides = ""
+	if points.size() < 2 or map == null:
+		_preview_job.cancel()
+		_clear_preview()
+		if _preview != null:
+			_preview.visible = false
+		return
+	var road := MapData.Road.new()
+	road.assign(template)
+	road.points = points
+	if road.is_trench():
+		_preview_job.cancel()
+		_clear_preview()
+		_preview.visible = true
+		_preview.add_child(TrenchBand.build(map, points))
+		return
+	_request_preview(road)
+
+
+## JUG-325: el camino `road_id` mientras se arrastra uno de sus puntos: su borrador tapa al de verdad, que queda
+## escondido (con sus uniones) hasta el próximo `rebuild`. Los que se cruzan con él no se rehacen hasta soltar.
+func preview_drag(road_id: String) -> void:
+	var road := map.find_road(road_id) if map != null else null
+	if road == null or road.points.size() < 2:
+		return
+	var draft := MapData.Road.new()
+	draft.assign(road)
+	draft.road_id = road_id
+	_preview_hides = road_id
+	_built_state.erase(road_id)
+	_request_preview(draft)
+
+
+## ¿Se está mostrando (o armando) el borrador de un camino que se arrastra?
+func is_drag_previewing() -> bool:
+	return not _preview_hides.is_empty()
+
+
+## Espera y muestra la vista previa pendiente (pruebas, capturas).
+func finish_preview() -> void:
+	_show_preview(_preview_job.finish())
+
+
+func _request_preview(road: MapData.Road) -> void:
+	var ground := MapData.new()
+	ground.size_m = map.size_m
+	ground.heights = map.heights.duplicate()
+	_preview_job.request(func() -> Array: return [road, RoadBuilder.build(ground, road, [], null, [], true)])
+	set_process(true)
+
+
+func _clear_preview() -> void:
 	if _preview == null:
 		_preview = MeshInstance3D.new()
 		_preview.name = "Preview"
@@ -597,26 +661,33 @@ func preview(template: MapData.Road, points: PackedVector2Array) -> void:
 		add_child(_preview)
 	for child in _preview.get_children():
 		child.queue_free()
-	if points.size() < 2 or map == null:
-		_preview.visible = false
+
+
+## `built`: [camino, RoadBuilder.Result] o null (nada nuevo).
+func _show_preview(built: Variant) -> void:
+	if built == null:
 		return
-	var road := MapData.Road.new()
-	road.assign(template)
-	road.points = points
-	if road.is_trench():
-		_preview.mesh = null
-		_preview.visible = true
-		_preview.add_child(TrenchBand.build(map, points))
-		return
-	var result := RoadBuilder.build(map, road, [], null, [], true)
-	_preview.mesh = null
+	var road: MapData.Road = built[0]
+	_clear_preview()
 	_preview.visible = true
-	for segment in result.segments:
+	for segment in (built[1] as RoadBuilder.Result).segments:
 		var piece := MeshInstance3D.new()
 		piece.mesh = segment.mesh
 		_apply_materials(piece, road, segment, _shared_material(road))
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_preview.add_child(piece)
+	if _preview_hides.is_empty():
+		return
+	var real: Node3D = _nodes.get(_preview_hides)
+	if real != null:
+		real.visible = false
+	for k in joins.size():
+		if _joins_node == null or not (joins[k].through.road_id == _preview_hides or joins[k].joining.road_id == _preview_hides):
+			continue
+		for part: String in ["Join%d" % k, "JoinShoulder%d" % k]:
+			var piece := _joins_node.get_node_or_null(part) as Node3D
+			if piece != null:
+				piece.visible = false
 
 
 ## JUG-146: una explosión hizo un cráter de `radius` m en `point`: rompe los caminos que toca.

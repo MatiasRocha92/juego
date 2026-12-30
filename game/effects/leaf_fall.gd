@@ -9,13 +9,22 @@ const MAX_LEAVES: int = 9000
 const SHADER: Shader = preload("res://game/effects/leaf_fall.gdshader")
 const DRAG: float = 2.2
 const SINK: float = 1.3
-const REST_SECONDS: float = 120.0
+## JUG-331: en el suelo (antes 120 s desde que salían). La misma en native/src/leaf_sim.cpp.
+const REST_SECONDS: float = 12.0
+const FADE_SECONDS: float = 4.0
+## Lo más que tarda en caer una hoja, con su demora en salir: antes no se vacía la lista.
+const LONGEST_FALL: float = 40.0
 ## JUG-284 (D546): si el suelo bajo una hoja cambia más de esto (m), vuelve a caer; se revisa cada SETTLE_EVERY s.
 const SETTLE_MIN: float = 0.04
 const SETTLE_EVERY: float = 0.25
 
 ## Alto del suelo en un punto: func(Vector3) -> float.
 var ground: Callable = Callable()
+## JUG-330: el suelo para el C++: func() -> GroundSampler listo (TrenchService.sampler). Sin él, todo se calcula acá.
+var native_ground: Callable = Callable()
+var _sim: RefCounted
+## Con C++ se revisan más hojas por cuadro cuando cambia el suelo.
+const NATIVE_SETTLE: int = 3000
 var dropped: int = 0
 var _next: int = 0
 var _now: float = 0.0
@@ -33,7 +42,7 @@ var _changed: Array[AABB] = []
 var _rest := PackedVector3Array()
 var _settling: Array[AABB] = []
 var _settle_at: int = 0
-const SETTLE_PER_FRAME: int = 700
+const SETTLE_PER_FRAME: int = 400
 var _settle_in: float = 0.0
 
 
@@ -58,6 +67,7 @@ func _init() -> void:
 	_material.set_shader_parameter("drag", DRAG)
 	_material.set_shader_parameter("sink", SINK)
 	_material.set_shader_parameter("rest_seconds", REST_SECONDS)
+	_material.set_shader_parameter("fade_seconds", FADE_SECONDS)
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Las matrices llevan datos, no lugares: la caja se da a mano.
@@ -72,7 +82,7 @@ func _process(delta: float) -> void:
 		_settling.clear()
 		return
 	if not _settling.is_empty():
-		_settle(SETTLE_PER_FRAME)
+		_settle(int(SETTLE_PER_FRAME * SolidField.effort()))
 	elif not _changed.is_empty():
 		_settle_in -= delta
 		if _settle_in <= 0.0:
@@ -81,10 +91,43 @@ func _process(delta: float) -> void:
 			_settle_at = 0
 			_settle(SETTLE_PER_FRAME)
 	_material.set_shader_parameter("now", _now)
-	if _now - _last_birth > REST_SECONDS + 10.0:
+	if _now - _last_birth > LONGEST_FALL + REST_SECONDS + FADE_SECONDS:
 		visible = false
 		multimesh.visible_instance_count = 0
 		_next = 0
+		if _sim != null:
+			_sim.call(&"clear")
+			dropped = 0
+
+
+## El suelo para el C++, o null si esta tanda se calcula en el guion.
+func _sampler() -> RefCounted:
+	if not native_ground.is_valid() or (_sim == null and dropped > 0):
+		return null
+	var out: RefCounted = native_ground.call()
+	if out != null and _sim == null:
+		_sim = NativeCode.make(&"LeafSim")
+		_sim.call(&"setup", multimesh, MAX_LEAVES, randi())
+	return out
+
+
+## JUG-330: `count` hojas de la copa de un árbol (lo de VegetationBlast._drop). `crown`: abajo de la copa, alto y radio.
+## false: sin C++; que las suelte quien llama.
+func drop_crown(tree: Transform3D, origin: Vector3, reach: float, count: int, picks: int, crown: Vector3, kind: int, color: Color) -> bool:
+	var under := _sampler()
+	if under == null:
+		return false
+	_sim.call(&"drop_crown", tree, origin, reach, count, picks, crown, kind, color, _now, under)
+	under.call(&"end")
+	_after_drop()
+	return true
+
+
+func _after_drop() -> void:
+	_next = _sim.call(&"get_next")
+	dropped = _sim.call(&"get_dropped")
+	_last_birth = _sim.call(&"get_last_birth")
+	visible = true
 
 
 ## Alto (m) sobre el punto de salida a los `t` s: igual que en leaf_fall.gdshader.
@@ -110,6 +153,12 @@ static func fall_seconds(height: float, up_speed: float) -> float:
 ## Una hoja que sale de `from` a `speed` m/s dentro de `delay` s. kind: 0 ancha, 1 compuesta, 2 agujas.
 func drop(from: Vector3, speed: Vector3, delay: float, size: float, kind: int, color: Color, random: float) -> void:
 	var birth := _now + delay
+	var under := _sampler()
+	if under != null:
+		_sim.call(&"drop", from, speed, birth, size, kind, color, random, under)
+		under.call(&"end")
+		_after_drop()
+		return
 	_look[_next] = Vector3(size, random, kind)
 	_launch(_next, from, speed, birth)
 	multimesh.set_instance_color(_next, color)
@@ -131,6 +180,8 @@ func ground_changed(box: AABB) -> void:
 
 ## Dónde está (o estará) apoyada la hoja `i`.
 func rest_point(i: int) -> Vector3:
+	if _sim != null:
+		return _sim.call(&"rest_point", i)
 	return _rest[i]
 
 
@@ -144,7 +195,11 @@ func _launch(i: int, from: Vector3, speed: Vector3, birth: float) -> void:
 	var floor_y := 0.0
 	var high := 0.0
 	for turn in 2:
-		floor_y = _floor_at(landing)
+		var under := _floor_at(landing)
+		# JUG-328: en suelo parejo la segunda vuelta da lo mismo.
+		if turn == 1 and absf(under - floor_y) < 0.02:
+			break
+		floor_y = under
 		high = fall_seconds(from.y - floor_y, speed.y)
 		landing = from + speed * _glide(high)
 	_from[i] = from
@@ -162,6 +217,16 @@ func _floor_at(point: Vector3) -> float:
 
 ## Revisa hasta `most` hojas de la vuelta en marcha.
 func _settle(most: int) -> void:
+	if _sim != null:
+		var under := _sampler()
+		if under == null:
+			return
+		var at: int = _sim.call(&"settle", _settling, _settle_at, NATIVE_SETTLE, _now, under)
+		under.call(&"end")
+		_settle_at = maxi(at, 0)
+		if at < 0:
+			_settling = []
+		return
 	var boxes := _settling
 	var first := _settle_at
 	var last := mini(first + most, multimesh.visible_instance_count)
@@ -170,7 +235,7 @@ func _settle(most: int) -> void:
 		_settling = []
 	for i in range(first, last):
 		var age := _now - _birth[i]
-		if age > REST_SECONDS:
+		if age > _high[i] + REST_SECONDS:
 			continue
 		var at := rest_point(i)
 		var inside := false

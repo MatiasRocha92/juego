@@ -797,7 +797,7 @@ func _check_styles() -> void:
 	var straight := 0
 	for i in fluid._emitters.size():
 		var e: PackedFloat32Array = fluid._emitters[i]
-		if e.size() > 13:
+		if e.size() > 14:
 			plumes += 1
 			var climb := Vector3(e[3], e[4], e[5]).normalized().y
 			straight += 1 if climb > cos(0.09) else 0
@@ -877,5 +877,61 @@ func _check_styles() -> void:
 		pulled, lifted])
 	back.free()
 	front.free()
+	_check_smoke_budget()
 	parent.queue_free()
 	await tree.process_frame
+
+
+## JUG-326 (D640): el humo no va en cámara lenta con muchas nubes: tope por tiempo, primero lo nuevo, paso largo en lo quieto
+## y vida según la carga.
+func _check_smoke_budget() -> void:
+	check(SmokeVolumes.frame_steps(1.0 / 120.0) == 3 and SmokeVolumes.frame_steps(1.0 / 60.0) == 5 and SmokeVolumes.frame_steps(0.2) == 8,
+		"JUG-326: el tope de pasos del humo sigue al tiempo del cuadro (3 a 120 cuadros/s, 5 a 60, como mucho 8)")
+	var manager := SmokeVolumes.new()
+	for i in 10:
+		var v := SmokeFluid.new()
+		v.active = true
+		v._accumulator = 0.03
+		# Las cuatro últimas acaban de recibir una explosión; las demás, quietas y más atrasadas.
+		v.quiet = 10.0 if i < 6 else 0.1
+		v._choose_step()
+		if i < 6:
+			v._accumulator = 0.12
+		manager.volumes.append(v)
+	manager._share_steps(1.0 / 30.0)
+	var total := 0
+	var fresh := 0
+	for i in 10:
+		total += manager.volumes[i].granted
+		fresh += mini(manager.volumes[i].granted, 1) if i >= 6 else 0
+	check(total == SmokeVolumes.MAX_FRAME_STEPS and fresh == 4, "JUG-326: con diez nubes las nuevas dan su paso primero (%d de 4; %d pasos en total)" % [fresh, total])
+	var still := manager.volumes[0]
+	var calm_due := still.step_seconds == SmokeFluid.CALM_STEP_SECONDS
+	still.add_body(Vector3.ZERO, Vector3.UP, 0.5, Vector3(1.5, 0, 0))
+	still._choose_step()
+	var stirred := still.step_seconds == SmokeFluid.STEP_SECONDS
+	still.clear_bodies()
+	still._choose_step()
+	var again := still.step_seconds == SmokeFluid.CALM_STEP_SECONDS
+	still.add_earth_puff(Vector3.ZERO, 0.2)
+	still._choose_step()
+	var crumbs := still.step_seconds == SmokeFluid.CALM_STEP_SECONDS
+	still.add_hot_smoke(Vector3.ZERO, 1.0, 0.5, 0.5, 2.0, Vector3.UP)
+	still._choose_step()
+	check(calm_due and stirred and again and crumbs and still.step_seconds == SmokeFluid.STEP_SECONDS,
+		"JUG-326: la nube quieta usa el paso largo; un cuerpo que se mueve o humo nuevo la vuelven al corto y un terrón no")
+	var small := SmokeFluid.new()
+	small.place(Vector3.ZERO)
+	small.add_blast(Vector3.ZERO, 0.04, [] as Array[Vector3])
+	var small_life := small.left()
+	small.add_blast(Vector3.ZERO, 10.8, [] as Array[Vector3])
+	var big_life := small.left()
+	small.age = 10.0
+	small.add_blast(Vector3.ZERO, 0.04, [] as Array[Vector3])
+	check(small_life < 15.0 and big_life == SmokeFluid.BLAST_LIFE_SECONDS and small.left() == SmokeFluid.BLAST_LIFE_SECONDS - 10.0,
+		"JUG-326: una carga chica deja una nube corta (%.0f s), la de 155 mm la entera (%.0f s) y otra chica encima no la acorta (%.0f s)" % [
+		small_life, big_life, small.left()])
+	small.free()
+	for v in manager.volumes:
+		v.free()
+	manager.free()

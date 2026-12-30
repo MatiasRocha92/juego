@@ -93,12 +93,14 @@ func tiles_in(box: AABB) -> Array[int]:
 
 
 func mark_dirty(box: AABB) -> void:
+	restart_gather()
 	for k in tiles_in(box):
 		_dirty[k] = true
 
 
 ## Las teselas que aún no tienen malla (lo que falta del horneado inicial por partes).
 func mark_missing() -> void:
+	restart_gather()
 	for k in _boxes.size():
 		if meshes[k] == null:
 			_dirty[k] = true
@@ -110,6 +112,7 @@ func is_complete() -> bool:
 
 
 func mark_all_dirty() -> void:
+	restart_gather()
 	for k in _boxes.size():
 		_dirty[k] = true
 
@@ -203,24 +206,140 @@ func free_regions() -> void:
 ## Geometría de todo lo que no es terreno, hijo por hijo del nodo raíz, con su caja (para dar a cada
 ## tesela solo lo que la toca). Del terreno, solo sus parches junto a las paredes de las casas.
 func _parse_objects() -> Array[Dictionary]:
-	var list: Array[Dictionary] = []
-	var nodes: Array[Node] = []
-	var used := {}
-	for child in root.get_children():
-		if child == terrain:
-			for part in terrain.get_children():
-				if part is StaticBody3D and not _add_loose_earth(part, list, used):
-					nodes.append(part)
-		elif not (child.has_meta(LOOSE_EARTH_META) and _add_loose_earth(child, list, used)):
-			nodes.append(child)
-	_earth_cache = used
-	for node in nodes:
+	while not gather(1 << 30):
+		pass
+	_gathering = false
+	_gather_restarts = 0
+	var list := _gathered
+	_gathered = []
+	return list
+
+
+## JUG-330: lee la geometría de a poco (hasta `budget_usec` por llamada), para que lanzar un horneado con casas y árboles no
+## trabe un cuadro (21 ms). True: ya está todo; lo usa el próximo `start`. Lo que cambie mientras tanto ensucia sus teselas.
+var _gathering: bool = false
+## Un mapa chico, sin teselas: se lee también el terreno entero (`setup_whole` y `bake_whole`).
+var whole: bool = false
+var _gather_nodes: Array[Node] = []
+var _gathered: Array[Dictionary] = []
+
+
+## Algo cambió con la lectura empezada: lo leído puede ser viejo y se empieza de nuevo. A la tercera, se lee de una vez.
+var _gather_restarts: int = 0
+
+
+func restart_gather() -> void:
+	if _gathering:
+		_gathering = false
+		_gather_nodes.clear()
+		_gather_restarts += 1
+
+
+func setup_whole(map_terrain: MapTerrain, source_root: Node3D, navigation_mesh: NavigationMesh) -> void:
+	whole = true
+	terrain = map_terrain
+	root = source_root
+	template = navigation_mesh
+
+
+## Hornea en otro hilo una malla con todo lo leído; `poll_whole` la entrega al terminar.
+var _whole_task: int = -1
+var _whole_mesh: NavigationMesh
+
+
+func bake_whole() -> void:
+	var source := NavigationMeshSourceGeometryData3D.new()
+	for entry in _parse_objects():
+		source.merge(entry["source"])
+	_whole_mesh = template.duplicate() as NavigationMesh
+	_whole_task = WorkerThreadPool.add_task(NavigationServer3D.bake_from_source_geometry_data.bind(_whole_mesh, source), false, "NavWhole")
+
+
+## La malla nueva cuando está; null si todavía no (o no hay nada en marcha).
+func poll_whole() -> NavigationMesh:
+	if _whole_task < 0 or not WorkerThreadPool.is_task_completed(_whole_task):
+		return null
+	finish_whole()
+	return _whole_mesh
+
+
+## Espera al hilo (también al salir de la partida).
+func finish_whole() -> void:
+	if _whole_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_whole_task)
+		_whole_task = -1
+
+
+func is_whole_baking() -> bool:
+	return _whole_task >= 0
+
+
+func gather(budget_usec: int) -> bool:
+	var began := Time.get_ticks_usec()
+	if _gather_restarts >= 3:
+		budget_usec = 1 << 30
+	if not _gathering:
+		_gathering = true
+		_gathered = []
+		_gather_nodes = _list_objects(_gathered)
+	while not _gather_nodes.is_empty():
+		if Time.get_ticks_usec() - began > budget_usec:
+			return false
+		var node: Variant = _gather_nodes.pop_back()
+		if not is_instance_valid(node) or not (node as Node).is_inside_tree():
+			continue
+		# Una carpeta (nodo sin forma propia): sus hijos, de a uno.
+		if (node as Node).get_class() == "Node3D" and (node as Node).get_child_count() > 1:
+			_gather_nodes.append_array((node as Node).get_children())
+			continue
 		var source := NavigationMeshSourceGeometryData3D.new()
 		NavigationServer3D.parse_source_geometry_data(template, source, node)
 		if not source.has_data() and source.get_projected_obstructions().is_empty():
 			continue
-		list.append({"source": source, "bounds": source.get_bounds()})
-	return list
+		if node is Node3D and not (node as Node3D).global_transform.is_equal_approx(Transform3D.IDENTITY):
+			_to_world(source, (node as Node3D).global_transform)
+		_gathered.append({"source": source, "bounds": source.get_bounds()})
+	return true
+
+
+## El servidor da la geometría en el marco del nodo que lee: la pasa al mundo.
+static func _to_world(source: NavigationMeshSourceGeometryData3D, xform: Transform3D) -> void:
+	source.set_vertices(_moved(source.get_vertices(), xform))
+	var solid := source.get_projected_obstructions()
+	source.clear_projected_obstructions()
+	for one: Dictionary in solid:
+		var flat: PackedFloat32Array = _moved(one["vertices"], xform)
+		var corners := PackedVector3Array()
+		for i in range(0, flat.size() - 2, 3):
+			corners.append(Vector3(flat[i], flat[i + 1], flat[i + 2]))
+		source.add_projected_obstruction(corners, float(one["elevation"]) + xform.origin.y, one["height"], one["carve"])
+
+
+static func _moved(points: PackedFloat32Array, xform: Transform3D) -> PackedFloat32Array:
+	var tools := NativeCode.make(&"BlastTools")
+	if tools != null:
+		return tools.call(&"move_points", points, xform)
+	for i in range(0, points.size() - 2, 3):
+		var at := xform * Vector3(points[i], points[i + 1], points[i + 2])
+		points[i] = at.x
+		points[i + 1] = at.y
+		points[i + 2] = at.z
+	return points
+
+
+## Los nodos que tiene que leer el servidor; los de tierra suelta van directo a `list`.
+func _list_objects(list: Array[Dictionary]) -> Array[Node]:
+	var nodes: Array[Node] = []
+	var used := {}
+	for child in root.get_children():
+		if child == terrain and not whole:
+			for part in terrain.get_children():
+				if part is StaticBody3D and not _add_loose_earth(part, list, used):
+					nodes.append(part)
+		elif child == terrain or not (child.has_meta(LOOSE_EARTH_META) and _add_loose_earth(child, list, used)):
+			nodes.append(child)
+	_earth_cache = used
+	return nodes
 
 
 ## JUG-319: cuerpo hecho solo de mallas de colisión que cambian cambiando de forma (los trozos de las trincheras, los parches del

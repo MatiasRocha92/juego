@@ -1,0 +1,7 @@
+import os
+
+env = SConscript(os.path.join(ARGUMENTS.pop("godot_cpp"), "SConstruct"))
+env.Append(CPPPATH=["src/"])
+env.VariantDir(ARGUMENTS.get("out", "build"), "src", duplicate=0)
+library = env.SharedLibrary("#../game/native/juego_native.dll", Glob(ARGUMENTS.get("out", "build") + "/*.cpp"))
+Default(library)

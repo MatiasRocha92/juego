@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## JUG-297: capturas del HUD BMIS en una partida con caminos, casas, árboles y lomas. Uso:
-##   Godot --resolution 1920x1080 --fixed-fps 60 --path . --script res://tools/capture_bmis_hud.gd -- <carpeta> [prefijo]
+##   Godot --resolution 1920x1080 --fixed-fps 60 --path . --script res://tools/capture_bmis_hud.gd -- <carpeta> [prefijo] [tamaño 0–100]
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
 
@@ -45,6 +45,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	_out = args[0] if not args.is_empty() else OS.get_user_data_dir()
 	_prefix = args[1] if args.size() > 1 else ""
+	if args.size() > 2:
+		HudSettings.shared().set_size_percent(int(args[2]))
 	DirAccess.make_dir_recursive_absolute(_out)
 	MapLab.pending_map = build_map()
 	var lab: MapLab = PLAY_SCENE.instantiate()

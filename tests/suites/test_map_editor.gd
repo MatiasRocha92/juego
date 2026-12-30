@@ -297,7 +297,7 @@ func _check_overview() -> void:
 		ok = ok and good
 		results.append("%d m: rueda hasta %.0f m %s (%d pasos), esquinas en la zona libre %s, plano lejano %.0f m > %.0f m, %.1f° de inclinación, sombras apagadas %s, sin pasto %s, vuelve %s" % [
 			size, cam.max_distance, wheel_max, wheel_steps, inside, far, reach, pitch, shadows_off, no_grass, back])
-	# La cámara de la partida: igual que antes (máximo 75 m, 60° y el paso de rueda de siempre).
+	# La cámara sin configurar: máximo 75 m, 60° y el paso de rueda de siempre (la partida pone 250 m, JUG-324).
 	var game_camera: TacticalCamera = TacticalCamera.new()
 	var game_cam := Camera3D.new()
 	game_cam.name = "Camera"

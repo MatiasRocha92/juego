@@ -703,6 +703,13 @@ func _compute_aim_targets() -> void:
 	state.gun_pitch_target = clamp_pitch(state.gun_pitch_wanted, yaw)
 
 
+const STILL_SPEED: float = 0.02
+const STILL_EVERY: int = 4
+var _still_distance := PackedFloat32Array()
+var _still_tick: int = 0
+var _still_cast: float = 0.0
+
+
 func _step_running_gear(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var xf := global_transform
@@ -733,9 +740,20 @@ func _step_running_gear(delta: float) -> void:
 	compressions.resize(count)
 	contacts.resize(count)
 	# 1) Dónde apoya cada rueda (barrido de esfera, con un segundo barrido corto para precisión).
+	# JUG-328: quieto, cada rueda se vuelve a barrer uno de cada STILL_EVERY pasos (por si cambia el suelo). Con ruedas rotas
+	# no: el casco se va acomodando y el barrido empieza más arriba (la distancia guardada no sirve).
+	var still := not worn_tires and wheel_wreck == null and _still_cast == cast_length \
+		and lv.length_squared() < STILL_SPEED * STILL_SPEED and av.length_squared() < STILL_SPEED * STILL_SPEED \
+		and state.throttle == 0.0 and state.steer == 0.0 and _still_distance.size() == count
+	_still_distance.resize(count)
+	_still_cast = cast_length
+	_still_tick += 1
 	for i in count:
 		var top := xf * (road_wheels[i].center + Vector3.UP * cast_length)
-		var distance := _sweep(space, top, up, cast_length)
+		var distance := _still_distance[i]
+		if not still or (_still_tick + i) % STILL_EVERY == 0:
+			distance = _sweep(space, top, up, cast_length)
+			_still_distance[i] = distance
 		# JUG-256: sin cinta la rueda apoya directo y se hunde: ese lado baja (queda inclinado).
 		if state.track_broken[road_track[i]]:
 			distance += rig.track_thickness + definition.broken_track_sink
@@ -1098,10 +1116,16 @@ func _place_turret_body(delta: float) -> void:
 	if wheel_body != null and wheel_body.is_inside_tree():
 		if tires != null and tires.any_damaged:
 			_fit_wheel_body()
-		wheel_body.global_transform = predicted_transform(delta)
+		_move_body(wheel_body, predicted_transform(delta))
 	if turret_body == null or not turret_body.is_inside_tree():
 		return
-	turret_body.global_transform = predicted_transform(delta) * Transform3D(Basis(Vector3.UP, state.turret_yaw), rig.turret_pivot)
+	_move_body(turret_body, predicted_transform(delta) * Transform3D(Basis(Vector3.UP, state.turret_yaw), rig.turret_pivot))
+
+
+## JUG-330: solo si cambió de sitio (moverlo rehace su lugar en la física aunque quede donde estaba).
+static func _move_body(body: Node3D, to: Transform3D) -> void:
+	if not body.global_transform.is_equal_approx(to):
+		body.global_transform = to
 
 
 func _add_box_collider(center: Vector3, size: Vector3) -> void:
@@ -1427,6 +1451,10 @@ func _update_visuals(delta: float) -> void:
 		gun_node.transform = gun_node.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, recoil * _spin_sign))
 	if _grenade_node != null:
 		_grenade_node.transform = _grenade_rest * Transform3D(Basis(Vector3.RIGHT, grenades.mount_pitch), Vector3.ZERO)
+	if ramp != null:
+		_update_ramp()
+	if _gear_is_still():
+		return
 	var travel := definition.suspension_travel
 	for i in road_wheels.size():
 		_road_centers_y[i] = road_wheels[i].center.y + minf(state.wheel_compression[i], travel)
@@ -1459,13 +1487,41 @@ func _update_visuals(delta: float) -> void:
 	for track in belts.size():
 		if not state.track_broken[track]:
 			belts[track].update_links(_road_centers_y, state.track_phase[track])
-	if ramp != null:
-		if _ramp_node == null:
-			(ramp as VehicleSideDoors).update_visual()
-			if _interior_node != null:
-				_interior_node.visible = not ramp.is_closed()
-			return
+
+
+## JUG-330: ruedas y orugas como la última vez que se dibujaron: quieto, sanas, la suspensión en el mismo lugar. Rehacer los
+## eslabones de las dos orugas en cada cuadro era casi todo el costo de dibujar un vehículo parado.
+const GEAR_STILL_M: float = 0.0005
+var _gear_shown := PackedFloat32Array()
+
+
+func _gear_is_still() -> bool:
+	var plain := wheel_wreck == null and (tires == null or not tires.any_damaged) and not state.track_broken[0] and not state.track_broken[1]
+	if not plain or absf(state.track_speed[0]) > 0.003 or absf(state.track_speed[1]) > 0.003:
+		_gear_shown.clear()
+		return false
+	var now := PackedFloat32Array(state.wheel_compression)
+	now.append(state.track_phase[0])
+	now.append(state.track_phase[1])
+	if wheeled_gear != null:
+		now.append_array(PackedFloat32Array(wheeled_gear.wheel_angles))
+	for belt in belts:
+		now.append(1.0 if belt.visible else 0.0)
+	var same := now.size() == _gear_shown.size()
+	for i in now.size():
+		if not same:
+			break
+		same = absf(now[i] - _gear_shown[i]) < GEAR_STILL_M
+	if not same:
+		_gear_shown = now
+	return same
+
+
+func _update_ramp() -> void:
+	if _ramp_node == null:
+		(ramp as VehicleSideDoors).update_visual()
+	else:
 		# El nodo de la rampa ya trae en reposo el ángulo de cerrada (rig): se le suma lo que bajó.
 		_ramp_node.transform = _ramp_rest * Transform3D(Basis(Vector3.RIGHT, (ramp.angle - rig.ramp_closed_angle) * _spin_sign), Vector3.ZERO)
-		if _interior_node != null:
-			_interior_node.visible = not ramp.is_closed()
+	if _interior_node != null:
+		_interior_node.visible = not ramp.is_closed()

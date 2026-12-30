@@ -9,17 +9,21 @@ extends MultiMeshInstance3D
 ## cuerpo de la trinchera (TrenchService).
 
 const MAX_PIECES: int = 1600
-const MAX_FLYING: int = 320
+const MAX_FLYING: int = 180
 const GRAVITY: float = 9.8
 ## Pendiente (alto / largo) desde la que una pieza sigue rodando.
 const ROLL_SLOPE: float = 0.55
 const MAX_SECONDS: float = 6.0
+const MAX_STEP_SECONDS: float = 0.05
 ## Fuera del derrumbe, una explosión sacude el borde hasta esta cantidad de veces su alcance.
 const SHAKE_REACH: float = 2.4
 const STRIDE: int = 16
 
 ## func(point: Vector3) -> float: el suelo, con el fondo de las trincheras (TrenchService.ground_height).
 var ground: Callable
+## JUG-330: el suelo para el C++: func() -> GroundSampler listo (TrenchService.sampler). Sin él, todo se calcula acá.
+var native_ground: Callable
+var _sim: RefCounted
 ## Cuántas piezas entraron rodando desde el borde.
 var fallen: int = 0
 
@@ -48,21 +52,46 @@ func _ready() -> void:
 	multimesh.visible_instance_count = 0
 
 
+## Las piezas viven en C++ o acá, según cómo empezó la primera.
+func _use_native() -> bool:
+	if _sim == null and _position.is_empty() and native_ground.is_valid():
+		var under: RefCounted = native_ground.call()
+		if under != null:
+			under.call(&"end")
+			_sim = NativeCode.make(&"LitterSim")
+			_sim.call(&"setup", multimesh, MAX_PIECES)
+	return _sim != null
+
+
+## Tamaño de la pieza `k` (0: quedó tapada).
+func size_of(k: int) -> float:
+	return _sim.call(&"size_of", k) if _sim != null else _size[k]
+
+
 func count() -> int:
+	if _sim != null:
+		return _sim.call(&"count")
 	return _position.size()
 
 
 func flying_count() -> int:
+	if _sim != null:
+		return _sim.call(&"flying_count")
 	return _flying.size()
 
 
 func position_of(k: int) -> Vector3:
+	if _sim != null:
+		return _sim.call(&"position_of", k)
 	return _position[k]
 
 
 ## Pieza nueva en `at` con `velocity`; se suelta a los `wait` segundos. Con todo lleno, reemplaza la más vieja.
 func add(at: Vector3, velocity: Vector3, size: float, color: Color, wait: float = 0.0) -> void:
-	if _flying.size() >= MAX_FLYING:
+	if flying_count() >= MAX_FLYING:
+		return
+	if _use_native():
+		_sim.call(&"add", at, velocity, size, color, Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU), wait, false)
 		return
 	var k := _position.size()
 	if k < MAX_PIECES:
@@ -120,6 +149,11 @@ func keep(at: Vector3, size: float, color: Color, open_ground: float) -> bool:
 
 ## La tierra cambió en `box`: lo que quedó en el aire vuelve a caer; lo que quedó hundido sube si asoma o desaparece tapado.
 func ground_changed(box: AABB) -> void:
+	if _sim != null:
+		var under: RefCounted = native_ground.call()
+		_sim.call(&"ground_changed", box, under)
+		under.call(&"end")
+		return
 	for k in _position.size():
 		if _age[k] != INF or _size[k] <= 0.0 or not box.has_point(_position[k]):
 			continue
@@ -137,10 +171,20 @@ func ground_changed(box: AABB) -> void:
 			_write(k)
 
 
-func _physics_process(delta: float) -> void:
+## JUG-328: por cuadro dibujado y no por paso de física: con cuadros lentos se repetía hasta ocho veces sin que se viera.
+func _process(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var step := minf(delta, MAX_STEP_SECONDS)
+	if _sim != null:
+		if flying_count() > 0:
+			var under: RefCounted = native_ground.call()
+			_sim.call(&"step", step, under)
+			under.call(&"end")
+		return
 	var n := 0
 	while n < _flying.size():
-		if _step(_flying[n], delta):
+		if _step(_flying[n], step):
 			n += 1
 		else:
 			_flying[n] = _flying[-1]
@@ -204,6 +248,8 @@ func _write(k: int) -> void:
 
 ## Lo quieto, para el campo guardado: x, y, z, tamaño, r, g, b, giro x, y, z por pieza.
 func capture() -> Array:
+	if _sim != null:
+		return _sim.call(&"capture")
 	var out: Array = []
 	for k in _position.size():
 		if _age[k] == INF and _size[k] > 0.0:
@@ -222,7 +268,11 @@ func restore(data: Variant) -> void:
 	for i in range(0, mini(list.size(), MAX_PIECES * 10) - 9, 10):
 		var at := Vector3(float(list[i]), float(list[i + 1]), float(list[i + 2]))
 		var size := clampf(float(list[i + 3]), 0.0, 1.0)
-		if not at.is_finite() or size <= 0.0 or _position.size() >= MAX_PIECES:
+		if not at.is_finite() or size <= 0.0 or count() >= MAX_PIECES:
+			continue
+		if _use_native():
+			_sim.call(&"add", at, Vector3.ZERO, size, Color(float(list[i + 4]), float(list[i + 5]), float(list[i + 6])),
+				Vector3(float(list[i + 7]), float(list[i + 8]), float(list[i + 9])), 0.0, true)
 			continue
 		_position.append(at)
 		_velocity.append(Vector3.ZERO)

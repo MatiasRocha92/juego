@@ -22,7 +22,7 @@ extends Node
 ## vacía). Los soldados no montan todavía: sus órdenes siguen iguales.
 
 const ISSUER_ID: String = "player"
-const RAY_LENGTH: float = 500.0
+const RAY_LENGTH: float = 2000.0
 const WORLD_LAYER_MASK: int = 1
 ## Radio en pantalla alrededor de un cuerpo en el suelo que cuenta como clic sobre él: al
 ## menos esto, o lo que mide en pantalla LYING_PICK_RADIUS_M (de cerca, el cuerpo entero).

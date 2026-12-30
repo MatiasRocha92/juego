@@ -143,6 +143,9 @@ var _cover_serial: int = 0
 ## Casillas de GRID_CELL m -> [{grid, body}] para buscar el suelo de un punto sin mirar todas las trincheras.
 var _grid_cells: Dictionary = {}
 var _grids_stale: bool = true
+## JUG-330: las mismas alturas para el código en C++.
+var _sampler: RefCounted
+var _sampler_stale: bool = true
 var _serial: int = 0
 static var _shared_material: ShaderMaterial
 var _plan_material: StandardMaterial3D
@@ -366,6 +369,7 @@ func _drop_part(trench: Trench, index: int) -> void:
 	_parts.erase(key)
 	_bodies.erase(key)
 	_grids_stale = true
+	_sampler_stale = true
 	var body: StaticBody3D = part["body"]
 	body.get_parent().remove_child(body)
 	body.queue_free()
@@ -437,6 +441,24 @@ func _grids_at(point: Vector3) -> Array:
 						_grid_cells[cell] = []
 					(_grid_cells[cell] as Array).append([grid, body])
 	return _grid_cells.get(Vector2i(floori(point.x / GRID_CELL), floori(point.z / GRID_CELL)), [])
+
+
+## JUG-330: el suelo de `ground_height` y `exact_height` para el código en C++, listo para usarse ya (quien lo pide llama a
+## `end` al terminar). null sin la extensión.
+func sampler(map: MapData) -> RefCounted:
+	if _sampler == null:
+		_sampler = NativeCode.make(&"GroundSampler")
+		_sampler_stale = true
+	if _sampler == null or not NativeCode.enabled:
+		return null
+	if _sampler_stale:
+		_sampler_stale = false
+		var grids: Array = []
+		for body: StaticBody3D in _bodies.values():
+			grids.append(body.get_meta(SolidField.HEIGHTS_META, {}))
+		_sampler.call(&"set_grids", grids)
+	_sampler.call(&"begin", map.heights, map.size_m, get_viewport().find_world_3d().direct_space_state if is_inside_tree() else null)
+	return _sampler
 
 
 ## Suelo en `point`: el terreno, o el fondo de una trinchera si es más bajo.
@@ -566,6 +588,9 @@ func _physics_process(_delta: float) -> void:
 	_advance_batch(false)
 	_drain_queue(APPLY_BUDGET_USEC)
 	if _dirty.is_empty() or not _batch.is_empty():
+		# JUG-328: ya empezó. Un mapa sin trincheras cavadas nunca lo apagaba y el primer derrumbe se ponía entero en un paso (40 ms).
+		if _batch.is_empty() and _queue.is_empty():
+			_boot = false
 		return
 	for trench: Trench in _dirty.keys():
 		if trenches.has(trench) and not trench.has_sections():
@@ -762,6 +787,7 @@ func _apply_physics(trench: Trench, index: int, result: Dictionary) -> void:
 	# JUG-177 (D392): lo sólido para el humo y la onda, como rejilla de alturas (SolidField).
 	body.set_meta(SolidField.HEIGHTS_META, result["grid"])
 	_grids_stale = true
+	_sampler_stale = true
 	if solids != null:
 		solids.register_heights(body)
 	var shape := ConcavePolygonShape3D.new()

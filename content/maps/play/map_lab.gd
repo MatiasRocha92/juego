@@ -193,6 +193,9 @@ func _build_world() -> void:
 	# JUG-102 (D291): el terreno no asoma dentro de las casas (antes del horneado).
 	terrain.set_cutouts(MapObjectBuilder.cutouts(map))
 	tactical_camera.bounds_half_extent = map.half_size()
+	tactical_camera.ground_height = map.height_at
+	tactical_camera.max_distance = TacticalCamera.BATTLE_MAX_DISTANCE
+	tactical_camera.sun = $World/Sun
 
 
 func _spawn_plan() -> Array[Dictionary]:
@@ -291,6 +294,7 @@ func _start_battle() -> void:
 	$Services.add_child(grass_trample)
 	leaf_fall.name = "LeafFall"
 	leaf_fall.ground = func(point: Vector3) -> float: return trenches.exact_height(map, point)
+	leaf_fall.native_ground = func() -> RefCounted: return trenches.sampler(map)
 	terrain_ruts.changed.connect(func(area: Rect2i) -> void:
 		var corner := map.vertex_position(area.position.x, area.position.y)
 		leaf_fall.ground_changed(AABB(corner, Vector3(area.size.x, 0.0, area.size.y) * MapData.CELL_M)))
@@ -402,6 +406,7 @@ func _start_battle() -> void:
 	trenches.setup(explosions, terrain, map, navigation_region, craters)
 	# JUG-319 (D633): lo que cae adentro.
 	trench_litter.ground = func(point: Vector3) -> float: return trenches.ground_height(map, point)
+	trench_litter.native_ground = func() -> RefCounted: return trenches.sampler(map)
 	$World.add_child(trench_litter)
 	trenches.litter = trench_litter
 	explosions.clod_rest = func(at: Vector3, size: float, color: Color) -> bool:
@@ -751,6 +756,8 @@ func _exit_tree() -> void:
 		nav_tiles.free_regions()
 	if _pair_tiles != null:
 		_pair_tiles.free_regions()
+	if _whole_nav != null:
+		_whole_nav.finish_whole()
 	super._exit_tree()
 	Engine.time_scale = 1.0
 	SmokeFluid.use_fine_grid(false)
@@ -835,7 +842,18 @@ func set_roofs_hidden(hidden: bool) -> void:
 
 ## JUG-105: tras un cráter, vuelve a hornear la navegación (en un hilo; si ya está horneando,
 ## espera a que acabe y repite).
+const NAV_GATHER_USEC: int = 1500
+## JUG-330: el rehorneado de un mapa sin teselas, con la lectura también repartida (de golpe eran 13 ms en el laboratorio).
+var _whole_nav: NavTiles
+
+
 func _update_navigation_rebake() -> void:
+	if _whole_nav != null:
+		var mesh := _whole_nav.poll_whole()
+		if mesh != null:
+			navigation_region.navigation_mesh = mesh
+			nav_rebakes += 1
+			navigation_region.bake_finished.emit()
 	if nav_tiles != null and nav_tiles.poll():
 		# Lo mismo que avisa el horneado de una región entera (coberturas generadas y pruebas).
 		navigation_region.bake_finished.emit()
@@ -846,27 +864,41 @@ func _update_navigation_rebake() -> void:
 		return
 	if _nav_rebake_in > 0:
 		_nav_rebake_in -= 1
+		# Volvió a cambiar algo: lo que se estaba leyendo ya no vale.
+		if _whole_nav != null:
+			_whole_nav.restart_gather()
 		return
 	if is_navigation_baking() or Engine.get_physics_frames() - _last_rebake_frame < NAV_REBAKE_MIN_GAP:
 		return
-	_last_rebake_frame = Engine.get_physics_frames()
-	_nav_rebake_in = -1
-	nav_rebakes += 1
-	var t0 := Time.get_ticks_usec()
+	# JUG-330: la geometría se lee en varios pasos antes de lanzarlo.
 	if nav_tiles != null:
 		# JUG-184: solo las teselas que tocan lo que cambió (si no se sabe qué, todas).
 		if not nav_tiles.has_dirty():
 			nav_tiles.mark_all_dirty()
+		if not nav_tiles.gather(NAV_GATHER_USEC):
+			return
+	else:
+		if _whole_nav == null:
+			_whole_nav = NavTiles.new()
+			_whole_nav.setup_whole(terrain, navigation_region, navigation_region.navigation_mesh)
+		if not _whole_nav.gather(NAV_GATHER_USEC):
+			return
+	_last_rebake_frame = Engine.get_physics_frames()
+	_nav_rebake_in = -1
+	if nav_tiles != null:
+		nav_rebakes += 1
+	var t0 := Time.get_ticks_usec()
+	if nav_tiles != null:
 		nav_tiles.start()
 	else:
-		navigation_region.bake_navigation_mesh(true)
+		_whole_nav.bake_whole()
 	# Medida (perfilado): lo que tarda el hilo principal en lanzar el horneado (lee la geometría).
 	last_bake_call_usec = Time.get_ticks_usec() - t0
 
 
 ## JUG-184: ¿hay un horneado de la navegación en curso (región entera o teselas)?
 func is_navigation_baking() -> bool:
-	return navigation_region.is_baking() or (nav_tiles != null and nav_tiles.is_baking())
+	return (_whole_nav != null and _whole_nav.is_whole_baking()) or navigation_region.is_baking() or (nav_tiles != null and nav_tiles.is_baking())
 
 
 func uses_nav_tiles() -> bool:

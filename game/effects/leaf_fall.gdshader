@@ -5,7 +5,8 @@ shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled, diffuse_burley;
 
 uniform float now = 0.0;
-uniform float rest_seconds = 120.0;
+uniform float rest_seconds = 12.0;
+uniform float fade_seconds = 4.0;
 uniform float drag = 2.2;
 uniform float sink = 1.3;
 
@@ -37,7 +38,7 @@ void vertex() {
 	if (t >= times.y) {
 		at.y = times.z;
 	}
-	float fade = 1.0 - smoothstep(rest_seconds, rest_seconds + 8.0, age);
+	float fade = 1.0 - smoothstep(rest_seconds, rest_seconds + fade_seconds, age - times.y);
 	vec3 spin = vec3(sin(t * 3.1 + seed) * 1.3 + t * 2.0 * fract(seed), seed + t * 1.4, cos(t * 2.3 + seed * 2.0) * 1.2) * left;
 	spin.y = seed + t * 1.4;
 	mat3 m = turn(spin + vec3(0.12 * sin(seed * 9.0), 0.0, 0.12 * cos(seed * 7.0)));

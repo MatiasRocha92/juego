@@ -645,7 +645,6 @@ func _return_map() -> void:
 func _place_map() -> void:
 	_map.position = _screen.position
 	_map.size = _screen.size
-	_map.dock_top = 0.0
 	_map.refresh_view()
 
 

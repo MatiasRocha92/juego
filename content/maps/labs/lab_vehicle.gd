@@ -871,11 +871,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _burst_held:
 			_burst_screen = motion.position
 		if _dragging:
-			if _is_rts_mode():
-				tactical.rotate_yaw(-motion.relative.x * 0.3)
-			else:
-				_orbit_yaw -= motion.relative.x * 0.006
-				_orbit_pitch = clampf(_orbit_pitch + motion.relative.y * 0.004, 0.05, 1.4)
+			_orbit_yaw -= motion.relative.x * 0.006
+			_orbit_pitch = clampf(_orbit_pitch + motion.relative.y * 0.004, 0.05, 1.4)
 		elif _left_down and (motion.position - _left_start).length() > CLICK_THRESHOLD_PX:
 			_rect_dragging = true
 			_drag_rect.visible = true
@@ -944,7 +941,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_mouse_button(button: InputEventMouseButton) -> void:
 	match button.button_index:
 		MOUSE_BUTTON_MIDDLE:
-			_dragging = button.pressed
+			# En la vista RTS gira e inclina la cámara táctica (JUG-323).
+			_dragging = button.pressed and not _is_rts_mode()
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			# La cámara táctica hace su propio zoom; la del laboratorio, el de la órbita.
 			if button.pressed and not _is_rts_mode():
@@ -1567,7 +1565,7 @@ func _build_hud() -> void:
 	keys.text = "\n".join(PackedStringArray([
 		"Clic izq. seleccionar (arrastrar: rectángulo; en el vacío: soltar) · clic der. ir (varios: en formación)",
 		"Mayús + clic der. punto de paso · Espacio detener · Alt o Ctrl + clic der. disparar al punto · F cadencia",
-		"WASD o flechas mover cámara · Q/E girar · rueda zoom · clic central arrastrar: girar · C cámara (libre / siguiendo / artillero)",
+		"WASD o flechas mover cámara · Q/E girar · rueda zoom · rueda apretada: girar e inclinar · C cámara (libre / siguiendo / artillero)",
 		"B bajar/subir la rampa trasera · M misil (después, clic derecho sobre el blanco, a 65 m o más) · G salva de humo · V humo de motor · T ruta/campo · X explosión en el mouse · 1/2/3 proyectil · L límites · F1 esta ayuda · Esc menú",
 			"Pruebas de impacto: I abre el panel; con el panel abierto, clic izq. sobre el vehículo dispara ahí (mantener: ráfaga)",
 		"Armas: 4 fusil · 5 12,7 · 6 25 HEI-T · 7 25 APDS-T · 8 30 mm · 9 RPG-7 PG-7VL · 0 RPG-7 PG-7V · Z o Alt + clic izq. disparar sin el panel",
@@ -1796,6 +1794,7 @@ func _build_tactical_camera() -> void:
 	tactical = TacticalCamera.new()
 	tactical.name = "TacticalCamera"
 	tactical.bounds_half_extent = GROUND_SIZE * 0.5 - 5.0
+	tactical.max_distance = TacticalCamera.BATTLE_MAX_DISTANCE
 	var tactical_camera := Camera3D.new()
 	tactical_camera.name = "Camera"
 	tactical_camera.far = 2000.0
@@ -1811,6 +1810,8 @@ func _place_camera() -> void:
 	if vehicle == null:
 		return
 	var rts := _is_rts_mode()
+	if tactical.input_enabled != rts:
+		tactical.input_enabled = rts
 	if tactical != null and tactical.camera.current != rts:
 		if rts:
 			tactical.camera.make_current()

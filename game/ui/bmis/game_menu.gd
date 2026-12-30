@@ -18,6 +18,9 @@ var _tools_check := CheckButton.new()
 var _data_check := CheckButton.new()
 var _glitch_check := CheckButton.new()
 var _gore_check := CheckButton.new()
+var _perf_check := CheckButton.new()
+var _size_slider := HSlider.new()
+var _size_value := Label.new()
 var _font_ids: Array[String] = []
 var _was_paused: bool = false
 
@@ -186,6 +189,7 @@ func _build_interface() -> Control:
 	var box := VBoxContainer.new()
 	box.name = "Interfaz"
 	box.add_theme_constant_override("separation", 10)
+	box.add_child(_build_size_row())
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = "Tipo de letra"
@@ -217,8 +221,41 @@ func _build_interface() -> Control:
 	_setup_check(box, _data_check, "DataCheck", "Datos completos de los elegidos (panel de texto)", settings.set_show_full_data)
 	_setup_check(box, _glitch_check, "GlitchCheck", "Destellos y fallas de imagen en la mira al disparar", settings.set_sight_glitches)
 	_setup_check(box, _gore_check, "GoreCheck", "Contenido gráfico (F8)", func(on: bool) -> void: GoreSettings.set_enabled(on))
+	_setup_check(box, _perf_check, "PerfCheck", "Ventana de rendimiento (tecla a la izquierda del 1)", settings.set_show_performance)
 	_sync_interface()
 	return box
+
+
+## JUG-322: barra de 0 a 100 %, de a 20. El cambio se ve al momento detrás del menú.
+func _build_size_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var label := Label.new()
+	label.text = "Tamaño del HUD"
+	row.add_child(label)
+	_size_slider.name = "SizeSlider"
+	_size_slider.min_value = 0
+	_size_slider.max_value = 100
+	_size_slider.step = HudSettings.SIZE_STEP
+	@warning_ignore("integer_division")
+	_size_slider.tick_count = 100 / HudSettings.SIZE_STEP + 1
+	_size_slider.ticks_on_borders = true
+	_size_slider.focus_mode = Control.FOCUS_NONE
+	_size_slider.custom_minimum_size = Vector2(240, 24)
+	_size_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_size_slider.tooltip_text = "100 %: el tamaño completo. 0 %: el más chico, que tapa menos el campo"
+	for part: Array in [["slider", BmisTheme.GREY], ["grabber_area", BmisTheme.AMBER], ["grabber_area_highlight", BmisTheme.AMBER]]:
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(part[1], 0.6)
+		track.set_corner_radius_all(2)
+		track.content_margin_top = 2
+		track.content_margin_bottom = 2
+		_size_slider.add_theme_stylebox_override(part[0], track)
+	_size_slider.value_changed.connect(func(value: float) -> void: HudSettings.shared().set_size_percent(roundi(value)))
+	row.add_child(_size_slider)
+	_size_value.name = "SizeValue"
+	row.add_child(_size_value)
+	return row
 
 
 func _setup_check(box: Control, check: CheckButton, id: String, text: String, write: Callable) -> void:
@@ -232,10 +269,13 @@ func _setup_check(box: Control, check: CheckButton, id: String, text: String, wr
 func _sync_interface() -> void:
 	var settings := HudSettings.shared()
 	_font_option.select(_font_ids.find(settings.font_id))
+	_size_slider.set_value_no_signal(settings.size_percent)
+	_size_value.text = "%d %%" % settings.size_percent
 	_tools_check.set_pressed_no_signal(settings.show_tools)
 	_data_check.set_pressed_no_signal(settings.show_full_data)
 	_glitch_check.set_pressed_no_signal(settings.sight_glitches)
 	_gore_check.set_pressed_no_signal(GoreSettings.is_enabled())
+	_perf_check.set_pressed_no_signal(settings.show_performance)
 
 
 func _on_settings_changed() -> void:

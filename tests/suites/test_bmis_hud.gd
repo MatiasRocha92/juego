@@ -31,19 +31,16 @@ func run() -> void:
 	await _check_vehicle()
 	await _check_dock_blocks_clicks()
 	await _check_keys_and_menu()
+	await _check_modules_and_size()
 	_check_font()
+	await _check_performance()
 	await _h.close_lab()
 	await _h.dispose()
 	check(not tree.paused, "cerrar la partida no deja el juego en pausa")
 
 
 func _check_layout() -> void:
-	var screen := Rect2(Vector2.ZERO, Vector2(LabHarness.VIEWPORT_SIZE))
 	check(_hud != null and _hud.is_visible_in_tree(), "la partida arma el HUD BMIS")
-	for part: Control in [_hud.monitor, _hud.unit_panel, _hud.matrix]:
-		check(screen.grow(1.0).encloses(part.get_global_rect()), "%s entra en la pantalla (%s)" % [part.name, part.get_global_rect()])
-	check(not _hud.monitor.get_global_rect().intersects(_hud.unit_panel.get_global_rect())
-		and not _hud.unit_panel.get_global_rect().intersects(_hud.matrix.get_global_rect()), "los tres módulos no se pisan")
 	check(not _lab.minimap.visible and not _lab.squad_panel.visible and not (_lab.hud.get_node("Panel") as Control).visible,
 		"lo del HUD anterior queda escondido")
 	check(_hud.monitor.keys["Map"].lit and _hud.monitor.keys["Gunner"].disabled and _hud.monitor.keys["Drone"].disabled,
@@ -79,6 +76,10 @@ func _check_map() -> void:
 	await _click(map.get_global_rect().position + map.world_to_map(Vector3(20, 0, 25)))
 	var pivot := _lab.tactical_camera.position
 	check(Vector2(pivot.x, pivot.z).distance_to(Vector2(20, 25)) < 0.5, "clic en el mapa: la cámara va ahí (%s)" % pivot)
+	var cam := _lab.tactical_camera
+	cam.zoom(-100)
+	check(is_equal_approx(cam.distance, TacticalCamera.BATTLE_MAX_DISTANCE) and cam.sun.directional_shadow_max_distance > cam.distance, "la partida se aleja hasta %.0f m, con sombras" % cam.distance)
+	cam.distance = TacticalCamera.DEFAULT_DISTANCE
 	_press(_hud.monitor.keys["Back"])
 	check(is_equal_approx(_hud.state.map_zoom(), 1.0), "RETORNO: vuelve al mapa entero")
 	check(_lab.tactical_camera.camera.unproject_position(pivot).y < LabHarness.VIEWPORT_SIZE.y * 0.42, "el centro de la cámara queda por encima de la consola")
@@ -186,11 +187,12 @@ func _check_vehicle() -> void:
 
 
 func _check_dock_blocks_clicks() -> void:
-	# Un clic en la chapa de la consola no llega al campo (soltaría la selección).
+	# Un clic en el marco de un módulo no llega al campo (soltaría la selección).
 	var picked := _lab.selection.selected_vehicles().size()
-	await _click(_hud.dock.get_global_rect().end - Vector2(6, 6))
+	await _frames(20)
+	await _click(_hud.matrix.get_global_rect().end - Vector2(6, 6))
 	await _frames(3)
-	check(picked == 1 and _lab.selection.selected_vehicles().size() == 1, "un clic en la consola no toca la selección")
+	check(picked == 1 and _lab.selection.selected_vehicles().size() == 1, "un clic en un módulo no toca la selección")
 
 
 func _check_keys_and_menu() -> void:
@@ -223,6 +225,50 @@ func _check_keys_and_menu() -> void:
 	check(HudSettings.shared().show_tools and (_lab.get_node("FieldToolsLayer/FieldTools") as Control).visible, "PRUEBAS muestra el panel de pruebas")
 	_hud.tools_button.button_pressed = false
 	check(not (_lab.get_node("FieldToolsLayer/FieldTools") as Control).visible, "y lo esconde")
+
+
+## JUG-322: sin selección queda solo el monitor, el campo se toca entre los módulos y la barra cambia el tamaño.
+func _check_modules_and_size() -> void:
+	_lab.selection.clear_selection()
+	await _frames(20)
+	check(_hud.monitor.is_visible_in_tree() and not _hud.unit_panel.visible and not _hud.matrix.visible and _hud.squads_button.visible,
+		"sin selección: solo el monitor y el botón de escuadrones")
+	_press(_hud.squads_button)
+	await _frames(20)
+	check(_hud.matrix.visible and _hud.matrix.page == BmisActionMatrix.SQUADS and not _hud.squads_button.visible, "ESCUADRONES abre su página sin nada elegido")
+	_press(_hud.matrix.keys["squads_back"])
+	await _frames(20)
+	check(not _hud.matrix.visible and _hud.squads_button.visible, "< BACK la vuelve a esconder")
+	_lab.selection.select_squad(_lab.squads.squad_of(_lab.player_units[0].entity_id), false)
+	await _frames(20)
+	check(_hud.unit_panel.visible and _hud.matrix.visible, "al elegir, suben los dos módulos")
+	var settings := HudSettings.shared()
+	var slider := _lab.game_menu.find_child("SizeSlider", true, false) as HSlider
+	var full := _hud.matrix.size
+	var full_monitor := _hud.monitor.size
+	for step in range(100, -1, -20):
+		slider.value = step
+		check(settings.size_percent == step and is_equal_approx(_hud.matrix.size.x / full.x, 0.75 + 0.25 * step / 100.0)
+			and is_equal_approx(_hud.monitor.size.y / full_monitor.y, 0.75 + 0.25 * step / 100.0), "barra en %d: %.0f %% del tamaño" % [step, settings.hud_scale() * 100.0])
+		_check_layout_fits()
+	slider.value = 47
+	check(settings.size_percent == 40, "la barra va de a 20")
+	settings.set_size_percent(0)
+	# Entre los módulos y a su altura está el campo: el clic llega y suelta la selección.
+	var gap := Vector2((_hud.unit_panel.get_global_rect().end.x + _hud.matrix.get_global_rect().position.x) * 0.5, _hud.matrix.get_global_rect().get_center().y)
+	await _click(gap)
+	await _frames(20)
+	check(_lab.selection.selected_units().is_empty(), "un clic entre los módulos llega al campo")
+	settings.set_size_percent(100)
+	check(_hud.matrix.size.is_equal_approx(full), "y vuelve al tamaño completo")
+
+
+func _check_layout_fits() -> void:
+	var screen := Rect2(Vector2.ZERO, Vector2(LabHarness.VIEWPORT_SIZE)).grow(1.0)
+	var parts: Array[Control] = [_hud.monitor, _hud.unit_panel, _hud.matrix]
+	check(parts.all(func(part: Control) -> bool: return screen.encloses(part.get_global_rect()))
+		and not parts[0].get_global_rect().intersects(parts[1].get_global_rect()) and not parts[1].get_global_rect().intersects(parts[2].get_global_rect()),
+		"los tres módulos entran sin pisarse")
 
 
 func _check_font() -> void:
@@ -271,3 +317,58 @@ func _click(at: Vector2) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await tree.physics_frame
+
+
+## JUG-327: la ventana de rendimiento se abre y se cierra con la tecla y desde el menú, no mientras se escribe; mide, dice
+## quién frena, se arrastra sin salirse de la pantalla y cerrada no queda midiendo.
+func _check_performance() -> void:
+	var settings := HudSettings.shared()
+	var root := tree.root
+	var key := InputEventKey.new()
+	key.physical_keycode = PerfBoot.KEY
+	key.pressed = true
+	PerfBoot.on_input(key, root)
+	await _frames(2)
+	var window := PerfBoot.window_in(root)
+	check(settings.show_performance and window != null, "JUG-327: la tecla a la izquierda del 1 abre la ventana de rendimiento")
+	if window == null:
+		return
+	window.sampler.subject = _lab
+	window.sampler.take()
+	await _frames(20)
+	var sample := window.sampler.take()
+	window.show_sample(sample)
+	check(sample["fps"] > 0.0 and sample["parts"][PerfSampler.Part.PHYSICS] > 0.0 and sample["battle_speed"] > 0.0
+		and window._values["units"].text.begins_with(str(_lab.units.size())),
+		"JUG-327: mide los cuadros (%s), los guiones de la batalla (%.2f ms) y cuenta los soldados (%s)" % [
+		window._fps.text, sample["parts"][PerfSampler.Part.PHYSICS], window._values["units"].text])
+	var slow := {"frame_ms": 30.0, "gpu_ms": 20.0, "smoke_gpu_ms": 6.0, "parts": [2.0, 9.0, 1.0, 1.0]}
+	var by_gpu := PerfWindow.verdict(slow, 16.7)
+	slow["gpu_ms"] = 3.0
+	var by_cpu := PerfWindow.verdict(slow, 16.7)
+	slow["frame_ms"] = 16.7
+	var free := PerfWindow.verdict(slow, 16.7)
+	check(by_gpu.begins_with("Frena la placa") and by_cpu.ends_with("guiones de la batalla") and free.begins_with("Nada frena"),
+		"JUG-327: dice quién frena («%s», «%s», «%s»)" % [by_gpu, by_cpu, free])
+	window._panel.position = Vector2(99999, -500)
+	window._keep_inside()
+	var screen := window.get_viewport().get_visible_rect().size
+	check(window._panel.position.x + window._panel.size.x <= screen.x and window._panel.position.y >= 0.0, "JUG-327: no se sale de la pantalla")
+	settings.set_performance_compact(true)
+	check(not window._details.visible, "JUG-327: achicada solo quedan los cuadros por segundo, el gráfico y quién frena")
+	settings.set_performance_compact(false)
+	var field := LineEdit.new()
+	root.add_child(field)
+	field.grab_focus()
+	PerfBoot.on_input(key, root)
+	var kept := settings.show_performance
+	field.queue_free()
+	await _frames(1)
+	_lab.game_menu.open()
+	var check_button := _lab.game_menu.find_child("PerfCheck", true, false) as CheckButton
+	var marked := check_button.button_pressed
+	check_button.button_pressed = false
+	_lab.game_menu.close()
+	await _frames(2)
+	check(kept and marked and PerfBoot.window_in(root) == null and not SmokeFluid.profile_gpu,
+		"JUG-327: escribiendo la tecla no la toca (%s), el menú la cierra y deja de medir" % kept)

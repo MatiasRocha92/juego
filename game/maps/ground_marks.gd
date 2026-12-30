@@ -187,6 +187,9 @@ func flatten(center: Vector3, radius: float) -> int:
 ## JUG-288 (D550): los pasos de una explosión grande son miles de píxeles (24 ms de un 155): se hacen por renglones, unos
 ## FLATTEN_PIXELS por cuadro (el fogonazo y la tierra tapan el suelo mientras tanto). [centro, radio, renglón que sigue].
 const FLATTEN_PIXELS: int = 1800
+## JUG-330: con C++ (BlastTools.flatten_span) alcanza para la mancha entera en un cuadro o dos.
+const NATIVE_FLATTEN_PIXELS: int = 14000
+var _tools: RefCounted = NativeCode.make(&"BlastTools")
 var _flattening: Array = []
 
 
@@ -212,6 +215,10 @@ func _flatten_rows(job: Array, pixels: int) -> int:
 		var px := maxi(int(from.x), floori((c.x - half - _corner.x) * PX_PER_M))
 		var last := mini(int(to.x), ceili((c.x + half - _corner.x) * PX_PER_M))
 		pixels -= maxi(last - px, 1)
+		if _tools != null:
+			changed += _flatten_native(py, px, last, c, radius)
+			py += 1
+			continue
 		var block := -1000000000
 		var edge := 0.0
 		var tile := -1000000000
@@ -252,6 +259,26 @@ func _flatten_rows(job: Array, pixels: int) -> int:
 	if py > int(to.y):
 		job[2] = -1
 	stamp_usec += Time.get_ticks_usec() - started
+	return changed
+
+
+## JUG-330: el renglón `py` de `px` a `last`, por cuadrados de textura.
+func _flatten_native(py: int, px: int, last: int, center: Vector2, radius: float) -> int:
+	var changed := 0
+	var row := floori(float(py) / TILE_PX)
+	while px <= last:
+		var key := Vector2i(floori(float(px) / TILE_PX), row)
+		var stop := mini(last, (key.x + 1) * TILE_PX - 1)
+		if _in_map(key):
+			var layer: int = _layer_of.get(key, -1)
+			var done: int = _tools.call(&"flatten_span", _images[layer] if layer >= 0 else null, py, px, stop, key.x, TILE_PX, _corner, center, radius, PX_PER_M)
+			if done < 0:
+				layer = _add_tile(key, null)
+				done = 0 if layer < 0 else _tools.call(&"flatten_span", _images[layer], py, px, stop, key.x, TILE_PX, _corner, center, radius, PX_PER_M)
+			if done > 0:
+				_dirty[layer] = true
+				changed += done
+		px = stop + 1
 	return changed
 
 
@@ -345,7 +372,7 @@ func value_at(point: Vector3) -> Color:
 
 func _process(_delta: float) -> void:
 	if not _flattening.is_empty():
-		_flatten_rows(_flattening[0], FLATTEN_PIXELS)
+		_flatten_rows(_flattening[0], FLATTEN_PIXELS if _tools == null else NATIVE_FLATTEN_PIXELS)
 		if _flattening[0][2] < 0:
 			_flattening.pop_front()
 	if _dirty.is_empty() or _tiles == null:

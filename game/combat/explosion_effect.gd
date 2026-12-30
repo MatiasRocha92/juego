@@ -30,7 +30,10 @@ const FLASH_TALL: PackedFloat32Array = [1.2, 0.85, 1.7, 1.1, 1.0, 1.1, 1.1, 1.5,
 const FIRE_LIGHT_COLOR: Color = Color(1.0, 0.45, 0.12)
 ## Luces con sombra: solo desde estos kilos (visuales), y como mucho MAX_SHADOWED explosiones a la vez.
 const SHADOW_MIN_KG: float = 0.3
-const MAX_SHADOWED: int = 3
+const MAX_SHADOWED: int = 2
+## JUG-328: cada luz con sombra vuelve a dibujar en seis direcciones lo que alcanza. Con árboles eran hasta 140 millones de
+## triángulos por cuadro en una salva: de día (donde casi no se nota) no se los cuenta; de noche, solo en una explosión a la vez.
+const NIGHT_EYE: float = 1.5
 ## JUG-137: impactos de tierra que cae: base y por kg^(1/3) (visuales).
 const IMPACTS_BASE: float = 4.0
 const IMPACTS_PER_ROOT: float = 30.0
@@ -125,6 +128,9 @@ var _root_kg: float = 1.0
 ## (la vaina se abre de lado) y la tierra sale algo más hacia adelante (FORWARD_BIAS).
 var incoming: Vector3 = Vector3.ZERO
 const FORWARD_BIAS: float = 0.18
+## JUG-328: trocitos en el aire con los que una explosión nueva ya suelta solo SALVO_SHARE de los suyos.
+const SALVO_BITS: float = 1600.0
+const SALVO_SHARE: float = 0.3
 ## JUG-262: estallido en el aire (spawn_airburst) y dónde pegó la metralla en el suelo.
 var airburst: bool = false
 var ground_hits := PackedVector3Array()
@@ -209,6 +215,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	# Solo las explosiones medianas y grandes, y pocas a la vez (cada luz con sombra es cara).
 	var shadowed := charge >= SHADOW_MIN_KG and _shadowed_lights < MAX_SHADOWED
 	flash.shadow_enabled = shadowed
+	flash.shadow_caster_mask = shadow_casters()
 	add_child(flash)
 	flash.global_position = start + Vector3.UP * (0.8 + 0.4 * root)
 	fire_light = OmniLight3D.new()
@@ -217,6 +224,7 @@ func _build(origin: Vector3, definition: ExplosiveDefinition, solids: SolidField
 	_fire_energy = 2.0 + 2.5 * root
 	fire_light.light_energy = _fire_energy * DayCycle.eye
 	fire_light.shadow_enabled = shadowed
+	fire_light.shadow_caster_mask = flash.shadow_caster_mask
 	add_child(fire_light)
 	fire_light.global_position = start + Vector3.UP * (1.0 + 0.6 * root)
 	if mushroom > 0.0:
@@ -360,7 +368,8 @@ func _throw_dirt(start: Vector3, root: float, rng: RandomNumberGenerator) -> voi
 			var size := lerpf(1.1, 0.6, f) * root
 			jets.add(start + dir * rng.randf_range(0.0, 0.5), dir * speed, rng.randf_range(2.2, 3.6) * scale,
 				Vector2(size, size * 2.6), DIRT_COLOR.lerp(Color(0.12, 0.1, 0.08), rng.randf() * 0.6), 0.95, rng)
-	var bits := mini(roundi(200.0 * root), EjectaStreaks.MAX_STREAKS)
+	# JUG-328: en una salva, cuantos más hay en el aire menos suelta la siguiente (entre tantos no se cuentan).
+	var bits := mini(roundi(200.0 * root * clampf(1.0 - EjectaStreaks.all_live / SALVO_BITS, SALVO_SHARE, 1.0)), EjectaStreaks.MAX_STREAKS)
 	for i in bits:
 		var dir: Vector3
 		if i % 2 == 0:
@@ -558,6 +567,11 @@ func _process(delta: float) -> void:
 	if t >= 1.0 and _age >= _fire_seconds and jets.count() == 0 and streaks.count() == 0 \
 			and clods.count() == 0 and impacts.count() == 0:
 		queue_free()
+
+
+## Capas que dan sombra con una luz nueva.
+static func shadow_casters() -> int:
+	return 0xFFFFFFFF if DayCycle.eye >= NIGHT_EYE and _shadowed_lights == 0 else 0xFFFFFFFF & ~TreeModels.LAYER
 
 
 func _release_shadow() -> void:

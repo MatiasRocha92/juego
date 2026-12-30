@@ -253,7 +253,7 @@ func _test_breaking(holder: Node3D, map: MapData) -> void:
 		pieces.append(node as MeshInstance3D)
 	var bones := TreeSkeleton.of(near.mesh)
 	for mesh: MeshInstance3D in pieces + ([near] as Array[MeshInstance3D]):
-		if mesh != near and (mesh.global_position.distance_to(base) > 30.0 or mesh.mesh != near.mesh):
+		if mesh != near and (mesh.global_position.distance_to(base) > 30.0 or TreeSkeleton.of(mesh.mesh) != bones):
 			continue
 		if mesh != near and far.is_ancestor_of(mesh):
 			continue
@@ -263,7 +263,10 @@ func _test_breaking(holder: Node3D, map: MapData) -> void:
 				shown[bone] = true
 	check(service.is_settled() and service.rubble_count() >= 2 and pieces.size() >= service.rubble_count(),
 		"VG-08: lo caído queda quieto como escombro con su dibujo (%d)" % service.rubble_count())
-	check(shown.size() == bones.size() and (repeated == 0 or near.mesh == far.mesh), "VG-08: están todos los huesos, sin repetir (%d de %d)" % [shown.size(), bones.size()])
+	check(breaker.destroyed_bones > 0 and shown.size() < bones.size() and shown.size() + breaker.destroyed_bones >= bones.size() and (repeated == 0 or near.mesh == far.mesh),
+		"VG-08 y JUG-332: están todos los huesos, sin repetir, menos los que deshizo la explosión (%d de %d; deshechos en los dos árboles: %d)" % [shown.size(), bones.size(), breaker.destroyed_bones])
+	var bare := pieces.filter(func(piece: MeshInstance3D) -> bool: return TreeModels.is_stripped(piece)).size()
+	check(bare == pieces.size() and not TreeModels.is_stripped(near), "JUG-331: lo caído queda en tronco y ramas (%d de %d) y el tocón no cambia" % [bare, pieces.size()])
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(breaker.capture()))
 	var field: Dictionary = JSON.parse_string(JSON.stringify(service.capture_field()))
 	var id := str(near.get_meta(&"item_id"))

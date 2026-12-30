@@ -1,6 +1,18 @@
 ## Reanudación vigente — edificios, 27/12/2026
 
 - Agentes de auditoría listos, sin usar todavía: cinco auditores y cuatro verificadores (doc 27). Se lanzan cuando el usuario pida un tema.
+- Hecha JUG-333 (D647): montículos de escombro en las casas. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-332 (D646): la explosión deshace ramas y hojas. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-331 (D645): humo residual corto, árboles caídos sin hojas y hojas que se van. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-330 (D644): más partes en C++, cráter y navegación repartidos, FPS sin tope. Pruebas de paridad: `native_code`. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-329 (D643): trocitos en C++, prueba. Aprobada para seguir. Sin subir a GitHub.
+- Hecha JUG-328 (D642): más cuadros con muchas explosiones. Banco: `logs/jug328/m.sh`. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-327 (D641): ventana de rendimiento en vivo. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-326 (D640): el humo de las explosiones ya no va en cámara lenta con muchas nubes. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-325 (D639): caminos del creador fluidos en mapas grandes y cráteres sin tirón. Falta que el usuario la apruebe. Sin subir a GitHub. Sigue, si lo aprueba, la batalla en mapas grandes (`logs/perf_29dic/`).
+- Hecha JUG-324 (D638): vista horizontal como una persona y alejamiento hasta 250 m. Aprobada. Sin subir a GitHub. Ofrecido: campo y horizonte alrededor del mapa.
+- Hecha JUG-323 (D637): rueda apretada gira e inclina la cámara. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-322 (D636): HUD sin franja de metal, módulos solo con algo elegido y tamaño en el menú. Aprobada. Sin subir a GitHub.
 - Hecha JUG-321 (D635): refugio precario casi a ras del suelo, un solo color de tierra en las trincheras, transición difusa y montones oscuros. Falta que el usuario la apruebe.
 - Hecha JUG-320 (D634): refugios de trinchera para 6 con cortina de tela, y refuerzo con tablas y troncos. Aspecto aprobado. Posible mejora: que los soldados se refugien solos ante la artillería (preguntar).
 - Hecha JUG-319 (D633): trincheras a mano y con excavadora, sin tirones y con cosas que caen adentro. Falta que el usuario la apruebe. Falta también un modelo de excavadora.

@@ -17,6 +17,10 @@ extends TestSuite
 ##   cámara).
 ## - CR-07 (JUG-143): guardar el campo no corre el límite de profundidad: tras cavar al límite, guardar
 ##   dos veces y seguir disparando, el fondo no pasa de MAX_TOTAL_DEPTH bajo el suelo original.
+## - CR-08 (JUG-325): el pasto alto de un cráter se rehace en otro hilo (no en la llamada) y termina igual que rehecho
+##   en el momento, también con varios cráteres seguidos en el mismo trozo.
+## - CR-09 (JUG-325): MapTerrain.ray_hit da lo mismo que avanzar de a medio metro desde la cámara, en terreno con
+##   relieve, y también desde más de 2000 m.
 
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
 const TEST_ID: String = "prueba_crater"
@@ -33,6 +37,8 @@ func run() -> void:
 	_check_irregular()
 	_check_saved_limit()
 	await _check_crater_in_play()
+	await _check_grass_thread()
+	_check_ray()
 	DirAccess.remove_absolute(MapData.path_for(TEST_ID))
 
 
@@ -189,9 +195,11 @@ func _check_crater_in_play() -> void:
 	var count := lab.craters.crater_count
 	lab.explosions.detonate(MORTAR_120, Vector3(house.x, house.y + 0.05, house.z))
 	lab.explosions.detonate(MORTAR_120, lab.map.on_ground(Vector3(30, 0, 0)) + Vector3.UP * 3.0)
+	lab.craters.flush()
 	var untouched := lab.craters.crater_count == count
 	var grenade_at := Vector3(25, 0, 25)
 	lab.explosions.detonate(GRENADE, lab.map.on_ground(grenade_at))
+	lab.craters.flush()
 	var scrape := -lab.map.height_at(grenade_at)
 	var small := lab.craters.crater_count == count + 1 and scrape > 0.03 and scrape < 0.3
 	# JUG-262: estallido en el aire: sin cráter ni cambio de alturas; marca de metralla en el suelo y pasto rasgado.
@@ -203,6 +211,7 @@ func _check_crater_in_play() -> void:
 	for p in air_report.ground_hits:
 		if lab.craters.scorch_at(p) > 0.3:
 			pocked += 1
+	lab.craters.flush()
 	var no_crater := lab.craters.crater_count == craters_before and lab.map.heights == heights_before
 	var saved: Dictionary = lab.craters.capture_field()
 	check(no_crater and lab.craters.airburst_marks == 1 and pocked > air_report.ground_hits.size() / 2
@@ -219,3 +228,97 @@ func _check_crater_in_play() -> void:
 			untouched, scrape, small, restored])
 	await h.dispose()
 	MapLab.map_path = ""
+
+
+func _check_grass_thread() -> void:
+	var map := MapData.create(64)
+	map.grass_density.resize(map.side() * map.side())
+	map.grass_density.fill(200)
+	var terrain := MapTerrain.new()
+	tree.root.add_child(terrain)
+	terrain.build(map)
+	var service := CraterService.new()
+	tree.root.add_child(service)
+	var explosions := ExplosionService.new()
+	tree.root.add_child(explosions)
+	service.setup(explosions, terrain, map)
+	var grass := terrain.grass
+	var before := grass.clump_count()
+	for k in 3:
+		service.make_crater("CR08-%d" % k, Vector3(-8.0 + k * 3.0, 0, -8.0), 3.0, 1.2)
+		service.flush()
+	var waited := grass.clump_count() == before and grass.pending_tall() > 0
+	var limit := Time.get_ticks_msec() + 20000
+	while grass.pending_tall() > 0 and Time.get_ticks_msec() < limit:
+		await tree.process_frame
+	var threaded := grass.clump_positions()
+	grass.refresh(Rect2i(0, 0, map.side(), map.side()))
+	var direct := grass.clump_positions()
+	var same := threaded.size() == direct.size() and threaded.size() < before
+	var sorted_a := Array(threaded)
+	var sorted_b := Array(direct)
+	sorted_a.sort()
+	sorted_b.sort()
+	same = same and sorted_a == sorted_b
+	service.queue_free()
+	explosions.queue_free()
+	terrain.queue_free()
+	await tree.process_frame
+	check(waited and same, "CR-08: el pasto del cráter no se rehace en la llamada %s; de %d matas a %d, igual que en el momento %s" % [
+		waited, before, threaded.size(), same])
+
+
+func _check_ray() -> void:
+	var map := MapData.create(128)
+	for iz in map.side():
+		for ix in map.side():
+			var v := map.vertex_position(ix, iz)
+			map.set_height(ix, iz, sin(v.x * 0.11) * 6.0 + cos(v.z * 0.07) * 5.0 + (14.0 if absf(v.x - 20.0) < 4.0 else 0.0))
+	var terrain := MapTerrain.new()
+	tree.root.add_child(terrain)
+	terrain.build(map)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 325
+	var wrong := 0
+	var hits := 0
+	for k in 300:
+		var from := Vector3(rng.randf_range(-90, 90), rng.randf_range(1, 160), rng.randf_range(-90, 90))
+		var to := Vector3(rng.randf_range(-64, 64), rng.randf_range(-10, 25), rng.randf_range(-64, 64))
+		# Mitad de los rayos, casi horizontales.
+		if k % 2 == 0:
+			from.y = rng.randf_range(8, 24)
+		var fast := terrain.ray_hit(from, (to - from).normalized())
+		var slow := _slow_ray(map, from, (to - from).normalized())
+		if slow.is_finite():
+			hits += 1
+		if fast.is_finite() != slow.is_finite() or (fast.is_finite() and fast.distance_to(slow) > 0.001):
+			wrong += 1
+	var top := map.on_ground(Vector3(10, 0, 5))
+	var eye := top + Vector3(900, 2600, 700)
+	var far := terrain.ray_hit(eye, (top - eye).normalized())
+	map.set_height(64, 64, 40.0)
+	terrain.refresh(Rect2i(64, 64, 1, 1))
+	var raised := terrain.ray_hit(Vector3(0, 100, 0), Vector3.DOWN)
+	terrain.queue_free()
+	check(wrong == 0 and hits > 150 and far.distance_to(top) < 0.05 and absf(raised.y - 40.0) < 0.01,
+		"CR-09: rayo contra el terreno: %d de 300 distintos del método lento (%d tocan); desde %.0f m, a %.3f m del punto; tras subir el terreno, %.1f m" % [
+		wrong, hits, eye.distance_to(top), far.distance_to(top), raised.y])
+
+
+## El rayo de antes de JUG-325.
+static func _slow_ray(map: MapData, origin: Vector3, direction: Vector3) -> Vector3:
+	var previous := origin
+	for n in 1000:
+		var point := origin + direction * n * 0.5
+		if map.contains(point) and point.y <= map.height_at(point):
+			var low := previous
+			var high := point
+			for i in 12:
+				var middle := (low + high) * 0.5
+				if middle.y <= map.height_at(middle):
+					high = middle
+				else:
+					low = middle
+			return map.on_ground(high)
+		previous = point
+	return Vector3.INF

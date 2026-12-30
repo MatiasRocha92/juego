@@ -232,6 +232,23 @@ func last_object_ids() -> Array[String]:
 	return ids
 
 
+## JUG-325 (D639): lo que cambió el terreno el último paso deshecho o rehecho si fue de un camino, una zona por trozo de
+## MapTerrain (la caja de un camino largo es casi todo el mapa). Vacío: otro tipo de paso o sin terreno.
+func last_road_areas(data: MapData) -> Array[Rect2i]:
+	var by_chunk := {}
+	if _last_step != null and _last_step.kind in ["add_road", "remove_road", "modify_road"]:
+		var side := data.side()
+		for values: Dictionary in [_last_step.heights, _last_step.before]:
+			for index: int in values:
+				var at := Vector2i(index % side, index / side)
+				var key := at / MapTerrain.CHUNK_CELLS
+				var cell := Rect2i(at, Vector2i.ONE)
+				by_chunk[key] = (by_chunk[key] as Rect2i).merge(cell) if by_chunk.has(key) else cell
+	var areas: Array[Rect2i] = []
+	areas.assign(by_chunk.values())
+	return areas
+
+
 ## JUG-186: zona de vértices del último trazo de terreno apilado (vacía si el último paso no lo es).
 func last_area(data: MapData) -> Rect2i:
 	if _done.is_empty() or _done.back().kind != "stroke":

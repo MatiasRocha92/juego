@@ -20,7 +20,7 @@ signal vehicles_selection_changed(vehicles: Array[TrackedVehicle])
 
 const CLICK_THRESHOLD_PX: float = 6.0
 const MIN_PICK_RADIUS_PX: float = 8.0
-const RAY_LENGTH: float = 500.0
+const RAY_LENGTH: float = 2000.0
 const WORLD_LAYER_MASK: int = 1
 ## El punto del clic se mete esto en la pared tocada antes de ver si es de la casa (m).
 const WALL_PROBE: float = 0.3
@@ -153,7 +153,8 @@ func select_at(screen_pos: Vector2, additive: bool) -> void:
 func select_in_rect(rect: Rect2, additive: bool) -> void:
 	var next := _base_for(additive)
 	for unit in _units:
-		if unit.is_capable() and not unit.is_aboard() and rect.has_point(_camera.unproject_position(unit.get_center())) and not next.has(unit):
+		if unit.is_capable() and not unit.is_aboard() and not next.has(unit) and not _camera.is_position_behind(unit.get_center()) \
+				and rect.has_point(_camera.unproject_position(unit.get_center())):
 			next.append(unit)
 	var next_vehicles := _vehicle_base_for(additive)
 	if vehicles != null:
@@ -215,7 +216,7 @@ static func pick_unit(camera: Camera3D, candidates: Array[Soldier], screen_pos: 
 	var best: Soldier = null
 	var best_distance := INF
 	for unit in candidates:
-		if not unit.is_capable() or unit.is_aboard():
+		if not unit.is_capable() or unit.is_aboard() or camera.is_position_behind(unit.get_center()):
 			continue
 		var foot := camera.unproject_position(unit.global_position)
 		var head := camera.unproject_position(unit.global_position + Vector3.UP * Soldier.BODY_HEIGHT)

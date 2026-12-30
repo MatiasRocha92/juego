@@ -13,6 +13,12 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 // cada 8 texeles). Reemplaza el ruido calculado a mano en cada muestra: mismo tipo de ruido, una lectura de
 // textura en vez de ocho azares e interpolaciones.
 uniform sampler3D noise_tex : filter_linear, repeat_enable;
+// JUG-326: tres ruidos en un color (SmokeFluid._shared_warp): la deformación en una lectura.
+uniform sampler3D warp_tex : filter_linear, repeat_enable;
+// JUG-326: 0–1, se desvanece antes de apagarse.
+uniform float fade = 1.0;
+// JUG-326: cuánto se alarga el paso detrás de lo que ya tapa (casi no se ve y costaba lo mismo).
+uniform float behind_stretch = 2.0;
 // JUG-125: luz precalculada por la simulación (r sol, g cielo).
 uniform sampler3D light : filter_linear, repeat_disable;
 // JUG-136 (D330): color del polvo de tierra (rgb premultiplicado por el polvo, canal b del humo): el del
@@ -90,6 +96,9 @@ uniform float ember_day = 0.18;
 uniform vec3 fire_night_tint = vec3(1.0, 0.66, 0.5);
 uniform float detail = 0.32;
 uniform int max_steps = 96;
+// JUG-328: paso mínimo (m) y cuántas veces más largo es el paso en el aire vacío.
+uniform float min_step = 0.18;
+uniform float empty_stretch = 2.0;
 // JUG-260: el polvo y el hollín de las explosiones también en rulos con sombra propia (antes, lisos: «parece líquido,
 // no humo»). Desde qué densidad empiezan y son plenos, cuándo es macizo, cuánto come el borde (más ancho y suave que
 // en el humo blanco: borde translúcido que se deshace), cuánto varía la densidad adentro y la sombra de los rulos.
@@ -143,7 +152,7 @@ vec4 field(vec3 local, float streak) {
 	vec3 shaped = local - along * streak_stretch * streak;
 	// Deformación con ruido (más fina que la rejilla de 0,5 m): rompe los tubos y discos lisos.
 	vec3 q = shaped * 0.55 + vec3(0.0, -TIME * 0.25, 0.0);
-	vec3 warp = vec3(noise_t(q), noise_t(q + 17.3), noise_t(q + 31.7)) - 0.5;
+	vec3 warp = texture(warp_tex, q * 0.125).rgb - 0.5;
 	vec4 s = texture(smoke, (local + warp * 1.6) / volume_size + 0.5);
 	float total = s.r + s.b + s.a;
 	float n = noise_t(shaped * 1.6 + vec3(0.0, -TIME * 0.4, 0.0)) * 0.6 + noise_t(shaped * 3.7) * 0.4;
@@ -184,7 +193,7 @@ void fragment() {
 	if (t_far <= t_near) {
 		discard;
 	}
-	float step_len = max((t_far - t_near) / float(max_steps), 0.18);
+	float step_len = max((t_far - t_near) / float(max_steps), min_step);
 	// Inicio desplazado por píxel para no ver capas.
 	float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	float t = t_near + step_len * jitter;
@@ -206,7 +215,7 @@ void fragment() {
 		vec4 coarse = texture(smoke, p / volume_size + 0.5);
 		float coarse_total = coarse.r + coarse.b + coarse.a;
 		if (coarse_total < 0.002) {
-			t += step_len * 2.0;
+			t += step_len * empty_stretch;
 			continue;
 		}
 		// Humo muy fino: paso más largo (la absorción se integra con el largo real del paso, así que el
@@ -250,7 +259,7 @@ void fragment() {
 			float body = clamp(coarse.r * billow_body, 0.0, 1.0);
 			vec3 rise = vec3(0.0, -TIME * 0.35, 0.0);
 			vec3 q = p * 0.45 + rise * 0.6;
-			vec3 warp = vec3(noise_t(q), noise_t(q + 11.7), noise_t(q + 23.1)) - 0.5;
+			vec3 warp = texture(warp_tex, q * 0.125).rgb - 0.5;
 			vec3 pw = p + warp * curl_amount * 2.2;
 			float n1 = noise_t(pw * 0.7 + rise);
 			float n2 = noise_t(pw * 1.7 + rise * 1.6 + 3.1);
@@ -295,17 +304,21 @@ void fragment() {
 			}
 			// Luz de cada rulo: si hacia el sol hay menos humo, la cara mira al sol (clara); si hay más, está
 			// en la sombra de otro rulo (oscura); 35 cm hacia el sol.
-			vec3 ps = pw + normalize(sun_direction) * 0.35;
-			// Dos tamaños (el más fino no cambia casi la luz y costaba una lectura más por paso).
-			float small_here = n2 * 0.6 + n3 * 0.4;
-			float small_sun = noise_t(ps * 1.7 + rise * 1.6 + 3.1) * 0.6
-				+ (fine3 > 0.0 ? mix(0.5, noise_t(ps * 3.9 + rise * 2.4 + 7.9), fine3) : 0.5) * 0.4;
-			lumps = mix(1.0, clamp(0.55 + (small_here - small_sun) * 5.0 - (1.0 - keep) * 0.2, 0.0, 1.0), billow);
+			// JUG-326: solo hace falta en el humo blanco.
+			if (billow > 0.0) {
+				vec3 ps = pw + normalize(sun_direction) * 0.35;
+				// Dos tamaños (el más fino no cambia casi la luz y costaba una lectura más por paso).
+				float small_here = n2 * 0.6 + n3 * 0.4;
+				float small_sun = noise_t(ps * 1.7 + rise * 1.6 + 3.1) * 0.6
+					+ (fine3 > 0.0 ? mix(0.5, noise_t(ps * 3.9 + rise * 2.4 + 7.9), fine3) : 0.5) * 0.4;
+				lumps = mix(1.0, clamp(0.55 + (small_here - small_sun) * 5.0 - (1.0 - keep) * 0.2, 0.0, 1.0), billow);
+			}
 			// JUG-260: en las explosiones, sin comparar con el punto hacia el sol (con el ruido por tramos de la
 			// textura salían vetas onduladas): las crestas de los rulos más claras, los huecos más oscuros.
 			lumps = mix(lumps, mix(0.32, 1.25, smoothstep(0.3, 0.72, rolls)), blast);
 			this_step = detail_step;
 		}
+		this_step *= 1.0 + behind_stretch * (1.0 - transmittance);
 		float flames = 0.0;
 		if (fire_broken > 0.0 && f.y > 1.0) {
 			vec3 pf = p + vec3(0.0, -TIME * 1.6, 0.0);
@@ -317,6 +330,7 @@ void fragment() {
 			flames = smoothstep(left - 0.12, left + 0.22, n) * clamp(0.45 + heat * 0.6, 0.0, 1.0);
 			f.a += (1.0 - flames) * min(heat, 1.0) * fire_broken * 1.4;
 		}
+		f.rba *= fade;
 		float s_smoke = f.r * smoke_extinction * mix(1.0, mix(white_extinction, 1.0, phosphorus), billow);
 		float s_soot = f.a * soot_extinction;
 		float s_dust = f.b * dust_extinction;
@@ -327,7 +341,7 @@ void fragment() {
 			float sun_light = lit_amount.r;
 			float sky_light = lit_amount.g;
 			// Tierra seca o húmeda según la zona (ruido grande y quieto: cada chorro trae su tierra).
-			float wet = haze ? 0.5 : smoothstep(0.25, 0.75, noise_t(p * 0.18 + 5.0));
+			float wet = haze || f.b <= 0.0 ? 0.5 : smoothstep(0.25, 0.75, noise_t(p * 0.18 + 5.0));
 			vec3 dust_dry = dust_dry_albedo;
 			if (coarse.b > 0.002) {
 				dust_dry = clamp(tinted.rgb / coarse.b, 0.0, 1.0);

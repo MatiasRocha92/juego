@@ -6,16 +6,30 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 
 ## Dónde estamos
 
-- Última tarjeta hecha: **JUG-321 (D635)**, refugio precario y color de las trincheras. Falta que el usuario la apruebe. Libres: JUG-322 y D636.
+- Última tarjeta hecha: **JUG-333 (D647)**, montículos de escombro contra las paredes y la mitad de los trozos sueltos. Falta que el usuario la apruebe. Libres: JUG-334 y D648.
+- JUG-332 (D646), la explosión deshace ramas y se lleva las hojas de lo que arranca. Falta que el usuario la apruebe.
+- JUG-331 (D645), humo residual corto, árboles caídos sin hojas y hojas que se van (placa de 15 a 5 ms tras la salva). Falta que el usuario la apruebe. Ofrecido: humo a menor resolución y pedazos de árbol dibujados juntos.
+- JUG-330 (D644), más partes en C++ y FPS sin tope (salva: media 36 a 51 FPS, 10 % peor 15 a 27). Falta que el usuario la apruebe.
+- JUG-329 (D643), prueba en C++ con los trocitos: aprobada para seguir.
+- JUG-328 (D642), más cuadros con muchas explosiones (10 % peor de 7 a 21 FPS). Falta que el usuario la apruebe.
+- JUG-327 (D641), ventana de rendimiento en vivo. Falta que el usuario la apruebe.
+- JUG-326 (D640), humo de las explosiones sin cámara lenta. Falta que el usuario la apruebe.
+- JUG-325 (D639), caminos fluidos en mapas grandes y cráteres sin tirón. Falta que el usuario la apruebe.
+- Investigación de rendimiento de tres agentes: `logs/perf_29dic/{dibujado,explosiones,simulacion}/INFORME.md`.
+- JUG-324 (D638), vista horizontal y alejamiento hasta 250 m: aprobada.
+- JUG-323 (D637), mover la vista con la rueda apretada: hecha.
+- JUG-322 (D636), HUD que tapa menos: aprobada. JUG-322 a JUG-333, sin subir a GitHub.
+- Antes: JUG-321 (D635), refugio precario y color de las trincheras; falta que el usuario la apruebe.
 - JUG-317 a JUG-321, los agentes de auditoría y la reorganización de documentos se subieron a GitHub el 29/12/2026 (ver `git log -1`).
 - La suite completa la corre el usuario; no se corrió después de JUG-321.
 
 ## Qué sigue
 
-1. Bloque de paneles de 5 pisos y 2 secciones, primero por fuera (doc 26, sección 7). Después: bloque de ladrillo, 9 pisos, entorno, pueblo, granja, fábrica y estación.
-2. Ofrecido, sin respuesta: que los soldados se refugien solos ante la artillería (con interruptor por escuadrón); auditoría de licencias; modelo de excavadora.
-3. Pendiente de antes: planes de los docs 24 y 25 por aprobar; HUD en el laboratorio de vehículos; otros vehículos rojos; IA de vehículos; creador C-13 a C-19, WB-7 y WB-8 (WB-5, preguntar); JUG-254; drones F2 y F3; que el mapa guarde su hora; sombra lejana cortada al atardecer.
-4. Límites conocidos: unos 85 ms al poner 10 refugios de golpe y unos 55 ms con la primera bomba sobre una trinchera.
+1. Rendimiento, por decidir con el usuario: lo que tarda la placa (9,5 ms sin explosiones, 13 en la salva), seguir con las salvas (`detonate`, hasta 21 ms) o batalla en mapas grandes: turnos de paso (`traffic_coordinator.gd`, 13,8 s de congelamiento), puertas (`door_breaching.gd`), rótulo de piezas (`map_lab.gd`), punto navegable más cercano (`locomotion.gd`); árboles rotos y pasto lejano.
+2. Bloque de paneles de 5 pisos y 2 secciones, primero por fuera (doc 26, sección 7). Después: bloque de ladrillo, 9 pisos, entorno, pueblo, granja, fábrica y estación.
+3. Ofrecido, sin respuesta: que los soldados se refugien solos ante la artillería (con interruptor por escuadrón); auditoría de licencias; modelo de excavadora.
+4. Pendiente de antes: planes de los docs 24 y 25 por aprobar; HUD en el laboratorio de vehículos; otros vehículos rojos; IA de vehículos; creador C-13 a C-19, WB-7 y WB-8 (WB-5, preguntar); JUG-254; drones F2 y F3; que el mapa guarde su hora; sombra lejana cortada al atardecer.
+5. Límites conocidos: unos 85 ms al poner 10 refugios de golpe y unos 55 ms con la primera bomba sobre una trinchera.
 
 ## Reglas del usuario que siguen vigentes
 
@@ -33,11 +47,12 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 
 ## Teclas ocupadas
 
-F1–F5 comandante; pruebas desde F6 (F7 artillería); Esc menú; E gira la cámara; V artillero; N visión; O hora, «,» y «.»; T trinchera (sobre una hecha, su menú; Tab cambia mano o excavadora; Supr borra); R techos; U cámara lenta o bajar; J humo; K estrés; G, C, F, X, B, H, Z, M, P, espacio: órdenes.
+F1–F5 comandante; pruebas desde F6 (F7 artillería); Esc menú; la de la izquierda del 1, ventana de rendimiento; E gira la cámara; V artillero; N visión; O hora, «,» y «.»; T trinchera (sobre una hecha, su menú; Tab cambia mano o excavadora; Supr borra); R techos; U cámara lenta o bajar; J humo; K estrés; G, C, F, X, B, H, Z, M, P, espacio: órdenes.
 
 ## Herramientas (Git Bash, desde la raíz)
 
 - Pruebas: `bash tools/dev/run_suites.sh <nombre> <suite1,suite2>`; el registro queda en `logs/jug311/tests/`. Se pueden correr varias a la vez; las mediciones de rendimiento, de a una.
+- Compilar el C++ (`native/`), con el juego cerrado: `bash tools/dev/build_native.sh`; herramientas en `~/herramientas-cpp`.
 - Importar tras crear archivos: `./Godot_v4.7.2-stable_win64.exe --headless --path . --import`
 - Capturas: `bash tools/dev/capture_shelters.sh <versión> [solo|todo|interfaz] [precario]` y `bash tools/dev/capture_trenches.sh <versión> [solo]`; quedan en `logs/jug320/` y `logs/jug319/`.
 - Editar conservando los saltos de línea: `tools/dev/edit_helper.py` (`rd`, `wr`, `ed`).

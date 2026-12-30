@@ -76,6 +76,8 @@ const MAX_FALL_SECONDS: float = 10.0
 const CHUNK_IMPULSE: float = 6.0
 ## Fragmentos pequeños por celda arrancada (como mucho MAX_FRAGMENTS_PER_BLAST por explosión).
 const FRAGMENTS_PER_CELL: int = 4
+## JUG-333: el montículo recibe las celdas rotas de a tantas.
+const POUR_EVERY: int = 4
 const MAX_FRAGMENTS_PER_BLAST: int = 600
 const FRAGMENT_SIZE: Vector2 = Vector2(0.04, 0.2)
 ## Velocidad de un fragmento de FRAGMENT_REFERENCE m con la explosión justo en blast_z (m/s); crece con
@@ -154,6 +156,8 @@ var _touched := AABB()
 ## JUG-312: peso, equilibrio y quiebre de los escombros.
 var physics := DebrisPhysics.new(self)
 var _last_check: Array = []
+## JUG-333 (D647): montículos de escombro.
+var piles := RubblePiles.new(self)
 ## Donde había un escombro que volvió a caer: sus cascotes se miran otra vez cuando ya no se mueve (mientras tanto, él mismo los tapa).
 var _revived_boxes: Array[AABB] = []
 ## JUG-311: edificios que esperan el cálculo del apoyo, lo que había en pie en el último y el que está en marcha.
@@ -211,6 +215,7 @@ func setup(explosions: ExplosionService, root: Node3D, ground_height: Callable =
 		fragments.ground_height = _floor_under
 	root.add_child(fragments)
 	root.add_child(rubble_field)
+	piles.prepare()
 	if explosions != null:
 		explosions.exploded.connect(_on_exploded)
 		damage = explosions.damage_service()
@@ -222,6 +227,10 @@ func setup(explosions: ExplosionService, root: Node3D, ground_height: Callable =
 func _floor_under(point: Vector3) -> float:
 	for vault in _vaults:
 		if vault.earth != null and is_instance_valid(vault.earth):
+			# JUG-328: lejos de la bodega no se pregunta (los cascotes lo piden miles de veces por explosión).
+			var away := point - vault.earth.global_position
+			if away.x * away.x + away.z * away.z > vault.earth.spec.half.length_squared():
+				continue
 			var level := vault.earth.floor_under(point)
 			if not is_nan(level):
 				return level
@@ -278,7 +287,9 @@ func _register(structure: DestructibleStructure) -> void:
 		structure.elements_gone.connect(mark)
 	structure.elements_gone.connect(func(elements: PackedInt32Array) -> void:
 		for i in elements:
-			disturb(structure.global_transform * structure.graph.world_box(i)))
+			var box := structure.global_transform * structure.graph.world_box(i)
+			disturb(box)
+			piles.disturb(structure, box))
 
 
 ## Casa destructible generada con `house_seed` en `position` (giro en grados). Laboratorio F8-1.
@@ -427,6 +438,7 @@ func queue_blast(point: Vector3, charge_kg: float, grenade_only: bool = false) -
 		if (not grenade_only or structure.grenade_damage) and _reaches(structure, point):
 			_blast_queue.append([structure, point, charge_kg, _blast_serial])
 	physics.blast(point, charge_kg)
+	piles.blast(point, charge_kg)
 
 
 ## Termina ya las roturas de las explosiones que esperan su paso.
@@ -489,6 +501,7 @@ func _physics_process(delta: float) -> void:
 	if not _support_boxes.is_empty() or not _support_queue.is_empty():
 		_check_rubble_support()
 	_check_last_rubble()
+	piles.step(delta)
 	if not _wake_boxes.is_empty():
 		_wake_fragments()
 	if not _cutaways.is_empty() and Engine.get_physics_frames() % CUTAWAY_FRAMES == 0:
@@ -623,6 +636,7 @@ func _is_breaking() -> bool:
 
 
 func _exit_tree() -> void:
+	piles.finish()
 	if _support_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_support_task)
 		_support_task = -1
@@ -642,20 +656,38 @@ func _close(structure: DestructibleStructure) -> bool:
 ## F8-3 (JUG-114): cada cuerpo que cae rápido mira si toca a un soldado (una consulta con su caja y, para
 ## cada soldado dentro, si alguna de sus formas lo toca) y le hace daño una vez por su cantidad de
 ## movimiento.
+const LOOSE_BOX: StringName = &"loose_box"
+
+
+## JUG-328: caja en el mundo de un cuerpo que se mueve, medida una vez en su marco: `_body_bounds` recorre todas sus formas en
+## cada paso. Girado queda algo más grande que la justa.
+static func loose_bounds(body: Node3D) -> AABB:
+	var seen: Array = body.get_meta(LOOSE_BOX, [])
+	if seen.is_empty() or int(seen[0]) != body.get_child_count():
+		seen = [body.get_child_count(), body.global_transform.affine_inverse() * _body_bounds(body)]
+		body.set_meta(LOOSE_BOX, seen)
+	return body.global_transform * (seen[1] as AABB)
+
+
 func _check_crush() -> void:
 	var space := debris_root.get_world_3d().direct_space_state if debris_root != null and debris_root.is_inside_tree() else null
 	if space == null:
 		return
 	_crush_query.collision_mask = SOLDIER_LAYER
 	_crush_query.shape = _crush_box
+	var shared := _debris.size() > SHARE_CHECKS
+	var turn := Engine.get_physics_frames() & 1
 	for body in _debris:
-		if not is_instance_valid(body):
+		if not is_instance_valid(body) or (shared and _turn_of(body) != turn):
 			continue
 		var velocity := body.linear_velocity
 		var speed := velocity.length()
 		if speed < CRUSH_MIN_SPEED or body.mass * speed < CRUSH_MIN_MOMENTUM:
 			continue
-		var bounds := _body_bounds(body).grow(0.05)
+		var bounds := loose_bounds(body).grow(0.05)
+		if shared:
+			# Lo que recorre hasta que le vuelve a tocar.
+			bounds = bounds.merge(AABB(bounds.position + velocity * get_physics_process_delta_time(), bounds.size))
 		_crush_box.size = bounds.size
 		_crush_query.transform = Transform3D(Basis.IDENTITY, bounds.get_center())
 		for result in space.intersect_shape(_crush_query, 8):
@@ -740,6 +772,8 @@ func update_breaches(structure: DestructibleStructure) -> int:
 				changed = true
 	if changed:
 		building.rebuild_graph()
+		# JUG-333: delante de una brecha el montículo baja para que se pueda pasar.
+		piles.disturb(structure, structure.last_change)
 	return added
 
 
@@ -985,6 +1019,9 @@ func capture_field() -> Dictionary:
 			entry.merge(props.capture_state())
 		if structure.vault != null:
 			entry["vault"] = structure.vault.capture()
+		var heaps := piles.capture(structure)
+		if not heaps.is_empty():
+			entry["piles"] = heaps
 		houses[str(structure.name)] = entry
 	var rubble: Array = []
 	for body: CollisionObject3D in _rubble + _debris + _pending_bodies:
@@ -1009,6 +1046,7 @@ func restore_field(data: Dictionary) -> int:
 			props.restore_state(entry)
 		if structure.vault != null:
 			structure.vault.restore((entry as Dictionary).get("vault", {}))
+		piles.restore(structure, (entry as Dictionary).get("piles"))
 		_dirty[structure] = true
 		# F8-4 (JUG-116): las brechas del daño guardado son portales.
 		if structure.building != null:
@@ -1183,6 +1221,10 @@ func _on_cells_removed(structure: DestructibleStructure, i: int, removed: Packed
 	var sum := Vector3.ZERO
 	var thin := 3 - graph.cell_u[i] - graph.cell_v[i]
 	var inverse := to_world.basis.inverse()
+	# JUG-333: la mitad de los trozos y cascotes; el resto del volumen, al montículo.
+	var heaped := piles.handles(structure)
+	var per_cell := FRAGMENTS_PER_CELL / 2 if heaped else FRAGMENTS_PER_CELL
+	var most := MAX_FRAGMENTS_PER_BLAST / 2 if heaped else MAX_FRAGMENTS_PER_BLAST
 	for k in removed.size():
 		var cell := graph.cell_box(i, removed[k])
 		var center := to_world * cell.get_center()
@@ -1190,13 +1232,19 @@ func _on_cells_removed(structure: DestructibleStructure, i: int, removed: Packed
 		var distance := maxf(center.distance_to(point) - cell.size.length() * 0.5, 0.0)
 		var directness := clampf(graph.materials[i].blast_z / maxf(distance / root, 0.05), 0.3, MAX_DIRECTNESS)
 		var away := (center - point).normalized() if center.distance_to(point) > 0.01 else Vector3.UP
+		if heaped and k % POUR_EVERY == 0:
+			var facing := graph.frames[i].basis * Vector3(float(thin == 0), float(thin == 1), float(thin == 2))
+			if (structure.global_transform.basis * facing).dot(away) > 0.0:
+				facing = -facing
+			piles.pour_wall(structure, graph.frames[i] * cell.get_center(), facing, cell.size[thin], cell.size.x * cell.size.y * cell.size.z * mini(POUR_EVERY, removed.size() - k), look,
+				graph.materials[i].density)
 		# Hacia fuera: lo mismo con el grosor de la pieza al revés (el material que rebota hacia el lado
 		# de la explosión; el resto sale despedido hacia dentro).
 		var local_away := inverse * away
 		local_away[thin] = -local_away[thin]
 		var outward := (to_world.basis * local_away).normalized()
-		for f in FRAGMENTS_PER_CELL:
-			if _blast_fragments >= MAX_FRAGMENTS_PER_BLAST:
+		for f in per_cell:
+			if _blast_fragments >= most:
 				break
 			_blast_fragments += 1
 			var size := randf_range(FRAGMENT_SIZE.x, FRAGMENT_SIZE.y)
@@ -1204,7 +1252,7 @@ func _on_cells_removed(structure: DestructibleStructure, i: int, removed: Packed
 			var direction := (base + _random_unit() * 0.45 + Vector3.UP * randf_range(0.35, 1.1)).normalized()
 			var speed := minf(FRAGMENT_SPEED * directness * sqrt(FRAGMENT_REFERENCE / size) * randf_range(0.6, 1.3), MAX_FRAGMENT_SPEED)
 			fragments.spawn(center + _random_unit() * cell.size.length() * 0.3, direction * speed, size, color, look)
-		if k < chunks:
+		if k < chunks and not (heaped and (active_debris() >= RubblePiles.MAX_LOOSE or piles.takes(structure))):
 			var body := _spawn_chunk(Transform3D(to_world.basis, center), cell.size * 0.95, look, graph.full_masses[i] / graph.cell_count(i))
 			if body != null:
 				body.linear_velocity += (away + Vector3.UP * 0.5).normalized() * minf(CHUNK_IMPULSE * directness * 0.5, 12.0)
@@ -1236,9 +1284,14 @@ func _on_destroyed(structure: DestructibleStructure, i: int, point: Vector3) -> 
 					var center := to_world * (rect.position + Vector3((x + 0.5) * piece.x, (y + 0.5) * piece.y, (z + 0.5) * piece.z))
 					var away := (center - point).normalized() if center.distance_to(point) > 0.01 else Vector3.UP
 					var mass := piece.x * piece.y * piece.z * graph.materials[i].density
+					if piles.takes(structure) or piles.handles(structure) and active_debris() >= RubblePiles.MAX_LOOSE:
+						piles.pour(structure, structure.global_transform.affine_inverse() * center, piece.x * piece.y * piece.z, look, graph.materials[i].density)
+						continue
 					var body := _spawn_chunk(Transform3D(to_world.basis, center), piece * 0.94, look, mass)
 					if body != null:
 						body.linear_velocity += (away + Vector3.UP * 0.6).normalized() * CHUNK_IMPULSE
+					elif piles.handles(structure):
+						piles.pour(structure, structure.global_transform.affine_inverse() * center, piece.x * piece.y * piece.z, look, graph.materials[i].density)
 					elif _blast_fragments < MAX_FRAGMENTS_PER_BLAST:
 						for f in 3:
 							_blast_fragments += 1
@@ -1262,8 +1315,20 @@ func _spawn_detached(structure: DestructibleStructure, i: int, cells: PackedInt3
 ## Cuerpo rígido con los rectángulos `rects` (cajas locales del elemento `i`) y su aspecto.
 func _spawn_cells(structure: DestructibleStructure, i: int, rects: Array[AABB], mass: float) -> void:
 	var graph := structure.graph
-	if _debris.size() + _pending_bodies.size() >= MAX_ACTIVE_DEBRIS or debris_root == null or rects.is_empty():
-		pulverized += 1
+	if rects.is_empty():
+		return
+	# Las piezas grandes chocan con todo (se amontonan); las pequeñas, como los trozos.
+	var span := rects[0]
+	var solid := 0.0
+	for rect in rects:
+		span = span.merge(rect)
+		solid += rect.size.x * rect.size.y * rect.size.z
+	var big := span.size[graph.cell_u[i]] > 1.0 or span.size[graph.cell_v[i]] > 1.0
+	var full := active_debris() >= (RubblePiles.MAX_LOOSE if piles.handles(structure) else MAX_ACTIVE_DEBRIS)
+	if full or debris_root == null or not big and piles.takes(structure):
+		# JUG-333: lo que no sale suelto queda en el montículo.
+		piles.pour(structure, graph.frames[i] * span.get_center(), solid, structure.element_look(i), graph.materials[i].density)
+		pulverized += 1 if full else 0
 		return
 	var center := graph.boxes[i].get_center()
 	var tool := DestructibleStructure.MeshData.new()
@@ -1291,11 +1356,6 @@ func _spawn_cells(structure: DestructibleStructure, i: int, rects: Array[AABB], 
 		# JUG-306: en un trozo suelto el dibujo se mueve con él.
 		mesh.material_override = HouseSurfaces.loose_material(structure.element_material(i))
 		body.add_child(mesh)
-	# Las piezas grandes chocan con todo (se amontonan); las pequeñas, como los trozos.
-	var span := rects[0]
-	for rect in rects:
-		span = span.merge(rect)
-	var big := span.size[graph.cell_u[i]] > 1.0 or span.size[graph.cell_v[i]] > 1.0
 	body.collision_layer = WORLD_LAYER if big else DEBRIS_LAYER
 	body.collision_mask = WORLD_LAYER | SMALL_RUBBLE_LAYER
 	_add_debris(body, structure.element_transform(i), boxes, structure.element_color(i), true, structure.element_look(i))
@@ -1706,11 +1766,26 @@ func rest_of(body: Variant) -> float:
 	return float(_rest_time.get(body, 0.0))
 
 
+const SHARE_CHECKS: int = 24
+
+
+## En qué paso (par o impar) le toca a `body`.
+static func _turn_of(body: Object) -> int:
+	return (body.get_instance_id() >> 25 ^ body.get_instance_id()) & 1
+
+
 func _update_debris(delta: float) -> void:
 	var settled: Array[RigidBody3D] = []
+	# JUG-330: con muchos, cada escombro se revisa uno de cada dos pasos (con el doble de tiempo).
+	var shared := _debris.size() > SHARE_CHECKS
+	var turn := Engine.get_physics_frames() & 1
+	if shared:
+		delta *= 2.0
 	for body in _debris:
 		if not is_instance_valid(body):
 			settled.append(body)
+			continue
+		if shared and _turn_of(body) != turn:
 			continue
 		_age[body] = float(_age[body]) + delta
 		physics.watch(body)

@@ -33,7 +33,7 @@ const DEFAULT_BATTLE_SEED: int = 20261020
 ## JUG-066 (D250): granadas de cada bando.
 const RGD5_DEFINITION: ExplosiveDefinition = preload("res://content/definitions/weapons/explosive_rgd5.tres")
 const M67_DEFINITION: ExplosiveDefinition = preload("res://content/definitions/weapons/explosive_m67.tres")
-const TEST_RAY_LENGTH: float = 500.0
+const TEST_RAY_LENGTH: float = 2000.0
 ## JUG-068 (D252): proyectiles de prueba de F7 (Mayús+F7 cambia cuál) y armas de gran calibre de
 ## F9 (para los seleccionados, en orden; vuelve al fusil).
 const HEAVY_EXPLOSIVES: Array[ExplosiveDefinition] = [

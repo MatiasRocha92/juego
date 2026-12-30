@@ -30,6 +30,7 @@ var _sag_ratio: float = 0.035
 var _positions_2d: PackedVector2Array = PackedVector2Array()
 var _tangents_2d: PackedVector2Array = PackedVector2Array()
 var _buffer: PackedFloat32Array = PackedFloat32Array()
+var _sim: RefCounted = NativeCode.make(&"BeltSim")
 
 
 ## `road_order`: índices (en el vehículo) de las ruedas de rodaje de este lado, en el orden del rig.
@@ -89,6 +90,23 @@ func update_links(road_centers_y: PackedFloat32Array, phase: float) -> void:
 		var road_index := _road_index[k]
 		if road_index >= 0:
 			_circle_centers[k].y = road_centers_y[road_index]
+	if _sim != null:
+		# JUG-330: lo mismo en C++ (native/src/belt_sim.cpp).
+		_sim.call(&"update", _circle_centers, _circle_radii, _hanging, track_length, _sag_ratio, phase, link_count, track_x)
+		link_positions = _sim.call(&"get_positions")
+		link_tangents = _sim.call(&"get_tangents")
+		_buffer = _sim.call(&"get_buffer")
+		if path == null:
+			path = TrackPath.new()
+		var sizes: PackedFloat32Array = _sim.call(&"get_measures")
+		path.length = sizes[0]
+		path.tight_length = sizes[1]
+		path.max_sag = sizes[2]
+		path.stretch = sizes[3]
+		if visible:
+			multimesh.buffer = _buffer
+		last_update_usec = Time.get_ticks_usec() - t0
+		return
 	path = TrackPath.build(_circle_centers, _circle_radii, _hanging, track_length, _sag_ratio)
 	path.place(phase, link_count, _positions_2d, _tangents_2d)
 	for i in link_count:

@@ -64,6 +64,8 @@ var pieces_left: int = MAX_PIECES
 ## True mientras FieldProps reparte una explosión; si no, el límite vuelve a empezar en cada paso.
 var shared: bool = false
 var _frame: int = -1
+## JUG-330: la revisión rama por rama en C++; null: la de este guion.
+var _tools: RefCounted = NativeCode.make(&"BlastTools")
 ## Troncos en el aire: [cuerpo, velocidad anterior].
 var _falling: Array = []
 ## Zonas donde cambió el suelo, por revisar: [caja, pasos que faltan] (después de que la onda quiebre y el terreno se rehaga).
@@ -74,6 +76,8 @@ func setup(structure_service: StructureService, leaf_fall: LeafFall) -> void:
 	service = structure_service
 	leaves = leaf_fall
 	_rng.seed = 277
+	if _tools != null:
+		_tools.call(&"seed", 277)
 
 
 static func tree_of(body: Node) -> MeshInstance3D:
@@ -101,6 +105,13 @@ static func breaking_radius(charge_kg: float, distance: float) -> float:
 	return BREAK_RADIUS * lerpf(SMALL_BREAK, 1.0, smoothstep(SMALL_KG, BIG_KG, charge_kg)) * root * pow(BREAK_Z / maxf(distance / root, 0.5), BREAK_POWER)
 
 
+## JUG-328: hasta qué distancia (m) una carga puede quebrar, con la mejor suerte, un tronco de THIN_TRUNK m de radio.
+const THIN_TRUNK: float = 0.04
+static func trunk_reach(charge_kg: float) -> float:
+	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
+	return BREAK_Z * root * pow(breaking_radius(charge_kg, BREAK_Z * root) * 1.35 / THIN_TRUNK, 1.0 / BREAK_POWER)
+
+
 ## JUG-287: velocidad (m/s) del misil que atraviesa los árboles en la explosión que se está resolviendo (la pone FieldProps).
 var carry: Vector3 = Vector3.ZERO
 const CARRY_SHARE: float = 0.05
@@ -120,16 +131,39 @@ func blast(body: StaticBody3D, point: Vector3, charge_kg: float) -> bool:
 	var scale := tree.global_basis.get_scale().x
 	var local := tree.global_transform.affine_inverse() * point
 	var found: Array = []
+	# JUG-328: `breaking_radius` con lo que no cambia ya calculado (una salva revisa unas 80.000 ramas), y de cada rama se
+	# descarta primero, sin raíces ni azar, la que está más lejos de lo que puede quebrar la carga.
+	var from := bones.from
+	var to := bones.to
+	var radius := bones.radius
+	var whole := mask == Vector4i.ZERO
+	var root := pow(maxf(charge_kg, 0.001), 1.0 / 3.0)
+	var power := breaking_radius(charge_kg, BREAK_Z * root)
+	var reach := BREAK_Z * root / scale
+	if _tools != null:
+		found = Array(_tools.call(&"broken_bones", from, to, radius, mask, local, power, reach, 0.5 * root / scale, scale, BREAK_POWER) as PackedInt32Array)
+		return not found.is_empty() and _break_found(body, bones, found, point, charge_kg)
+	var thinnest := INF
+	for bone in range(1, bones.size()):
+		thinnest = minf(thinnest, radius[bone])
+	# Más lejos que esto no se quiebra ni la más fina con la mejor suerte.
+	var most := reach * pow(power * 1.35 / maxf(thinnest * scale, 0.0001), 1.0 / BREAK_POWER)
+	var most_squared := most * most
 	# El hueso 0 es el tocón: no se parte.
 	for bone in range(1, bones.size()):
-		if TreeSkeleton.is_hidden(mask, bone):
+		if not whole and TreeSkeleton.is_hidden(mask, bone):
 			continue
-		var close := Geometry3D.get_closest_point_to_segment(local, bones.from[bone], bones.to[bone])
-		var strength := breaking_radius(charge_kg, close.distance_to(local) * scale)
-		if bones.radius[bone] * scale < strength * _rng.randf_range(0.65, 1.35):
+		var squared := Geometry3D.get_closest_point_to_segment(local, from[bone], to[bone]).distance_squared_to(local)
+		if squared > most_squared:
+			continue
+		var strength := power * pow(reach / maxf(sqrt(squared), 0.5 * root / scale), BREAK_POWER)
+		if radius[bone] * scale < strength * _rng.randf_range(0.65, 1.35):
 			found.append(bone)
-	if found.is_empty():
-		return false
+	return not found.is_empty() and _break_found(body, bones, found, point, charge_kg)
+
+
+## De los huesos `found` que quebró la explosión, corta los que más importan.
+func _break_found(body: StaticBody3D, bones: TreeSkeleton, found: Array, point: Vector3, charge_kg: float) -> bool:
 	found.sort_custom(func(a: int, b: int) -> bool: return bones.radius[a] > bones.radius[b])
 	var cuts := PackedInt32Array()
 	var trunks := 0
@@ -146,6 +180,29 @@ func blast(body: StaticBody3D, point: Vector3, charge_kg: float) -> bool:
 		if not bones.is_trunk(bone) and _rng.randf() < 0.8:
 			cuts.append(bone)
 	return cut(body, cuts, point, charge_kg)
+
+
+## JUG-332: de lo que cae por una explosión, las ramas más finas que esta parte de lo que la carga quiebra ahí se deshacen, con
+## todo lo que llevan: no caen. El tronco nunca.
+const PULVERIZE: float = 0.6
+var destroyed_bones: int = 0
+
+
+## Lo que queda de `group` tras deshacer lo que alcanzó la explosión. Vacío: no queda nada.
+func _survivors(tree: MeshInstance3D, bones: TreeSkeleton, group: PackedInt32Array, point: Vector3, charge_kg: float) -> PackedInt32Array:
+	var local := tree.global_transform.affine_inverse() * point
+	var scale := tree.global_basis.get_scale().x
+	var gone := {}
+	var left := PackedInt32Array()
+	# Cada hueso viene después de su madre.
+	for bone in group:
+		if not bones.is_trunk(bone) and (gone.has(bones.parent[bone]) or bones.radius[bone] * scale < PULVERIZE * breaking_radius(charge_kg,
+				Geometry3D.get_closest_point_to_segment(local, bones.from[bone], bones.to[bone]).distance_to(local) * scale)):
+			gone[bone] = true
+		else:
+			left.append(bone)
+	destroyed_bones += gone.size()
+	return left
 
 
 ## Parte el árbol en los huesos `cuts` (primero los que más importan). Devuelve true si cayó el tronco.
@@ -178,7 +235,9 @@ func cut(body: StaticBody3D, cuts: PackedInt32Array, point: Vector3, charge_kg: 
 	var thickest := -1
 	for start: int in groups:
 		var group: PackedInt32Array = groups[start]
-		_drop(tree, start, group, point, charge_kg)
+		var left := _survivors(tree, bones, group, point, charge_kg) if charge_kg > 0.0 else group
+		if not left.is_empty():
+			_drop(tree, start, left, point, charge_kg)
 		gone.append_array(group)
 		if thickest < 0 or (bones.is_trunk(start) and not bones.is_trunk(thickest)) or (bones.is_trunk(start) == bones.is_trunk(thickest) and bones.radius[start] > bones.radius[thickest]):
 			thickest = start
@@ -221,6 +280,8 @@ func check_ground(box: AABB, quiet: bool = false) -> void:
 			_uproot(body, tree)
 
 
+## Un árbol que perdió más hojas que esto (0–1) cayó por una explosión, no por una excavación: cae pelado.
+const BLASTED_LOSS: float = 0.3
 func _uproot(body: StaticBody3D, tree: MeshInstance3D) -> void:
 	# Se inclina hacia donde el suelo está más bajo.
 	var at := body.global_position
@@ -232,7 +293,12 @@ func _uproot(body: StaticBody3D, tree: MeshInstance3D) -> void:
 		if ground < lowest:
 			lowest = ground
 			low = way
-	_pull_out(body, tree, at - low * 4.0)
+	var blasted := VegetationBlast.loss_of(tree) > BLASTED_LOSS
+	var piece := _pull_out(body, tree, at - low * 4.0)
+	if blasted:
+		for child in piece.get_children():
+			if child is MeshInstance3D:
+				TreeModels.strip(child as MeshInstance3D)
 
 
 ## Suelta el árbol entero (lo que le quede), con las raíces, y quita su cuerpo.
@@ -461,9 +527,34 @@ func _drop(tree: MeshInstance3D, start: int, group: PackedInt32Array, point: Vec
 	body.angular_velocity = Vector3.UP.cross(flat) * _rng.randf_range(0.45, 0.8) if trunk \
 		else Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()) * minf(speed * 0.4, 2.5)
 	service.add_body(body, place, Color(0.3, 0.24, 0.17))
-	if trunk or bones.radius[start] * scale > 0.06:
+	var heavy := trunk or bones.radius[start] * scale > 0.06
+	if heavy:
 		_falling.append([body, 0.0])
+	# El cuerpo entra a la escena cuando le toca el turno: recién ahí empieza.
+	if charge_kg > 0.0:
+		# JUG-332: la explosión se lleva las hojas de lo que arranca.
+		TreeModels.strip(branch)
+	branch.ready.connect(undress.bind(branch, UNDRESS_LATEST if heavy else 0.0), CONNECT_ONE_SHOT)
 	return body
+
+
+## JUG-331: lo caído pierde las hojas en UNDRESS_SECONDS y queda en tronco y ramas: lo liviano, desde que se quiebra; lo
+## pesado, al dar contra el suelo (o a los UNDRESS_LATEST s, si se posó sin golpe).
+const UNDRESS_SECONDS: float = 1.2
+const UNDRESS_LATEST: float = 4.0
+const UNDRESS_META: StringName = &"tree_undress"
+func undress(branch: MeshInstance3D, wait: float) -> void:
+	if TreeModels.is_stripped(branch) or not branch.is_inside_tree():
+		return
+	var before: Variant = branch.get_meta(UNDRESS_META) if branch.has_meta(UNDRESS_META) else null
+	if before is Tween and (before as Tween).is_valid():
+		(before as Tween).kill()
+	var tween := branch.create_tween()
+	branch.set_meta(UNDRESS_META, tween)
+	if wait > 0.0:
+		tween.tween_interval(wait)
+	tween.tween_method(func(value: float) -> void: VegetationBlast.set_loss(branch, value), VegetationBlast.loss_of(branch), 1.0, UNDRESS_SECONDS)
+	tween.tween_callback(TreeModels.strip.bind(branch))
 
 
 ## Astillas que saltan del quiebre.
@@ -509,7 +600,8 @@ func _land(body: RigidBody3D) -> void:
 	if branch == null:
 		return
 	landed.emit(body.global_position, body.mass)
-	_shed(branch, LEAVES_ON_LANDING)
+	_shed(branch, int(LEAVES_ON_LANDING * SolidField.effort() * SolidField.effort()))
+	undress(branch, 0.0)
 
 
 ## Hojas que suelta `branch` de un golpe.
@@ -520,7 +612,7 @@ func _shed(branch: MeshInstance3D, most: int) -> void:
 	for bone in bones.size():
 		if not TreeSkeleton.is_hidden(mask, bone) and bones.leaves[bone] > 0:
 			shown.append(bone)
-	if leaves == null or shown.is_empty():
+	if leaves == null or shown.is_empty() or TreeModels.is_stripped(branch):
 		return
 	var look: Array = branch.get_meta(&"litter")
 	for i in mini(most, shown.size() * 12):

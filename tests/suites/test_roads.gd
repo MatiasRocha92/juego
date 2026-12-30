@@ -49,6 +49,12 @@ extends TestSuite
 ##   (colisión) y `surface_height` da el tablero; sacar el puente rellena.
 ## - RD-17: retoques del pincel encima de un terraplén: se quedan al subir el camino, se deshacen exactos y
 ##   quedan en el terreno al borrar el camino.
+## JUG-325 (D639):
+## - RD-18: la vista previa va en otro hilo: sale lo último pedido (no lo de antes); terminar o cancelar no deja
+##   nada a la vista; arrastrar un nodo esconde el camino de verdad y al soltar vuelve, también si quedó donde estaba;
+##   elegir un camino muestra las rayas de su terraplén.
+## - RD-19: la obra de tierra por casillas da las mismas alturas, original guardado y cambios que el rectángulo entero,
+##   con dos caminos que se cruzan, retoques y obra vieja que se quita.
 
 const EDITOR_SCENE: PackedScene = preload("res://content/maps/editor/map_editor.tscn")
 const PLAY_SCENE: PackedScene = preload("res://content/maps/play/map_play.tscn")
@@ -79,6 +85,8 @@ func run() -> void:
 	await _check_bridge()
 	await _check_touch_ups()
 	DirAccess.remove_absolute(MapData.path_for(TEST_ID))
+	await _check_previews()
+	_check_tiled_earth()
 
 
 func _check_path() -> void:
@@ -480,6 +488,7 @@ func _check_mouse() -> void:
 		await _click(view, editor, p, MOUSE_BUTTON_LEFT, true)
 		await _click(view, editor, p, MOUSE_BUTTON_LEFT, false)
 	await _move(view, editor, c)
+	editor.finish_road_previews()
 	var preview := editor.roads.get_node_or_null("Preview") as Node3D
 	var previewing := preview != null and preview.visible and preview.get_child_count() > 0
 	await _click(view, editor, c, MOUSE_BUTTON_RIGHT, true)
@@ -570,6 +579,8 @@ func _check_async_damage() -> void:
 	for at: Vector3 in [Vector3(-10, 0, 10), Vector3(-7.5, 0, 10.2), Vector3(20.5, 0, 12)]:
 		var due := Engine.get_physics_frames() + RoadNetwork.DAMAGE_DELAY_FRAMES
 		lab.explosions.detonate(ARTILLERY_152, lab.map.on_ground(at) + Vector3.UP * RoadBuilder.ASPHALT_THICKNESS)
+		# JUG-330: el cráter se abre en el cuadro siguiente.
+		lab.craters.flush()
 		var waiting := lab.roads.pending_damage() > 0
 		var early := false
 		# JUG-318: desde el cuadro DAMAGE_DELAY_FRAMES, una pieza por paso.
@@ -1012,3 +1023,105 @@ func _check_touch_ups() -> void:
 	check(bump > 0.1 and keyed and kept and raise_undone and brush_undone and left and back,
 		"RD-17: retoques: bulto de %.2f m en la corona (guardado %s); al subir el camino se queda %s; deshacer la subida %s y el pincel %s; borrar el camino deja el bulto %s (deshacer %s)" % [
 			bump, keyed, kept, raise_undone, brush_undone, left, back])
+
+
+func _check_previews() -> void:
+	var editor: MapEditor = EDITOR_SCENE.instantiate()
+	tree.root.add_child(editor)
+	await tree.physics_frame
+	editor.new_map(128, TEST_ID)
+	editor.select_tool(MapEditor.Tool.ROAD_LINE)
+	editor.set_road_kind(MapData.Road.KIND_ASPHALT)
+	editor.road_flatten = true
+	editor.road_elevation = 2.0
+	editor.add_road_point(Vector3(-50, 0, 0))
+	editor.add_road_point(Vector3(0, 0, 0))
+	# Varios pedidos seguidos, como con el ratón: queda el último.
+	for x: float in [10.0, 20.0, 40.0]:
+		editor._update_road_preview(Vector3(x, 0, 0))
+	editor.finish_road_previews()
+	var preview := editor.roads._preview
+	var reach := -INF
+	for piece in preview.get_children():
+		if not piece.is_queued_for_deletion():
+			reach = maxf(reach, (piece as MeshInstance3D).get_aabb().end.x)
+	var last := preview.visible and absf(reach - 40.0) < 0.5
+	var crown := editor._earth_lines.visible and editor._earth_crown.visible and absf(editor._earth_crown.get_aabb().end.x - 40.0) < 0.5 \
+		and absf(editor._earth_crown.get_aabb().end.y - 2.1) < 0.05
+	# Terminar con un pedido todavía en el hilo: no reaparece.
+	editor._update_road_preview(Vector3(45, 0, 0))
+	var road := editor.finish_road()
+	editor.finish_road_previews()
+	for f in 3:
+		await tree.process_frame
+	var hidden := not preview.visible and editor._earth_lines.visible and not editor._earth_crown.visible
+	var id := road.road_id
+	editor._begin_road_drag(id, 1)
+	editor.move_road_point(id, 1, Vector3(0, 0, 12))
+	editor.finish_road_previews()
+	var dragging := preview.visible and not editor.roads.road_node(id).visible and editor._earth_crown.visible
+	editor.move_road_point(id, 1, Vector3(0, 0, 0))
+	editor._end_road_drag()
+	editor.finish_road_previews()
+	var back := not preview.visible and editor.roads.road_node(id).visible and not editor.roads.is_drag_previewing() and not editor._earth_crown.visible
+	# Un clic sin mover: el camino no se rehace.
+	var node := editor.roads.road_node(id)
+	editor._begin_road_drag(id, 1)
+	editor._end_road_drag()
+	var untouched := editor.roads.road_node(id) == node
+	editor.add_road_point(Vector3(-50, 0, 30))
+	editor.add_road_point(Vector3(0, 0, 30))
+	editor.cancel_road()
+	editor.finish_road_previews()
+	var cancelled := not preview.visible
+	editor.queue_free()
+	await tree.physics_frame
+	check(last and crown and hidden and dragging and back and untouched and cancelled,
+		"RD-18: vista previa en otro hilo: la última %s (llega a x %.1f), terraplén %s; al terminar se va %s; arrastrar tapa el camino %s y soltar lo devuelve %s; un clic no lo rehace %s; cancelar %s" % [
+		last, reach, crown, hidden, dragging, back, untouched, cancelled])
+
+
+func _check_tiled_earth() -> void:
+	var maps: Array[MapData] = []
+	var same := true
+	var moved := 0
+	for tiled: bool in [false, true]:
+		var map := MapData.create(128)
+		for iz in map.side():
+			for ix in map.side():
+				var v := map.vertex_position(ix, iz)
+				map.set_height(ix, iz, sin(v.x * 0.09) * 2.0 + cos(v.z * 0.06) * 2.5)
+		maps.append(map)
+	var whole := Rect2i(0, 0, maps[0].side(), maps[0].side())
+	# Un camino, los dos, y solo el segundo (la obra del primero se quita).
+	for turn in 3:
+		var results: Array[Dictionary] = []
+		for n in 2:
+			var map := maps[n]
+			var lines: Array[Earthwork.Line] = []
+			for k in 2:
+				if (turn == 0 and k == 1) or (turn == 2 and k == 0):
+					continue
+				var line := Earthwork.Line.new()
+				line.points = PackedVector2Array([Vector2(-60, -50), Vector2(-5, 10), Vector2(12, 14), Vector2(58, 55)]) if k == 0 \
+					else PackedVector2Array([Vector2(-55, 40), Vector2(0, 0), Vector2(50, -45)])
+				line.elevations = PackedFloat32Array([1.0, 3.0, 2.0, -1.0]) if k == 0 else PackedFloat32Array([0.0, 2.0, 0.0])
+				line.ditch = true
+				Earthwork.prepare(map, map.earth_base, line)
+				lines.append(line)
+			results.append(Earthwork.rebuild(map, map.earth_base, lines, whole) if n == 0 else Earthwork.rebuild_tiled(map, map.earth_base, lines, whole))
+			# Un retoque del pincel sobre la obra.
+			if turn == 0:
+				map.earth_base[Earthwork.offset_key(map.index_of(64, 72))] = 0.5
+		same = same and maps[0].heights == maps[1].heights and maps[0].earth_base == maps[1].earth_base \
+			and results[0]["heights"] == results[1]["heights"] and results[0]["area"] == results[1]["area"] \
+			and str(_sorted_pairs(results[0]["base"])) == str(_sorted_pairs(results[1]["base"]))
+		moved += (results[1]["heights"] as Dictionary).size()
+	check(same and moved > 3000, "RD-19: la obra por casillas es idéntica a la del rectángulo entero %s (%d vértices en tres pasos)" % [same, moved])
+
+
+## Pares ordenados por clave (con NAN no se pueden comparar los diccionarios).
+static func _sorted_pairs(values: Dictionary) -> Array:
+	var keys := values.keys()
+	keys.sort()
+	return keys.map(func(key: int) -> Array: return [key, values[key]])

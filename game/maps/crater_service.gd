@@ -105,6 +105,7 @@ func _tag_marks(node: Node) -> void:
 
 ## Deja el mapa como estaba antes de la partida (alturas y pasto).
 func restore_map() -> void:
+	_waiting.clear()
 	if map == null:
 		return
 	flush()
@@ -124,6 +125,17 @@ func _on_exploded(report: ExplosionService.ExplosionReport) -> void:
 		if definition != null and definition.charge_kg > 0.0:
 			crater_skipped.emit(report.explosion_id, report.origin, definition)
 		return
+	_waiting.append(report)
+
+
+## JUG-330: el hoyo se abre en el cuadro siguiente, de a uno por cuadro: rehacer el suelo (hasta 11 ms junto a una casa) caía en
+## el mismo instante que la onda, la metralla y los efectos. El fogonazo lo tapa.
+var _waiting: Array[ExplosionService.ExplosionReport] = []
+
+
+func _open_next() -> void:
+	var report: ExplosionService.ExplosionReport = _waiting.pop_front()
+	var definition := report.definition
 	var start := Time.get_ticks_usec()
 	mark_surfaces(report.origin, definition.crater_radius)
 	var made := false
@@ -149,7 +161,7 @@ func _mark_earth(point: Vector3, radius: float, made: bool) -> bool:
 			_scorch(point, radius, func() -> void:
 				_bury_grass(point, radius * EJECTA_REACH)
 				var grid := map.grid_of(point)
-				terrain.refresh_grass(_grow_area(Rect2i(floori(grid.x), floori(grid.y), 1, 1), point, radius * EJECTA_REACH)))
+				terrain.refresh_grass_soon(_grow_area(Rect2i(floori(grid.x), floori(grid.y), 1, 1), point, radius * EJECTA_REACH)))
 			marked = true
 	return marked
 
@@ -177,7 +189,7 @@ func make_crater(explosion_id: String, point: Vector3, radius: float, depth: flo
 	# JUG-129: la tierra lanzada tapa el pasto donde cae espesa (los rayos).
 	_scorch(point, radius, func() -> void:
 		_bury_grass(point, radius * EJECTA_REACH)
-		terrain.refresh_grass(_grow_area(area, point, radius * EJECTA_REACH)))
+		terrain.refresh_grass_soon(_grow_area(area, point, radius * EJECTA_REACH)))
 	# El pasto de esta zona se rehace al terminar la mancha.
 	terrain.refresh(area, false, false, true)
 	crater_count += 1
@@ -256,6 +268,8 @@ func _next_paint() -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _waiting.is_empty():
+		_open_next()
 	if _paint_task >= 0 and WorkerThreadPool.is_task_completed(_paint_task):
 		_finish_paint()
 		_next_paint()
@@ -272,12 +286,15 @@ func _finish_paint() -> void:
 
 ## Termina las manchas pendientes: antes de leer o tocar la máscara o el pasto desde afuera.
 func flush() -> void:
+	while not _waiting.is_empty():
+		_open_next()
 	while _paint_task >= 0:
 		_finish_paint()
 		_next_paint()
 
 
 func _exit_tree() -> void:
+	_waiting.clear()
 	if _paint_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_paint_task)
 	_paint_task = -1
@@ -575,7 +592,7 @@ func airburst_mark(explosion_id: String, hits: PackedVector3Array) -> int:
 			var index := map.index_of(ix, iz)
 			map.grass_density[index] = int(map.grass_density[index] * (1.0 - POCK_GRASS_CUT))
 			area = Rect2i(ix, iz, 1, 1) if area.size == Vector2i.ZERO else area.expand(Vector2i(ix, iz))
-		terrain.refresh_grass(area.grow(1).intersection(Rect2i(0, 0, map.side(), map.side())))
+		terrain.refresh_grass_soon(area.grow(1).intersection(Rect2i(0, 0, map.side(), map.side())))
 	for p in placed:
 		_pocks.append_array([p.x, p.y, p.z])
 	airburst_marks += 1

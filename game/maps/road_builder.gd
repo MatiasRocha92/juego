@@ -309,11 +309,13 @@ static func build(map: MapData, road: MapData.Road, damages: Array[Vector4] = []
 			b.scars.append(damage)
 	if cached.is_empty():
 		_layout(b)
-		_layouts_lock.lock()
-		if _layouts.size() >= LAYOUT_CACHE:
-			_layouts.erase(_layouts.keys()[0])
-		_layouts[key] = [b.samples, b.flat]
-		_layouts_lock.unlock()
+		# JUG-325: los borradores no se guardan: cada movimiento del ratón echaba del guardado a un camino de verdad.
+		if not draft:
+			_layouts_lock.lock()
+			if _layouts.size() >= LAYOUT_CACHE:
+				_layouts.erase(_layouts.keys()[0])
+			_layouts[key] = [b.samples, b.flat]
+			_layouts_lock.unlock()
 	else:
 		b.flat = cached[1]
 	b.heights.resize(b.flat.size())

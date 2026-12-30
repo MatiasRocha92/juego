@@ -36,5 +36,6 @@ Los drones no existen en el juego: DRONE y sus botones quedan apagados hasta que
 
 - El estado (`BmisState`) no sabe de colores ni de tamaños; el aspecto (`BmisTheme`) no guarda estado.
 - Las medidas están en píxeles de la imagen de referencia (2688 × 1512) y se multiplican por `unit`.
-- Solo la consola tiene aspecto de metal. El resto de la pantalla queda para el campo.
+- Solo los módulos tienen aspecto de metal, sin franja que los una (JUG-322). El resto de la pantalla queda para el campo.
+- El estado de la unidad y la matriz se ven solo con algo elegido. El tamaño lo elige el jugador: `unit` ya lo incluye.
 - Una tecla sin función se ve apagada y lo explica al pasar el ratón. No se finge que anda.

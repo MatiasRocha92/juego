@@ -8,7 +8,7 @@ extends Node3D
 
 signal changed
 
-const RAY_LENGTH: float = 800.0
+const RAY_LENGTH: float = 2000.0
 const WORLD_LAYER_MASK: int = 1
 const RING_POINTS: int = 40
 const RING_WIDTH: float = 0.16

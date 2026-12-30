@@ -22,13 +22,10 @@ const SHADER: Shader = preload("res://game/effects/streak.gdshader")
 const MAX_STREAKS: int = 1200
 const GRAVITY: float = 9.8
 const DRAG: float = 0.25
-const FAST_MOVE: float = 0.5
 ## Cuadros que cubre cada barrido por adelantado.
 const CHECK_FRAMES: int = 4
-## Cuadros que cubre un tramo en el aire (sin nada sólido cerca).
-const AIR_FRAMES: int = 16
-## JUG-187: largo máximo (m) de un tramo en el aire.
-const AIR_MAX_M: float = 8.0
+## JUG-328: lo más que cubre un rayo por adelantado (s).
+const MAX_CHORD_SECONDS: float = 0.3
 ## JUG-231: rebote contra el plano del suelo: lo que queda de la velocidad normal y de la tangente.
 const FLOOR_BOUNCE: float = 0.28
 const FLOOR_SLIDE: float = 0.5
@@ -71,6 +68,11 @@ var _frame: int = 0
 var _alive := PackedByteArray()
 var _free_slots := PackedInt32Array()
 var _live: int = 0
+## JUG-328: los de todas las explosiones juntas.
+static var all_live: int = 0
+## JUG-329: el mismo cálculo en C++ (native/src/streak_sim.cpp). Sin la extensión, o con false, el de este guion.
+static var use_native: bool = true
+var _sim: RefCounted
 
 
 func _init() -> void:
@@ -95,6 +97,9 @@ func _init() -> void:
 	mm.instance_count = MAX_STREAKS
 	mm.visible_instance_count = 0
 	multimesh = mm
+	if use_native and ClassDB.class_exists(&"StreakSim"):
+		_sim = ClassDB.instantiate(&"StreakSim")
+		_sim.call(&"setup", mm)
 
 
 ## `floor_y` (JUG-231): altura del suelo bajo `at` (-INF: sin suelo; solo vale sin `solids`).
@@ -107,6 +112,12 @@ func add(at: Vector3, velocity: Vector3, life: float, width: float, color: Color
 	# La GPU los mueve: la caja de recorte tiene que cubrir todo el vuelo posible.
 	var reach := AABB(at - Vector3(90.0, 30.0, 90.0), Vector3(180.0, 120.0, 180.0))
 	multimesh.custom_aabb = reach if _added == 0 else multimesh.custom_aabb.merge(reach)
+	if _sim != null:
+		_added += 1
+		_live += 1
+		all_live += 1
+		_sim.call(&"add", at, velocity, life, width, color, heat, floor_y)
+		return
 	var i: int
 	if _free_slots.is_empty():
 		i = _p0.size()
@@ -146,9 +157,15 @@ func add(at: Vector3, velocity: Vector3, life: float, width: float, color: Color
 		_alive[i] = 1
 	_added += 1
 	_live += 1
+	all_live += 1
 	_upload(i)
 	# Se comprueba en el próximo paso.
 	_schedule(i, 1)
+
+
+func _exit_tree() -> void:
+	all_live -= _live
+	_live = 0
 
 
 func count() -> int:
@@ -157,6 +174,8 @@ func count() -> int:
 
 ## Posiciones de ahora (las mismas que dibuja la GPU). Para pruebas y herramientas.
 func positions() -> PackedVector3Array:
+	if _sim != null:
+		return _sim.call(&"positions")
 	var out := PackedVector3Array()
 	for i in _p0.size():
 		if _alive[i] == 1:
@@ -165,6 +184,8 @@ func positions() -> PackedVector3Array:
 
 
 func resting_count() -> int:
+	if _sim != null:
+		return _sim.call(&"resting_count")
 	var n := 0
 	for i in _p0.size():
 		if _alive[i] == 1:
@@ -188,8 +209,6 @@ static var uploads: int = 0
 static var deferred: int = 0
 ## Medidas: lo más que se dibujó un trocito más allá de lo comprobado (s) (JUG-288).
 static var worst_late: float = 0.0
-## JUG-191: último cuadro en que una consulta se quedó sin su trozo por el presupuesto.
-var _starved_frame: int = -1
 
 
 func step(delta: float) -> void:
@@ -202,6 +221,9 @@ func _step(delta: float) -> void:
 	_now += delta
 	_frame += 1
 	_material.set_shader_parameter("now", _now)
+	if _sim != null:
+		_step_native(delta)
+		return
 	if not _agenda.has(_frame):
 		return
 	var due: PackedInt32Array = _agenda[_frame]
@@ -218,8 +240,7 @@ func _step(delta: float) -> void:
 	# Sin lo sólido no hay barridos: es barato y no se aplaza nunca.
 	var own := 0
 	for k in due.size():
-		# Sin presupuesto de lo sólido (`_starved_frame`) nadie más avanza en este cuadro: esperan sin perder el turno.
-		if solids != null and (_starved_frame == _frame or (_work >= FRAME_WORK * SolidField.effort() and own >= OWN_WORK * SolidField.effort())):
+		if solids != null and _work >= FRAME_WORK * SolidField.effort() and own >= OWN_WORK * SolidField.effort():
 			var late := due.slice(k)
 			late.append_array(_agenda.get(_frame + 1, PackedInt32Array()))
 			_agenda[_frame + 1] = late
@@ -233,17 +254,20 @@ func _step(delta: float) -> void:
 			var spent := 1 + (sweeps - before) * SWEEP_WORK
 			own += spent
 			_work += spent
-			if _starved_frame == _frame:
-				# El que se quedó sin su trozo va primero en el próximo cuadro (lo deja `_visit` agendado al final).
-				var next: PackedInt32Array = _agenda[_frame + 1]
-				next.remove_at(next.size() - 1)
-				next.insert(0, due[k])
-				_agenda[_frame + 1] = next
+
+
+func _step_native(delta: float) -> void:
+	var solid := solids != null and solids.is_ready()
+	_sim.call(&"step", delta, solids != null, solids.space() if solid else null, solids.collision_mask if solid else 0,
+		SolidField.effort())
+	var left: int = _sim.call(&"count")
+	all_live += left - _live
+	_live = left
 
 
 ## Unos 3 ms: una visita vale 1 y un barrido largo, SWEEP_WORK.
 const FRAME_WORK: int = 450
-const SWEEP_WORK: int = 4
+const SWEEP_WORK: int = 1
 const OWN_WORK: int = 150
 static var _work_frame: int = -1
 static var _work: int = 0
@@ -258,6 +282,7 @@ func _visit(i: int, delta: float) -> void:
 		_alive[i] = 0
 		_free_slots.append(i)
 		_live -= 1
+		all_live -= 1
 		return
 	if _resting[i] == 1:
 		_schedule(i, _frames_until(death, delta, true))
@@ -285,44 +310,14 @@ func _visit(i: int, delta: float) -> void:
 	if _checked[i] >= _now + delta:
 		_schedule(i, _frames_until(_checked[i], delta, false))
 		return
-	# Barre por adelantado el tramo de los próximos cuadros (el primero, escalonado para que no coincidan
-	# todos los trocitos de una explosión en el mismo cuadro).
-	# JUG-191: si en este cuadro ya faltó un trozo por el presupuesto, los demás esperan sin probar (probar y
-	# descartar, cuadro tras cuadro, costaba más que lo que ahorraba).
-	if _starved_frame == _frame:
-		deferred += 1
-		_schedule(i, 1)
-		return
+	# Mira por adelantado el tramo de los próximos cuadros (el primero, escalonado para que no coincidan todos los trocitos
+	# de una explosión en el mismo cuadro). JUG-328: con un rayo; con cuadros lentos el tramo no crece (la cuerda del vuelo
+	# se separaría de la curva).
 	var frames := CHECK_FRAMES if _checked[i] > _spawn[i] else 1 + (i % CHECK_FRAMES)
+	if solids != null:
+		frames = maxi(1, mini(frames * 2, int(MAX_CHORD_SECONDS / delta)))
 	var start := maxf(_now, _checked[i])
 	var a := _position_at(i, _checked[i])
-	# En el aire (todo el tramo largo en trozos sin nada sólido) se acepta sin barrer y se vuelve a mirar
-	# mucho después.
-	if solids != null and frames == CHECK_FRAMES:
-		var far := minf(start + delta * AIR_FRAMES, death)
-		var c := _position_at(i, far)
-		# JUG-187: con cuadros lentos el tramo crecía tanto que su caja tocaba miles de trozos de lo sólido, y
-		# armarlos hacía el cuadro siguiente más lento todavía. Se acorta el tramo (a la mitad, las veces que
-		# haga falta) hasta AIR_MAX_M: lo que se acepta sigue estando comprobado vacío.
-		var air_frames := AIR_FRAMES
-		while air_frames > CHECK_FRAMES and a.distance_squared_to(c) > AIR_MAX_M * AIR_MAX_M:
-			air_frames /= 2
-			far = minf(start + delta * air_frames, death)
-			c = _position_at(i, far)
-		# JUG-187/191: pasado el presupuesto de lo sólido del cuadro, una consulta que necesitaría armar un trozo
-		# nuevo no vale (`thrift`): se espera al cuadro siguiente sin cambiar nada (el tramo sigue empezando en lo
-		# ya comprobado: lo sólido que se mira es el mismo).
-		solids.thrift(true)
-		var empty := air_frames > CHECK_FRAMES and solids.region_is_empty(AABB(a, Vector3.ZERO).expand(c))
-		if solids.thrift(false):
-			deferred += 1
-			_starved_frame = _frame
-			_schedule(i, 1)
-			return
-		if empty:
-			_checked[i] = far
-			_schedule(i, _frames_until(far, delta, far >= death))
-			return
 	var until := start + delta * frames
 	var b := _position_at(i, until)
 	var move := b - a
@@ -330,31 +325,22 @@ func _visit(i: int, delta: float) -> void:
 	if solids == null and b.y < _floor[i] and a.y >= _floor[i]:
 		var t_hit := _floor_time(i, _checked[i], until)
 		var v := _velocity_at(i, t_hit)
+		# JUG-329: el punto, antes de anotar el instante (si no, _position_at devolvía el punto anterior y la chispa saltaba).
+		var at := _position_at(i, t_hit)
 		_hit_time[i] = t_hit
-		_hit_point[i] = Vector3(_position_at(i, t_hit).x, _floor[i] + 0.01, _position_at(i, t_hit).z)
+		_hit_point[i] = Vector3(at.x, _floor[i] + 0.01, at.z)
 		_hit_velocity[i] = Vector3(v.x * FLOOR_SLIDE, absf(v.y) * FLOOR_BOUNCE, v.z * FLOOR_SLIDE)
 		_checked[i] = t_hit
 		_upload(i)
 		_schedule(i, _frames_until(minf(t_hit, death), delta, true))
 		return
 	if solids != null:
-		solids.thrift(true)
-		var swept := false
-		var hit := b
-		var normal := Vector3.ZERO
-		if move.length_squared() > FAST_MOVE * FAST_MOVE or solids.is_solid(b):
-			var ts := Time.get_ticks_usec()
-			hit = solids.sweep(a, move)
-			sweep_usec += Time.get_ticks_usec() - ts
-			sweeps += 1
-			normal = solids.hit_normal
-			swept = true
-		if solids.thrift(false):
-			deferred += 1
-			_starved_frame = _frame
-			_schedule(i, 1)
-			return
-		if swept and normal != Vector3.ZERO:
+		var ts := Time.get_ticks_usec()
+		var hit := solids.fly(a, move)
+		sweep_usec += Time.get_ticks_usec() - ts
+		sweeps += 1
+		var normal := solids.hit_normal
+		if normal != Vector3.ZERO:
 			var frac := clampf(a.distance_to(hit) / maxf(move.length(), 0.0001), 0.0, 1.0)
 			var t_hit := lerpf(_checked[i], until, frac)
 			_hit_time[i] = t_hit
@@ -414,6 +400,8 @@ func _velocity_at(i: int, t: float) -> Vector3:
 ## del primer `add`.
 func set_drag(value: float) -> void:
 	drag = maxf(value, 0.01)
+	if _sim != null:
+		_sim.call(&"set_drag", drag)
 	_material.set_shader_parameter("drag", drag)
 
 

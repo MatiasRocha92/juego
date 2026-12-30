@@ -2,6 +2,214 @@
 
 Archivo de `docs/ESTADO.md`, sin cambios en el texto. Consultar con Grep por tarjeta (JUG-…) o decisión (D…); no hace falta leerlo entero.
 
+## Avance histórico — más cuadros con muchas explosiones (JUG-328), D642, 29/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento, JUG-328 (pedido del usuario: 10 FPS con 10 explosiones).
+Última entrega comprobada: 10 disparos de 152 mm en 2 s: el 10 % peor pasa de 7 a 21 FPS y la media de 16 a 45 (la media favorecida por una ventana más larga).
+Versión / renderer / backend: Godot 4.7.2, Forward+, Vulkan, RTX 3070 Ti.
+Escena principal y comando: content/maps/play/map_play.tscn, mapa «arboles».
+Implementado y validado: choques por rayo, sombras de fogonazos, casas y trincheras por partes, efectos según la carga, humo con menos muestras si hay 3 nubes o más, tope de 5 pasos por cuadro.
+Implementado sin validar: falta que el usuario lo pruebe en su partida; salvas de más de 10 disparos no se midieron con la versión final.
+Pruebas ejecutadas y resultado: explosiones, humo, cráteres, estructuras, trincheras, refugios, bodegas, árboles, vehículos, HUD, creador, caminos y laboratorios; sin fallos al cierre. No se corrió la suite completa.
+Evidencia (comando, escena, versión, semilla/configuración y log): bash logs/jug328/m.sh <nombre> tiros=10 dur=2 cola=5 (salva.gd, semilla fija); d1.log (antes) y finalb.log (ahora); cmp/todo.png.
+Limitaciones conocidas: durante la salva baja a unos 16–25 FPS; punteado fino en el fuego de cerca, anterior a esta tarjeta.
+Decisiones nuevas: D642.
+Próximo incremento concreto: abaratar la detonación y la navegación, o la batalla en mapas grandes, según diga el usuario.
+Punto de reanudación y archivos relevantes: docs/tareas/JUG-328.md, logs/jug328/.
+```
+
+## Avance histórico — ventana de rendimiento (JUG-327), D641, 29/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento, JUG-327 (pedido del usuario).
+Última entrega comprobada: ventana con cuadros por segundo, gráfico, quién frena, tiempos por parte, velocidad de la batalla y del humo, y cantidades de la escena.
+Versión / renderer / backend: Godot 4.7.2, Forward+, Vulkan, RTX 3070 Ti.
+Escena principal y comando: cualquiera; tecla a la izquierda del 1 o menú de Esc, Interfaz.
+Implementado y validado: abrir, cerrar, achicar, arrastrar, recordar el lugar; partida y creador revisados en capturas.
+Implementado sin validar: falta que el usuario la use y la apruebe; la tecla física en su teclado.
+Pruebas ejecutadas y resultado: bmis_hud 90, lab_movement 48, blast_effects 36, gunner_view + day_cycle 153, map_editor 59, boot, lab_orders y sound_lab; sin fallos. No se corrió la suite completa.
+Evidencia (comando, escena, versión, semilla/configuración y log): logs/jug327/ (ver.gd, partida.png, explosiones.png, compacta.png, creador.png).
+Limitaciones conocidas: «Dibujar» no cuenta las imágenes chicas del artillero (conductor y mapa).
+Decisiones nuevas: D641.
+Próximo incremento concreto: batalla en mapas grandes, si el usuario lo aprueba.
+Punto de reanudación y archivos relevantes: game/ui/perf/.
+```
+
+## Avance histórico — humo de las explosiones sin cámara lenta (JUG-326), D640, 29/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento, JUG-326 (pedido del usuario: «seguí con el humo»).
+Última entrega comprobada: tras 33 explosiones seguidas el humo va a 0,97 de su velocidad (antes 0,36).
+Versión / renderer / backend: Godot 4.7.2, Forward+, Vulkan, RTX 3070 Ti.
+Escena principal y comando: content/maps/play/map_play.tscn; laboratorio de explosiones.
+Implementado y validado: cálculo y dibujo del humo más baratos, tope de pasos por tiempo, primero las nubes nuevas, paso largo en las quietas, vida según la carga con desvanecido.
+Implementado sin validar: falta que el usuario lo vea en movimiento y lo apruebe.
+Pruebas ejecutadas y resultado: blast_effects 36, vehicle_hull_smoke 55, vehicle_effects + vehicle_explosion 71, day_cycle + explosions 50, vehicles 233, craters + tree_craters 19, cellar_damage + ground_marks 22; sin fallos. No se corrió la suite completa.
+Evidencia (comando, escena, versión, semilla/configuración y log): logs/jug326/ (exp3.log, c3.log, h.log, fotos/); la base, logs/jug325/explosiones.log.
+Limitaciones conocidas: con humo tapando toda la pantalla el dibujo sigue costando unos 9 ms. Las nubes, al ir a su velocidad, se disipan antes que cuando iban frenadas.
+Decisiones nuevas: D640.
+Próximo incremento concreto: batalla en mapas grandes, si el usuario lo aprueba.
+Punto de reanudación y archivos relevantes: docs/tareas/JUG-326.md; game/effects/smoke_volumes.gd, smoke_fluid.gd, smoke_fluid.glsl, smoke_volume.gdshader.
+```
+
+## Avance histórico — caminos fluidos en mapas grandes y cráteres sin tirón (JUG-325), D639, 29/12/2026
+
+```text
+Hito y tarjeta activos: rendimiento, JUG-325 (pedido del usuario tras la investigación de tres agentes, logs/perf_29dic/).
+Última entrega comprobada: suites de caminos, cráteres, creador, obra de tierra, trincheras, explosiones, vegetación, HUD y cámara.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: creador, mapa de 1024 m, herramienta Caminos. tools/bench_editor_roads.gd -- 1024 [carpeta].
+Implementado y validado: vista previa y arrastre de caminos en otro hilo; obra de tierra por casillas; rayo del ratón recortado; pasto alto de los cráteres en otro hilo.
+Implementado sin validar: aprobación del usuario; el pasto viejo que queda unas décimas sobre un cráter no se miró en capturas.
+Pruebas ejecutadas y resultado: ver la tarjeta; sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug325/. Trazar en 1024 m: de 67-89 a 3-4 ms por cuadro; terminar, de 2281 a 806 ms. Explosiones en «arboles»: peor cuadro por tanda de 237-309 a 54-91 ms.
+Limitaciones conocidas: terminar, soltar o cambiar el ancho de un camino de 1,3 km todavía frena 0,7-0,8 s. El humo sigue en cámara lenta con diez nubes (falta decidir). Las trincheras del creador se trazan como antes.
+Decisiones nuevas: D639.
+Próximo incremento concreto: humo más liviano y repartido, y los arreglos baratos de batalla (turnos, puertas, rótulo), si el usuario los aprueba.
+Punto de reanudación y archivos relevantes: game/maps/latest_job.gd, road_network.gd, earthwork.gd, map_terrain.gd, map_grass.gd, content/maps/editor/map_editor.gd.
+```
+
+## Avance histórico — mirar como una persona y alejar más (JUG-324), D638, 29/12/2026
+
+```text
+Hito y tarjeta activos: cámara, JUG-324 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 9 suites de cámara, HUD, artillero, vehículos, creador, escuadrones, sonido, apoyos y dibujo de soldados.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida; rueda apretada hacia arriba, y rueda para alejar. tools/capture_camera_tilt.gd -- <carpeta>.
+Implementado y validado: vista horizontal a 1,70 m del suelo, hasta 15° hacia arriba; alejamiento hasta 250 m con sombras.
+Implementado sin validar: el puntero escondido con un ratón real (JUG-323); la vista la aprobó el usuario.
+Pruebas ejecutadas y resultado: lab_movement, bmis_hud, gunner_view, vehicles, map_editor, squads, sound, support_calls y merged_body, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug324/. Placa: 4,1 ms normal, 5,7 horizontal de cerca, 2,3 a 250 m.
+Limitaciones conocidas: alrededor del mapa se ve un fondo marrón; la cámara no esquiva casas ni árboles; sin medir en mapas grandes.
+Decisiones nuevas: D638.
+Próximo incremento concreto: campo y horizonte alrededor del mapa, si el usuario lo quiere; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/ui/tactical_camera.gd, game/ui/minimap.gd, game/ui/selection_controller.gd.
+```
+
+## Avance histórico — mover la vista con la rueda apretada (JUG-323), D637, 29/12/2026
+
+```text
+Hito y tarjeta activos: cámara, JUG-323 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 7 suites de cámara, HUD, artillero, vehículos, creador, escuadrones y sonido.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida; rueda apretada y arrastrar. tools/capture_camera_tilt.gd -- <carpeta>.
+Implementado y validado: giro e inclinación de 22° a 88°, vista normal con dos toques, cámara siempre sobre el terreno.
+Implementado sin validar: el puntero escondido con un ratón real; aprobación del usuario.
+Pruebas ejecutadas y resultado: lab_movement, bmis_hud, gunner_view, vehicles, map_editor, squads y sound, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug323/. Mirar de frente cuesta entre 1 y 2 ms más por cuadro.
+Limitaciones conocidas: más allá del borde del mapa se ve un fondo marrón; la cámara no esquiva casas ni árboles; sin medir en mapas grandes.
+Decisiones nuevas: D637.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/ui/tactical_camera.gd.
+```
+
+## Avance histórico — HUD que tapa menos (JUG-322), D636, 29/12/2026
+
+```text
+Hito y tarjeta activos: HUD, JUG-322 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 9 suites del HUD, órdenes, artillero, cámara y escuadrones.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida; Esc → Interfaz → «Tamaño del HUD». tools/capture_bmis_hud.gd -- <carpeta> [prefijo] [0–100].
+Implementado y validado: sin franja de metal; estado de la unidad y matriz solo con algo elegido; tamaño del 75 al 100 % con una barra de 0 a 100.
+Implementado sin validar: nada; el usuario la aprobó.
+Pruebas ejecutadas y resultado: bmis_hud, bmis_orders, support_calls, gunner_view, vehicle_medevac, squads, lab_movement, day_cycle y entry_support, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug322/ (capturas a 0, 40 y 100).
+Limitaciones conocidas: la vista del artillero no cambia de tamaño; el panel de pruebas tampoco.
+Decisiones nuevas: D636.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/ui/bmis/bmis_hud.gd, hud_settings.gd, game_menu.gd.
+```
+
+## Avance histórico — refugio precario y tierra de las trincheras (JUG-321), D635, 28/12/2026
+
+```text
+Hito y tarjeta activos: trincheras, JUG-321 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 15 suites de trincheras, refugios, terreno, caminos, creador, bodegas, entrada a edificios y HUD.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida, T sobre una trinchera hecha. tools/capture_shelters.gd -- <carpeta> todo precario y tools/bench_trenches.gd -- refugios precario.
+Implementado y validado: refugio precario para 4, casi a ras del suelo; misma tierra en los dos tipos de trinchera, transición difusa y despareja, montones oscuros.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: trench_shelters, trench_styles, trenches, trench_digging, earthworks, roads, craters, mud, map_editor, bmis_hud, cellar_pit, gather, cellar_damage, cellar_entrance y building_entry, sin fallos al final (en el camino salieron tres errores viejos, la cortina, los soldados enterrados y los que no llegaban a entrar, ya corregidos: ver la tarjeta). Suite nueva: `shelter_entry`. No se corrió la suite completa.
+Evidencia: logs/jug319/j321d/ y logs/jug320/p4/. Cuesta lo mismo que el otro refugio (placa 3,03 ms de lejos y 3,69 de cerca).
+Limitaciones conocidas: los soldados no se refugian solos; sin troneras.
+Decisiones nuevas: D635.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/world/shelter_kind.gd, trench_dugout.gd, trench_shelter.gd, game/maps/trench_shape.gd (_sunk), trench_earth.gdshader.
+```
+
+## Avance histórico — refugios y refuerzo de trincheras (JUG-320), D634, 28/12/2026
+
+```text
+Hito y tarjeta activos: trincheras, JUG-320 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 30 suites de trincheras, terreno, creador, órdenes, despeje, percepción, bodegas y vehículos, y la nueva trench_shelters.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida, T sobre una trinchera hecha. tools/capture_shelters.gd y tools/bench_trenches.gd -- refugios.
+Implementado y validado: refuerzo con tablas y troncos; refugio para 6 con cortina de tela con física, daño, derrumbe, reparación y guardado; creador.
+Implementado sin validar: nada; el usuario aprobó el aspecto.
+Pruebas ejecutadas y resultado: las de arriba, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug320/. Con 330 m reforzados y 10 refugios la placa pasa de 2,67 a 3,13 ms de lejos y no cambia de cerca.
+Limitaciones conocidas: los soldados no se refugian solos; sin troneras; hacen falta 3,5 m rectos.
+Decisiones nuevas: D634.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/maps/trench_shelters.gd, trench_revetment.gd, game/world/trench_shelter.gd, shelter_curtain.gd, game/ai/trench_digging.gd.
+```
+
+## Avance histórico — trincheras realistas y sin tirones (JUG-319), D633, 28/12/2026
+
+```text
+Hito y tarjeta activos: trincheras, JUG-319 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 36 suites de trincheras, terreno, explosiones, coberturas, vehículos, bodegas y creador, y la nueva trench_styles.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: una partida, T para trazar y Tab para cambiar de tipo. tools/bench_trenches.gd [-- sin] y tools/capture_trench_styles.gd.
+Implementado y validado: dos tipos de trinchera, terrones y soldados que caen adentro; peor cuadro con bombas de 129–160 a 15–34 ms.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: las de arriba, sin fallos (dos se repitieron solas, ver la tarjeta). No se corrió la suite completa.
+Evidencia: logs/jug319/ (medir/ y v9/).
+Limitaciones conocidas: 1,2 m de hondo; sin modelo de excavadora; terrones solo visuales.
+Decisiones nuevas: D633.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/maps/trench_service.gd, trench_chunk.gd, trench_style.gd, trench_litter.gd, nav_tiles.gd.
+```
+
+## Avance histórico — explosiones sin tirones (JUG-318), D632, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de explosiones, JUG-318 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: 50 suites de explosiones, heridas, coberturas, caminos, vehículos, estructuras e IA, y la nueva smooth_blasts.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: cualquier mapa, F7 y F1. tools/bench_hitches.gd -- salva [reparto|nodos|rescate], casa, pueblo, bodega o tow.
+Implementado y validado: salva de 8 disparos de 155 sin cuadros de más de 60 ms (antes, 633); rescate de 300 a 8 ms.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: las de arriba, sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug318/ (medidas y capturas).
+Limitaciones conocidas: quedan cuadros de 25 a 60 ms en una salva larga.
+Decisiones nuevas: D632.
+Próximo incremento concreto: correcciones del usuario; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/units/body_mesh_data.gd, game/ai/cover_footing.gd, break_response.gd, road_network.gd, vehicle_blast_damage.gd, vehicle_visible_surface.gd.
+```
+
+## Avance histórico — luz de las explosiones de noche (JUG-317), D631, 28/12/2026
+
+```text
+Hito y tarjeta activos: pulido de explosiones, JUG-317 (pedido del usuario; en paralelo sigue la mejora de edificios, doc 26).
+Última entrega comprobada: suites day_cycle, gunner_view, blast_effects, explosions, craters, vehicle_effects, he_burst, vehicle_explosion, vehicles y vehicle_tow.
+Versión / renderer / backend: Godot 4.7.2-stable, Forward+, Jolt; RTX 3070 Ti.
+Escena principal y comando: cualquier mapa, O → «Noche», F7 y F1. tools/capture_day_cycle.gd -- <carpeta> luz|blanco <hora> <forma>, o costo.
+Implementado y validado: humo alumbrado por el fuego en naranja y rojo, nunca blanco; luz que de noche llega más lejos y sin borde; halo sin disco.
+Implementado sin validar: aprobación del usuario.
+Pruebas ejecutadas y resultado: las de arriba (579 comprobaciones), sin fallos. No se corrió la suite completa.
+Evidencia: logs/jug317/. Costo con 4 disparos de 155 a 1080p: la placa pasa de unos 5,0 a 5,2 ms; los tirones, iguales con y sin la luz nueva (4 pares con el orden alternado).
+Limitaciones conocidas: los HE de 25 y 30 mm y los vehículos que se queman no alumbran el humo de esta forma; detonate() sigue dando tirones con varios 155.
+Decisiones nuevas: D631.
+Próximo incremento concreto: correcciones del usuario; repartir el costo de detonate() si lo aprueba; después, el bloque de paneles de 5 pisos, por fuera.
+Punto de reanudación y archivos relevantes: game/effects/fire_glow.gd, smoke_fluid.glsl (MODE_LIGHT), smoke_volume.gdshader (ember_*), game/combat/explosion_effect.gd (_glow, night_reach).
+```
+
+---
+
+Los avances anteriores (JUG-316 y más viejos) están en [historial/ESTADO.md](historial/ESTADO.md). Buscar ahí con Grep por tarjeta o decisión; no leerlo entero.
+
 ## Avance histórico — la hora del día (JUG-316), D630, 28/12/2026
 
 ```text

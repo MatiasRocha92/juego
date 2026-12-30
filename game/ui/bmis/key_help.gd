@@ -15,6 +15,7 @@ const SECTIONS: Array[Array] = [
 		["W A S D", "Mover"],
 		["Q / E", "Girar"],
 		["Rueda", "Acercar y alejar"],
+		["Rueda apretada", "Arrastrar a los lados gira la vista; arriba y abajo la inclina. Dos toques: vista normal"],
 		["Clic en el mapa", "Llevar la cámara ahí"],
 		["R", "Ocultar o mostrar los tejados (mapas del creador)"],
 	]],
@@ -68,6 +69,7 @@ const SECTIONS: Array[Array] = [
 		["V / Esc", "Volver al mapa de la batalla"],
 	]],
 	["Pruebas", [
+		["Izquierda del 1", "Ventana de rendimiento (también en el creador y los laboratorios)"],
 		["F6", "Explosión en el cursor"],
 		["F7 / Mayús + F7", "Mortero o artillería en el cursor / cuál"],
 		["O", "Hora del día: abrir o cerrar el panel"],

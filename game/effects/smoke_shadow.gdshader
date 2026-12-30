@@ -18,6 +18,8 @@ uniform float max_darkness = 0.62;
 uniform float shadow_from = 0.45;
 uniform float shadow_full = 0.08;
 uniform float edge_fade_m = 3.0;
+// JUG-326: se va con la nube.
+uniform float fade = 1.0;
 
 varying vec3 volume_origin;
 
@@ -47,7 +49,7 @@ void fragment() {
 		float transmittance = texture(light, entry / volume_size + 0.5).r;
 		vec3 to_edge = half_size - abs(entry);
 		float edge = smoothstep(0.0, edge_fade_m, min(to_edge.x, to_edge.z));
-		float amount = smoothstep(shadow_from, shadow_full, transmittance) * edge;
+		float amount = smoothstep(shadow_from, shadow_full, transmittance) * edge * fade;
 		// Cara que mira al sol (normal de la profundidad): solo esas reciben luz directa que quitar.
 		vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
 		if (dot(normal, CAMERA_POSITION_WORLD - world) < 0.0) {

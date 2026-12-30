@@ -53,7 +53,7 @@ func setup(explosions: ExplosionService) -> void:
 
 
 func _process(delta: float) -> void:
-	_drop_pending(LEAVES_PER_FRAME)
+	_drop_pending(int(LEAVES_PER_FRAME * SolidField.effort() * SolidField.effort()))
 	if blasts.is_empty():
 		return
 	for i in range(blasts.size() - 1, -1, -1):
@@ -106,7 +106,9 @@ func add_blast(origin: Vector3, kg: float) -> void:
 		if closeness > 0.0:
 			near.append([closeness, tree, origin])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	var budget := LEAVES_PER_BLAST
+	# JUG-328: en una salva las hojas se reparten (entre el humo de varias no se distinguen y cada una cuesta).
+	@warning_ignore("integer_division")
+	var budget := LEAVES_PER_BLAST / blasts.size()
 	for entry: Array in near:
 		budget = _strip(entry[1], entry[2], entry[0], reach, budget, lerpf(SMALL_LEAVES, 1.0, power))
 
@@ -147,6 +149,8 @@ func _drop(tree: MeshInstance3D, origin: Vector3, reach: float, count: int, pick
 	var low := float(mesh.get_meta("crown_low"))
 	var radius := float(mesh.get_meta("crown_radius"))
 	var look: Array = tree.get_meta(&"litter", [0, Color(0.2, 0.3, 0.1)])
+	if leaves.drop_crown(tree.global_transform, origin, reach, count, picks, Vector3(low, height, radius), look[0], look[1]):
+		return
 	for i in count:
 		var from := Vector3.INF
 		for pick in picks:

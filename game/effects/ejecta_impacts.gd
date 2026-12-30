@@ -17,8 +17,8 @@ const MAX_IMPACTS: int = 160
 const NOT_AIMED: float = -1.0
 
 var solids: SolidField
-## JUG-191: en este cuadro una cuerda se quedó sin su trozo por el presupuesto: las demás esperan.
-var _starved: bool = false
+## JUG-330: el mismo cálculo en C++ (native/src/debris_sims.cpp); null: el de este guion.
+var _sim: RefCounted = NativeCode.make(&"ImpactSim")
 ## Polvo al caer: (punto, tamaño en m, velocidad al llegar). Vacío: los impactos se calculan pero no se ven.
 var impact_sink: Callable
 ## Medidas (pruebas): golpes y bocanadas soltadas.
@@ -38,7 +38,10 @@ var _hit_point := PackedVector3Array()
 
 ## Pedazo que sale de `at` con `velocity`, de `size` m; `ground_y`: altura del suelo donde explotó.
 func add(at: Vector3, velocity: Vector3, size: float, ground_y: float) -> void:
-	if _p0.size() >= MAX_IMPACTS:
+	if count() >= MAX_IMPACTS:
+		return
+	if _sim != null:
+		_sim.call(&"add", at, velocity, size, ground_y)
 		return
 	var vy := velocity.y
 	var drop := at.y - ground_y
@@ -57,16 +60,21 @@ func add(at: Vector3, velocity: Vector3, size: float, ground_y: float) -> void:
 
 
 func count() -> int:
+	if _sim != null:
+		return _sim.call(&"count")
 	return _p0.size()
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	_starved = false
+	if _sim != null:
+		_sim.call(&"step", delta, solids != null, NativeCode.space_of(solids), solids.collision_mask if solids != null else 0, impact_sink)
+		landed = _sim.call(&"get_landed")
+		return
 	var i := 0
 	while i < _p0.size():
 		if _hit[i] == NOT_AIMED:
-			if _age >= _check[i] and not _starved:
+			if _age >= _check[i]:
 				_aim(i)
 			i += 1
 			continue
@@ -90,13 +98,7 @@ func _aim(i: int) -> void:
 		_hit[i] = _land[i]
 		_hit_point[i] = position_at(i, _land[i])
 		return
-	# JUG-187/191: pasado el presupuesto de lo sólido del cuadro, si la cuerda necesitaba un trozo sin armar no
-	# se apunta todavía (la misma cuerda el cuadro siguiente; el golpe nunca queda antes de ahora).
-	solids.thrift(true)
-	var hit := solids.sweep(a, b - a)
-	if solids.thrift(false):
-		_starved = true
-		return
+	var hit := solids.fly(a, b - a)
 	if solids.hit_normal == Vector3.ZERO:
 		# Cayó fuera de lo sólido (borde del mapa): se quita sin bocanada.
 		_hit[i] = _age

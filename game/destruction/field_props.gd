@@ -178,7 +178,8 @@ func blast(point: Vector3, charge_kg: float, carry: Vector3 = Vector3.ZERO, spre
 			_launch(prop, (away + Vector3.UP * (0.15 if prop["kind"] == "tree" else 0.4)).normalized() * speed * strength, point)
 	if not trees.is_empty():
 		trees.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-		var job := {"point": point, "kg": charge_kg, "carry": carry, "trees": trees, "next": 0, "pieces": TreeBreaker.MAX_PIECES}
+		var job := {"point": point, "kg": charge_kg, "carry": carry, "trees": trees, "next": 0,
+			"pieces": maxi(TreeBreaker.MAX_PIECES / (_tree_jobs.size() + 1), MIN_PIECES), "trunk_reach": TreeBreaker.trunk_reach(charge_kg)}
 		if spread:
 			_tree_jobs.append(job)
 			set_physics_process(true)
@@ -194,6 +195,8 @@ func blast(point: Vector3, charge_kg: float, carry: Vector3 = Vector3.ZERO, spre
 const WORK_PER_STEP: int = 10
 ## Lo que cuesta soltar un pedazo, contado en árboles revisados.
 const PIECE_WORK: int = 4
+## JUG-328: en una salva los pedazos se reparten entre las explosiones que esperan, sin bajar de estos por explosión.
+const MIN_PIECES: int = 8
 var _tree_jobs: Array[Dictionary] = []
 
 
@@ -220,6 +223,10 @@ func _break_trees(job: Dictionary, work: int) -> int:
 	breaker.pieces_left = job["pieces"]
 	breaker.shared = true
 	while work > 0 and int(job["next"]) < trees.size():
+		# JUG-328: sin pedazos que soltar solo queda quebrar troncos, y desde aquí los más finos ya aguantan.
+		if breaker.pieces_left <= 0 and float(trees[job["next"]][0]) > float(job["trunk_reach"]) * float(job["trunk_reach"]):
+			job["next"] = trees.size()
+			break
 		var prop: Dictionary = trees[job["next"]][1]
 		job["next"] += 1
 		work -= 1

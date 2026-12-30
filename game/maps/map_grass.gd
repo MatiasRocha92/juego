@@ -70,6 +70,9 @@ func build(map: MapData) -> void:
 		child.queue_free()
 	_chunks.clear()
 	_positions.clear()
+	_tall_dirty.clear()
+	if not _tall_job.is_empty():
+		_tall_job["stale"] = true
 	if _material == null:
 		_material = make_material()
 		_apply_marks()
@@ -118,7 +121,7 @@ func _apply_marks() -> void:
 
 
 ## Rehace los trozos que tocan la zona de vértices `area`.
-func refresh(area: Rect2i) -> void:
+func refresh(area: Rect2i, built: Dictionary = {}) -> void:
 	if data == null or area.size == Vector2i.ZERO:
 		return
 	var from := Vector2i(maxi(0, (area.position.x - 1) / CHUNK_CELLS), maxi(0, (area.position.y - 1) / CHUNK_CELLS))
@@ -126,6 +129,14 @@ func refresh(area: Rect2i) -> void:
 	var to := Vector2i(mini(last, area.end.x / CHUNK_CELLS), mini(last, area.end.y / CHUNK_CELLS))
 	for cz in range(from.y, to.y + 1):
 		for cx in range(from.x, to.x + 1):
+			# `built`: trozos ya rehechos en esta misma tanda (varias zonas).
+			if built.has(Vector2i(cx, cz)):
+				continue
+			built[Vector2i(cx, cz)] = true
+			# JUG-325: lo que un hilo estuviera armando de este trozo ya es viejo.
+			_tall_dirty.erase(Vector2i(cx, cz))
+			if _tall_job.get("key") == Vector2i(cx, cz):
+				_tall_job["stale"] = true
 			_build_chunk(cx, cz)
 	refresh_lawn(area)
 
@@ -152,7 +163,8 @@ func _collect_tall() -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(_tall_job["task"])
 		var key: Vector2i = _tall_job["key"]
-		if not _tall_dirty.has(key):
+		# JUG-325: aunque ya haya otro cambio esperando se pone igual: bajo fuego seguido, si no, no cambiaría nunca.
+		if not _tall_job.has("stale"):
 			_apply_chunk(key, _tall_job["out"])
 		_tall_job = {}
 	if _tall_dirty.is_empty():
@@ -167,6 +179,11 @@ func _collect_tall() -> void:
 	var size := data.size_m
 	_tall_job = {"key": next, "out": out, "task": WorkerThreadPool.add_task(func() -> void:
 		out.merge(_tall_data(grass, heights, cuts, size, next.x, next.y)))}
+
+
+## Trozos de pasto alto que todavía se están rehaciendo (para las pruebas).
+func pending_tall() -> int:
+	return _tall_dirty.size() + (0 if _tall_job.is_empty() else 1)
 
 
 ## Matas en total (para las pruebas).

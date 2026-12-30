@@ -113,6 +113,7 @@ static func instance(definition_id: String, tall: float, item_id: String) -> Mes
 ## Solo el dibujo (también para las ramas caídas).
 static func bare(definition_id: String, variant: int) -> MeshInstance3D:
 	var tree := MeshInstance3D.new()
+	tree.layers = LAYER
 	tree.mesh = mesh_of(definition_id, variant)
 	tree.set_meta(MODEL_META, [definition_id, variant])
 	return tree
@@ -128,6 +129,8 @@ static func set_tone(tree: MeshInstance3D, tone: Color, bark: float) -> void:
 
 
 const BROKEN_LOD_BIAS: float = 4.0
+## JUG-328: capa de dibujo propia: los fogonazos de día no les piden sombra (`ExplosionEffect.shadow_casters`).
+const LAYER: int = 1 << 4
 
 
 static func hidden(tree: MeshInstance3D) -> Vector4i:
@@ -159,7 +162,29 @@ static func piece(tree: MeshInstance3D, bones: PackedInt32Array) -> MeshInstance
 	return out
 
 
-## Para guardar una rama caída con el campo, y volver a ponerla.
+static var _bare_wood: Dictionary = {}
+
+
+## JUG-331: deja la pieza caída `branch` en tronco y ramas: otra malla con la misma madera y sin las hojas, que comparten todas
+## las de esa variante. Así no se calculan las hojas escondidas.
+static func strip(branch: MeshInstance3D) -> void:
+	var full := branch.mesh as ArrayMesh
+	if full.get_surface_count() < 2:
+		return
+	if not _bare_wood.has(full):
+		var wood := full.duplicate() as ArrayMesh
+		wood.surface_remove(1)
+		TreeSkeleton.share(full, wood)
+		_bare_wood[full] = wood
+	branch.mesh = _bare_wood[full]
+	VegetationBlast.set_loss(branch, 1.0)
+
+
+static func is_stripped(branch: MeshInstance3D) -> bool:
+	return branch.mesh.get_surface_count() < 2
+
+
+## Para guardar una rama caída con el campo, y volver a ponerla (JUG-331: siempre sin hojas).
 static func capture_piece(branch: MeshInstance3D) -> Dictionary:
 	var model: Array = branch.get_meta(MODEL_META)
 	var tone: Array = branch.get_meta(TONE)
@@ -182,6 +207,7 @@ static func restore_piece(data: Dictionary) -> MeshInstance3D:
 	set_tone(branch, Color(float(c[0]), float(c[1]), float(c[2])), float(c[3]))
 	VegetationBlast.set_loss(branch, float(data["loss"]))
 	branch.set_instance_shader_parameter(&"loose", 1.0)
+	strip(branch)
 	var x: Array = data["xf"]
 	branch.transform = Transform3D(Basis(Vector3(x[0], x[1], x[2]), Vector3(x[3], x[4], x[5]), Vector3(x[6], x[7], x[8])), Vector3(x[9], x[10], x[11]))
 	return branch
