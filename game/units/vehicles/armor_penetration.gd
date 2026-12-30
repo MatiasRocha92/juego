@@ -66,6 +66,10 @@ static var _cache: Dictionary = {}
 @export var overpressure_damage: float = 0.0
 ## JUG-230: largo máximo (m) que sigue el núcleo o el chorro adentro (hasta la otra cara, si le sobra penetración).
 @export var core_length_m: float = 4.5
+## JUG-339: carga hueca en tándem: la primera carga gasta el ladrillo reactivo y la segunda entra casi entera.
+@export var tandem: bool = false
+## JUG-339: a cuántos metros de la chapa detonó de más (en una reja); solo para el dibujo.
+@export var standoff_m: float = 0.0
 ## JUG-289 (D551): si perfora, probabilidad de que el vehículo estalle enseguida y de que se le encienda la munición y
 ## estalle unos segundos después (el resto: solo el daño normal). 0 y 0 en las armas que no matan de un tiro.
 @export_range(0.0, 1.0) var kill_explode_chance: float = 0.0

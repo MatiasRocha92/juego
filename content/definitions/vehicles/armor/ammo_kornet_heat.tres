@@ -25,5 +25,6 @@ spall_half_angle_deg = 12.0
 incendiary_factor = 3.5
 overpressure_damage = 45.0
 core_length_m = 7.0
+tandem = true
 kill_explode_chance = 0.75
 kill_cookoff_chance = 0.25

@@ -55,6 +55,7 @@ var fired_count: int = 0
 var last_result: Dictionary = {}
 var last_debris: MissileDebris
 var last_physics_usec: int = 0
+var _rng := RandomNumberGenerator.new()
 ## Solo para el contrachorro (el mismo del RPG-7).
 var _backblast := RocketProjectiles.new()
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -165,6 +166,12 @@ func _step(m: Missile, delta: float) -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
 	m.position = to
 	m.travelled += from.distance_to(to)
+	# JUG-339: antes de la chapa puede haber una reja o una jaula (nunca la propia).
+	var screen := VehicleArmorKit.screen_hit(from, hit.get("position", to), m.definition.armor.caliber_mm * 0.0005,
+		m.shooter.get_rid() if is_instance_valid(m.shooter) else RID()) if m.definition.armor != null else {}
+	if not screen.is_empty():
+		_hit_screen(m, screen, (to - from).normalized())
+		return true
 	if not hit.is_empty():
 		m.position = hit["position"]
 		_impact(m, hit, (to - from).normalized())
@@ -193,6 +200,32 @@ static func own_bodies(v: TrackedVehicle) -> Array[RID]:
 		for body in v.find_children("*", "CollisionObject3D", true, false):
 			own.append((body as CollisionObject3D).get_rid())
 	return own
+
+
+## Toca una reja o una jaula: rara vez lo aplasta; casi siempre detona ahí y el chorro sigue hasta la chapa.
+func _hit_screen(m: Missile, screen: Dictionary, direction: Vector3) -> void:
+	var point: Vector3 = screen["point"]
+	m.position = point
+	(screen["kit"] as VehicleArmorKit).punch(screen)
+	var velocity := direction * m.speed
+	var struck := (screen["kit"] as VehicleArmorKit).vehicle
+	if m.travelled < m.definition.min_range_m or VehicleArmorKit.screen_stops(screen, m.definition.armor, _rng):
+		last_debris = MissileDebris.spawn(self, m.definition.model_path, point, velocity * 0.3, -direction, false, fired_count * 31 + 7)
+		_finish(m, {"outcome_name": "la reja lo aplastó: no detonó", "screen": true, "dud": true})
+		return
+	var source := m.shooter.entity_id if is_instance_valid(m.shooter) else ""
+	var result := VehicleArmorKit.jet(get_world_3d().direct_space_state, _ray, screen, direction, m.definition.armor, m.travelled, source)
+	if explosions != null and m.definition.warhead != null:
+		explosions.detonate(m.definition.warhead, point - direction * 0.1 - Vector3.UP * ExplosionService.ORIGIN_LIFT, source, false, velocity, false)
+	if smoke_volumes != null:
+		_dust_wave(point, IMPACT_WAVE, struck)
+	last_debris = MissileDebris.spawn(self, m.definition.model_path, point, velocity, -direction, false, fired_count * 31 + 7)
+	if result.is_empty():
+		result["outcome_name"] = "detonó en la reja"
+	result["screen"] = true
+	result["detonated"] = true
+	result["detonation_point"] = point
+	_finish(m, result)
 
 
 func _impact(m: Missile, hit: Dictionary, direction: Vector3) -> void:

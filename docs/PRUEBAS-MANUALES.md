@@ -18,6 +18,12 @@ Los comandos se ejecutan desde la raíz del proyecto. `Godot` = `./Godot_v4.7.2-
 2. Abre sus puertas: cada reja se abre con la suya. Gira la torreta y sube el cañón: no toca la jaula.
 3. Tira mortero cerca del BMP y del Bradley: las barras se doblan y se cortan.
 
+## Blindaje que protege (JUG-339)
+
+1. Laboratorio de vehículos: tira un RPG al costado del Bradley. Un ladrillo explota, el cohete no perfora y los vecinos quedan negros. Otro tiro en el mismo hueco perfora.
+2. Tira RPG al costado del BMP-2M: unos rebotan sin detonar y caen; otros detonan en la reja.
+3. Mortero de 120 sobre la torreta: la jaula se arranca y cae al costado.
+
 ## Luz volumétrica (JUG-335)
 
 1. En un mapa con árboles, O y «Atardecer»: baja la cámara y mira hacia el sol; se ven rayos entre los troncos.

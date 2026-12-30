@@ -175,6 +175,7 @@ const SUITES: Array[String] = [
 	"res://tests/suites/test_gunner_view.gd",
 	"res://tests/suites/test_vehicle_tires.gd",
 	"res://tests/suites/test_vehicle_wheel_wreck.gd",
+	"res://tests/suites/test_pack_sway.gd",
 ]
 
 

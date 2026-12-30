@@ -425,7 +425,9 @@ func resolve_hit(point: Vector3, direction: Vector3, normal: Vector3, profile: A
 	var effective := normal_mm / maxf(cos_theta, 0.1)
 	result["effective_mm"] = effective
 	# La placa del punto recibe el golpe (perfore o no).
-	if not region.plate.is_empty() and int(plate_state.get(region.plate, 0)) < 2:
+	# JUG-339: el chorro que toca un ladrillo lo hace explotar (y la placa se salva).
+	var brick: Array = vehicle.armor_kit.brick_hit(point, direction.normalized()) if heat and vehicle.armor_kit != null else []
+	if brick.is_empty() and not region.plate.is_empty() and int(plate_state.get(region.plate, 0)) < 2:
 		_damage_plate(region.plate, profile.external_damage, dm)
 	# 3. Rebote (una munición que sobrepasa mucho la chapa rebota menos). Carga hueca: la espoleta no inicia si el
 	# impacto es rasante (patina sin detonar).
@@ -445,6 +447,11 @@ func resolve_hit(point: Vector3, direction: Vector3, normal: Vector3, profile: A
 		result["out_direction"] = xf.basis * out_dir
 		return _finish_hit(result, t0)
 	var penetration := profile.penetration_at(distance) * _rng.randf_range(0.92, 1.08)
+	if not brick.is_empty():
+		result["brick"] = true
+		penetration = maxf(0.0, penetration - VehicleArmorKit.ERA_MM * _rng.randf_range(0.9, 1.1) * (VehicleArmorKit.ERA_TANDEM if profile.tandem else 1.0))
+		if not invulnerable:
+			vehicle.armor_kit.detonate_brick(brick)
 	result["penetration_mm"] = penetration
 	if penetration < effective:
 		result["outcome"] = Outcome.STOPPED
@@ -502,10 +509,12 @@ func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id
 	var cube := pow(definition.charge_kg, 1.0 / 3.0)
 	var inv := vehicle.global_transform.affine_inverse()
 	if vehicle.armor_kit != null and not invulnerable:
-		if vehicle.armor_kit.apply_blast(origin, definition.charge_kg) > 0:
-			# Un costado que se quedó sin ladrillos ya no tiene su protección de más.
+		vehicle.armor_kit.apply_blast(origin, definition.charge_kg, definition.shaped_charge)
+		# Un costado que se quedó sin ladrillos ya no tiene su protección de más.
+		if vehicle.armor_kit.bricks_lost > 0:
 			for part in layout.external_parts:
-				if part.baked and vehicle.armor_kit.linked.has(part.id) and vehicle.armor_kit.bricks_left(part.id) == 0:
+				if part.baked and int(plate_state.get(part.id, 0)) < 2 and vehicle.armor_kit.linked.has(part.id) \
+						and vehicle.armor_kit.bricks_left(part.id) == 0:
 					_damage_plate(part.id, INF, (inv.basis * (vehicle.global_transform * part.box.get_center() - origin)).normalized(), true)
 	# Onda: piezas externas por distancia escalada.
 	for part in layout.external_parts:
@@ -514,6 +523,9 @@ func apply_explosion(origin: Vector3, definition: ExplosiveDefinition, source_id
 		var at := vehicle.global_transform * _from_model(part.box.get_center(), part.frame)
 		var scaled := at.distance_to(origin) / cube
 		if scaled >= part.blast_break_scaled:
+			continue
+		# JUG-339: la onda de una carga hueca no saca de golpe todos los ladrillos de un costado.
+		if part.baked and definition.shaped_charge and vehicle.armor_kit != null and vehicle.armor_kit.bricks_left(part.id) > 0:
 			continue
 		var amount := float(max_health.get(part.id, 10.0)) * (1.2 if scaled < part.blast_break_scaled * 0.6 else 0.6)
 		if part.kind == "plate":
@@ -936,7 +948,7 @@ func _fx_heat(point: Vector3, normal: Vector3, direction: Vector3, local: Vector
 	for layer: Array in region.layers:
 		if String(layer[0]) == "hhs_spaced":
 			spaced = true
-	var standoff := HEAT_STANDOFF_M + (HEAT_SPACED_STANDOFF_M if spaced else 0.0)
+	var standoff := HEAT_STANDOFF_M + (HEAT_SPACED_STANDOFF_M if spaced else 0.0) + profile.standoff_m
 	if effects != null and is_instance_valid(effects) and effects.has_method("heat_jet"):
 		var args: Array = [point, normal, direction, standoff]
 		if _fx_arg_count("heat_jet") > args.size():

@@ -1,0 +1,2045 @@
+{
+ "administering_cpr": {
+  "frames": 260,
+  "seconds": 8.633,
+  "loop": true,
+  "knee_lift": 0.155,
+  "lowest_toe": -0.019,
+  "lowest_knee": 0.097
+ },
+ "braced_hang_to_crouch": {
+  "frames": 69,
+  "seconds": 2.267,
+  "loop": false,
+  "rise": 1.631,
+  "advance": 0.589,
+  "lowest_toe": 0.217,
+  "lowest_knee": 0.564
+ },
+ "crawl_backwards_in_prone": {
+  "frames": 30,
+  "seconds": 0.967,
+  "loop": true,
+  "knee_lift": 0.216,
+  "speed": 0.467,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": -0.034,
+  "lowest_knee": 0.093
+ },
+ "crouch_to_prone": {
+  "frames": 55,
+  "seconds": 1.8,
+  "loop": false,
+  "knee_lift": 0.22,
+  "lowest_toe": -0.034,
+  "lowest_knee": 0.061
+ },
+ "fallen_idle": {
+  "frames": 46,
+  "seconds": 1.5,
+  "loop": true,
+  "knee_lift": 0.024,
+  "lowest_toe": 0.029,
+  "lowest_knee": 0.087
+ },
+ "moving_backward_in_prone_position": {
+  "frames": 58,
+  "seconds": 1.9,
+  "loop": true,
+  "knee_lift": 0.198,
+  "speed": 0.317,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": -0.034,
+  "lowest_knee": 0.087
+ },
+ "prone_backwards_start": {
+  "frames": 20,
+  "seconds": 0.633,
+  "loop": false,
+  "knee_lift": 0.063,
+  "lowest_toe": 0.034,
+  "lowest_knee": 0.062
+ },
+ "prone_backwards_stop": {
+  "frames": 38,
+  "seconds": 1.233,
+  "loop": false,
+  "knee_lift": 0.057,
+  "lowest_toe": 0.026,
+  "lowest_knee": 0.06
+ },
+ "prone_firing_rifle": {
+  "frames": 14,
+  "seconds": 0.433,
+  "loop": true,
+  "knee_lift": 0.059,
+  "lowest_toe": 0.032,
+  "lowest_knee": 0.06
+ },
+ "prone_forward_stop": {
+  "frames": 42,
+  "seconds": 1.367,
+  "loop": false,
+  "knee_lift": 0.066,
+  "lowest_toe": 0.015,
+  "lowest_knee": 0.06
+ },
+ "prone_idle": {
+  "frames": 149,
+  "seconds": 4.933,
+  "loop": true,
+  "knee_lift": 0.059,
+  "lowest_toe": 0.031,
+  "lowest_knee": 0.06
+ },
+ "prone_left_turn": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": false,
+  "knee_lift": 0.064,
+  "lowest_toe": -0.017,
+  "lowest_knee": 0.063
+ },
+ "prone_reloading": {
+  "frames": 385,
+  "seconds": 12.8,
+  "loop": false,
+  "knee_lift": 0.071,
+  "lowest_toe": 0.03,
+  "lowest_knee": 0.06
+ },
+ "prone_right_turn": {
+  "frames": 41,
+  "seconds": 1.333,
+  "loop": false,
+  "knee_lift": 0.081,
+  "lowest_toe": 0.021,
+  "lowest_knee": 0.06
+ },
+ "prone_roll_right": {
+  "frames": 99,
+  "seconds": 3.267,
+  "loop": false,
+  "knee_lift": 0.103,
+  "lowest_toe": 0.016,
+  "lowest_knee": 0.062
+ },
+ "receiving_cpr": {
+  "frames": 260,
+  "seconds": 8.633,
+  "loop": true,
+  "knee_lift": 0.099,
+  "lowest_toe": 0.236,
+  "lowest_knee": 0.181
+ },
+ "reload_crouch": {
+  "frames": 413,
+  "seconds": 13.733,
+  "loop": false,
+  "knee_lift": 0.088,
+  "lowest_toe": -0.0,
+  "lowest_knee": 0.087
+ },
+ "reload": {
+  "frames": 221,
+  "seconds": 7.333,
+  "loop": false,
+  "speed": 1.719,
+  "direction": [
+   -0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.01,
+  "lowest_knee": 0.32
+ },
+ "rifle_prone_to_kneel": {
+  "frames": 60,
+  "seconds": 1.967,
+  "loop": false,
+  "knee_lift": 0.216,
+  "lowest_toe": -0.044,
+  "lowest_knee": 0.088
+ },
+ "stand_up": {
+  "frames": 249,
+  "seconds": 8.267,
+  "loop": false,
+  "knee_lift": 0.1,
+  "lowest_toe": 0.009,
+  "lowest_knee": 0.087
+ },
+ "standing_up": {
+  "frames": 343,
+  "seconds": 11.4,
+  "loop": false,
+  "knee_lift": 0.189,
+  "lowest_toe": -0.043,
+  "lowest_knee": 0.087
+ },
+ "sumo_high_pull": {
+  "frames": 121,
+  "seconds": 4.0,
+  "loop": false,
+  "lowest_toe": 0.008,
+  "lowest_knee": 0.461
+ },
+ "taking_cover_right": {
+  "frames": 69,
+  "seconds": 2.267,
+  "loop": true,
+  "lowest_toe": 0.038,
+  "lowest_knee": 0.466
+ },
+ "throw_grenade": {
+  "frames": 106,
+  "seconds": 3.5,
+  "loop": false,
+  "knee_lift": 0.191,
+  "lowest_toe": -0.017,
+  "lowest_knee": 0.087,
+  "events": [
+   {
+    "frame": 20,
+    "event": "grenade_in_hand"
+   },
+   {
+    "frame": 60,
+    "event": "grenade_release"
+   }
+  ]
+ },
+ "crouching_turn_90_left": {
+  "frames": 39,
+  "seconds": 1.267,
+  "loop": false,
+  "knee_lift": 0.128,
+  "lowest_toe": 0.002,
+  "lowest_knee": 0.088
+ },
+ "crouching_turn_90_right": {
+  "frames": 39,
+  "seconds": 1.267,
+  "loop": false,
+  "knee_lift": 0.143,
+  "lowest_toe": -0.002,
+  "lowest_knee": 0.09
+ },
+ "death_crouching_headshot_front": {
+  "frames": 58,
+  "seconds": 1.9,
+  "loop": false,
+  "knee_lift": 0.088,
+  "lowest_toe": 0.013,
+  "lowest_knee": 0.06
+ },
+ "death_from_back_headshot": {
+  "frames": 112,
+  "seconds": 3.7,
+  "loop": false,
+  "knee_lift": 0.113,
+  "lowest_toe": 0.017,
+  "lowest_knee": 0.06
+ },
+ "death_from_front_headshot": {
+  "frames": 86,
+  "seconds": 2.833,
+  "loop": false,
+  "knee_lift": 0.119,
+  "lowest_toe": 0.004,
+  "lowest_knee": 0.076
+ },
+ "death_from_right": {
+  "frames": 100,
+  "seconds": 3.3,
+  "loop": false,
+  "knee_lift": 0.057,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.06
+ },
+ "death_from_back": {
+  "frames": 90,
+  "seconds": 2.967,
+  "loop": false,
+  "knee_lift": 0.043,
+  "lowest_toe": 0.01,
+  "lowest_knee": 0.06
+ },
+ "death_from_front": {
+  "frames": 104,
+  "seconds": 3.433,
+  "loop": false,
+  "knee_lift": 0.123,
+  "lowest_toe": 0.004,
+  "lowest_knee": 0.067
+ },
+ "firing_rifle": {
+  "frames": 9,
+  "seconds": 0.267,
+  "loop": true,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.465
+ },
+ "hit_reaction": {
+  "frames": 14,
+  "seconds": 0.433,
+  "loop": false,
+  "lowest_toe": 0.024,
+  "lowest_knee": 0.452
+ },
+ "idle_aiming": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.476
+ },
+ "idle_crouching_aiming": {
+  "frames": 62,
+  "seconds": 2.033,
+  "loop": true,
+  "knee_lift": 0.124,
+  "lowest_toe": 0.005,
+  "lowest_knee": 0.088
+ },
+ "idle_crouching": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "knee_lift": 0.127,
+  "lowest_toe": 0.004,
+  "lowest_knee": 0.088
+ },
+ "idle": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.471
+ },
+ "jump_down": {
+  "frames": 21,
+  "seconds": 0.667,
+  "loop": false,
+  "lowest_toe": 0.009,
+  "lowest_knee": 0.391
+ },
+ "jump_loop": {
+  "frames": 29,
+  "seconds": 0.933,
+  "loop": true,
+  "lowest_toe": 0.326,
+  "lowest_knee": 0.742
+ },
+ "jump_up": {
+  "frames": 17,
+  "seconds": 0.533,
+  "loop": false,
+  "lowest_toe": 0.011,
+  "lowest_knee": 0.361
+ },
+ "reloading": {
+  "frames": 100,
+  "seconds": 3.3,
+  "loop": false,
+  "lowest_toe": 0.018,
+  "lowest_knee": 0.44
+ },
+ "rifle_aiming_idle": {
+  "frames": 91,
+  "seconds": 3.0,
+  "loop": true,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.465
+ },
+ "rifle_jump": {
+  "frames": 19,
+  "seconds": 0.6,
+  "loop": false,
+  "lowest_toe": 0.047,
+  "lowest_knee": 0.568
+ },
+ "rifle_run": {
+  "frames": 23,
+  "seconds": 0.733,
+  "loop": true,
+  "speed": 3.359,
+  "direction": [
+   0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.015,
+  "lowest_knee": 0.348
+ },
+ "run_backward_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   0.707,
+   0.707
+  ],
+  "lowest_toe": 0.022,
+  "lowest_knee": 0.424
+ },
+ "run_backward_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   -0.707,
+   0.707
+  ],
+  "lowest_toe": 0.025,
+  "lowest_knee": 0.418
+ },
+ "run_backward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": 0.022,
+  "lowest_knee": 0.443
+ },
+ "run_backwards": {
+  "frames": 17,
+  "seconds": 0.533,
+  "loop": true,
+  "speed": 2.753,
+  "direction": [
+   -0.004,
+   1.0
+  ],
+  "lowest_toe": 0.029,
+  "lowest_knee": 0.455
+ },
+ "run_forward_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.025,
+  "lowest_knee": 0.45
+ },
+ "run_forward_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   -0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.028,
+  "lowest_knee": 0.423
+ },
+ "run_forward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.021,
+  "lowest_knee": 0.372
+ },
+ "run_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.137,
+  "direction": [
+   1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.007,
+  "lowest_knee": 0.437
+ },
+ "run_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 5.136,
+  "direction": [
+   -1.0,
+   0.0
+  ],
+  "lowest_toe": 0.021,
+  "lowest_knee": 0.378
+ },
+ "sprint_backward_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   0.707,
+   0.707
+  ],
+  "lowest_toe": 0.027,
+  "lowest_knee": 0.455
+ },
+ "sprint_backward_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   -0.707,
+   0.707
+  ],
+  "lowest_toe": 0.029,
+  "lowest_knee": 0.44
+ },
+ "sprint_backward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": 0.027,
+  "lowest_knee": 0.451
+ },
+ "sprint_forward_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.011,
+  "lowest_knee": 0.452
+ },
+ "sprint_forward_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.703,
+  "direction": [
+   -0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.002,
+  "lowest_knee": 0.44
+ },
+ "sprint_forward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   -0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.014,
+  "lowest_knee": 0.392
+ },
+ "sprint_left": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.032,
+  "lowest_knee": 0.43
+ },
+ "sprint_right": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "speed": 7.705,
+  "direction": [
+   -1.0,
+   0.0
+  ],
+  "lowest_toe": 0.032,
+  "lowest_knee": 0.42
+ },
+ "strafe_2": {
+  "frames": 17,
+  "seconds": 0.533,
+  "loop": true,
+  "speed": 3.0,
+  "direction": [
+   1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.029,
+  "lowest_knee": 0.463
+ },
+ "strafe_left": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": true,
+  "speed": 1.476,
+  "direction": [
+   1.0,
+   0.0
+  ],
+  "lowest_toe": 0.021,
+  "lowest_knee": 0.435
+ },
+ "strafe_right": {
+  "frames": 44,
+  "seconds": 1.433,
+  "loop": true,
+  "speed": 0.803,
+  "direction": [
+   -1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.028,
+  "lowest_knee": 0.428
+ },
+ "strafe": {
+  "frames": 21,
+  "seconds": 0.667,
+  "loop": true,
+  "speed": 3.514,
+  "direction": [
+   -1.0,
+   0.0
+  ],
+  "lowest_toe": 0.016,
+  "lowest_knee": 0.403
+ },
+ "toss_grenade": {
+  "frames": 97,
+  "seconds": 3.2,
+  "loop": false,
+  "lowest_toe": 0.014,
+  "lowest_knee": 0.371,
+  "events": [
+   {
+    "frame": 20,
+    "event": "grenade_in_hand"
+   },
+   {
+    "frame": 56,
+    "event": "grenade_release"
+   }
+  ]
+ },
+ "turn_90_left": {
+  "frames": 30,
+  "seconds": 0.967,
+  "loop": false,
+  "lowest_toe": 0.022,
+  "lowest_knee": 0.456
+ },
+ "turn_90_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": false,
+  "lowest_toe": 0.023,
+  "lowest_knee": 0.461
+ },
+ "turn_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": false,
+  "lowest_toe": 0.022,
+  "lowest_knee": 0.465
+ },
+ "turning_right_45_degrees": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": false,
+  "lowest_toe": 0.024,
+  "lowest_knee": 0.465
+ },
+ "walk_backward_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   0.707,
+   0.707
+  ],
+  "lowest_toe": 0.019,
+  "lowest_knee": 0.348
+ },
+ "walk_backward_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   -0.707,
+   0.707
+  ],
+  "lowest_toe": 0.019,
+  "lowest_knee": 0.326
+ },
+ "walk_backward": {
+  "frames": 30,
+  "seconds": 0.967,
+  "loop": true,
+  "speed": 2.059,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": 0.019,
+  "lowest_knee": 0.349
+ },
+ "walk_crouching_backward_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   0.707,
+   0.707
+  ],
+  "lowest_toe": 0.016,
+  "lowest_knee": 0.16
+ },
+ "walk_crouching_backward_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.034,
+  "direction": [
+   -0.708,
+   0.706
+  ],
+  "lowest_toe": 0.012,
+  "lowest_knee": 0.173
+ },
+ "walk_crouching_backward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.108,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "lowest_toe": 0.008,
+  "lowest_knee": 0.18
+ },
+ "walk_crouching_forward_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.01,
+  "lowest_knee": 0.168
+ },
+ "walk_crouching_forward_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   -0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.008,
+  "lowest_knee": 0.138
+ },
+ "walk_crouching_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   -0.0,
+   -1.0
+  ],
+  "lowest_toe": -0.019,
+  "lowest_knee": 0.178
+ },
+ "walk_crouching_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   1.0,
+   -0.0
+  ],
+  "lowest_toe": -0.005,
+  "lowest_knee": 0.201
+ },
+ "walk_crouching_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.181,
+  "direction": [
+   -1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.007,
+  "lowest_knee": 0.188
+ },
+ "walk_forward_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.02,
+  "lowest_knee": 0.326
+ },
+ "walk_forward_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   -0.707,
+   -0.707
+  ],
+  "lowest_toe": 0.02,
+  "lowest_knee": 0.299
+ },
+ "walk_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.019,
+  "lowest_knee": 0.321
+ },
+ "walk_left": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   1.0,
+   0.0
+  ],
+  "lowest_toe": 0.02,
+  "lowest_knee": 0.289
+ },
+ "walk_right": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "speed": 2.055,
+  "direction": [
+   -1.0,
+   -0.0
+  ],
+  "lowest_toe": 0.017,
+  "lowest_knee": 0.339
+ },
+ "walking_backwards": {
+  "frames": 42,
+  "seconds": 1.367,
+  "loop": true,
+  "speed": 1.173,
+  "direction": [
+   -0.001,
+   1.0
+  ],
+  "lowest_toe": 0.015,
+  "lowest_knee": 0.382
+ },
+ "walking": {
+  "frames": 42,
+  "seconds": 1.367,
+  "loop": true,
+  "speed": 1.061,
+  "direction": [
+   0.0,
+   -1.0
+  ],
+  "lowest_toe": 0.019,
+  "lowest_knee": 0.414
+ },
+ "drag_wounded": {
+  "frames": 52,
+  "seconds": 1.7,
+  "loop": true,
+  "speed": 1.24,
+  "direction": [
+   -0.0,
+   1.0
+  ],
+  "combined": [
+   "sumo_high_pull",
+   "walk_crouching_backward"
+  ],
+  "lowest_toe": 0.003,
+  "lowest_knee": 0.182
+ },
+ "rpg_hold": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "idle_aiming"
+ },
+ "rpg_aim": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "idle_aiming"
+ },
+ "rpg_fire": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": false,
+  "weapon": "rpg7",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 5,
+    "event": "fire"
+   },
+   {
+    "frame": 5,
+    "event": "round_out"
+   }
+  ]
+ },
+ "rpg_reload": {
+  "frames": 196,
+  "seconds": 6.5,
+  "loop": false,
+  "weapon": "rpg7",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "round_out"
+   },
+   {
+    "frame": 47,
+    "event": "round_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "round_seated"
+   },
+   {
+    "frame": 148,
+    "event": "cocked"
+   }
+  ]
+ },
+ "rpg_hold_crouch": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "idle_crouching_aiming"
+ },
+ "rpg_aim_crouch": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "idle_crouching_aiming"
+ },
+ "rpg_fire_crouch": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": false,
+  "weapon": "rpg7",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 5,
+    "event": "fire"
+   },
+   {
+    "frame": 5,
+    "event": "round_out"
+   }
+  ]
+ },
+ "rpg_reload_crouch": {
+  "frames": 196,
+  "seconds": 6.5,
+  "loop": false,
+  "weapon": "rpg7",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "round_out"
+   },
+   {
+    "frame": 47,
+    "event": "round_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "round_seated"
+   },
+   {
+    "frame": 148,
+    "event": "cocked"
+   }
+  ]
+ },
+ "rpg_walk_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "walk_forward",
+  "speed": 2.055,
+  "direction": [
+   0.0,
+   -1.0
+  ]
+ },
+ "rpg_run_forward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "run_forward",
+  "speed": 5.137,
+  "direction": [
+   0.0,
+   -1.0
+  ]
+ },
+ "rpg_walk_crouching_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "weapon": "rpg7",
+  "legs": "walk_crouching_forward",
+  "speed": 2.181,
+  "direction": [
+   -0.0,
+   -1.0
+  ]
+ },
+ "cg_hold": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "idle_aiming"
+ },
+ "cg_aim": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "idle_aiming"
+ },
+ "cg_fire": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": false,
+  "weapon": "carl_gustaf",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 5,
+    "event": "fire"
+   },
+   {
+    "frame": 5,
+    "event": "round_out"
+   }
+  ]
+ },
+ "cg_reload": {
+  "frames": 266,
+  "seconds": 8.833,
+  "loop": false,
+  "weapon": "carl_gustaf",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "round_out"
+   },
+   {
+    "frame": 44,
+    "event": "breech_open"
+   },
+   {
+    "frame": 103,
+    "event": "case_out"
+   },
+   {
+    "frame": 125,
+    "event": "round_in_hand"
+   },
+   {
+    "frame": 190,
+    "event": "round_seated"
+   },
+   {
+    "frame": 208,
+    "event": "breech_closed"
+   }
+  ]
+ },
+ "cg_hold_crouch": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "idle_crouching_aiming"
+ },
+ "cg_aim_crouch": {
+  "frames": 64,
+  "seconds": 2.1,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "idle_crouching_aiming"
+ },
+ "cg_fire_crouch": {
+  "frames": 32,
+  "seconds": 1.033,
+  "loop": false,
+  "weapon": "carl_gustaf",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 5,
+    "event": "fire"
+   },
+   {
+    "frame": 5,
+    "event": "round_out"
+   }
+  ]
+ },
+ "cg_reload_crouch": {
+  "frames": 266,
+  "seconds": 8.833,
+  "loop": false,
+  "weapon": "carl_gustaf",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "round_out"
+   },
+   {
+    "frame": 44,
+    "event": "breech_open"
+   },
+   {
+    "frame": 100,
+    "event": "case_out"
+   },
+   {
+    "frame": 125,
+    "event": "round_in_hand"
+   },
+   {
+    "frame": 190,
+    "event": "round_seated"
+   },
+   {
+    "frame": 208,
+    "event": "breech_closed"
+   }
+  ]
+ },
+ "cg_walk_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "walk_forward",
+  "speed": 2.055,
+  "direction": [
+   0.0,
+   -1.0
+  ]
+ },
+ "cg_run_forward": {
+  "frames": 16,
+  "seconds": 0.5,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "run_forward",
+  "speed": 5.137,
+  "direction": [
+   0.0,
+   -1.0
+  ]
+ },
+ "cg_walk_crouching_forward": {
+  "frames": 31,
+  "seconds": 1.0,
+  "loop": true,
+  "weapon": "carl_gustaf",
+  "legs": "walk_crouching_forward",
+  "speed": 2.181,
+  "direction": [
+   -0.0,
+   -1.0
+  ]
+ },
+ "ak74m_reload": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak74m",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "ak74m_reload_crouch": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak74m",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "ak74m_reload_prone": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak74m",
+  "legs": "prone_idle",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "ak105_reload": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak105",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "ak105_reload_crouch": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak105",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "ak105_reload_prone": {
+  "frames": 130,
+  "seconds": 4.3,
+  "loop": false,
+  "weapon": "ak105",
+  "legs": "prone_idle",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 100,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "mk18_reload": {
+  "frames": 116,
+  "seconds": 3.833,
+  "loop": false,
+  "weapon": "mk18",
+  "legs": "idle_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 93,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "mk18_reload_crouch": {
+  "frames": 116,
+  "seconds": 3.833,
+  "loop": false,
+  "weapon": "mk18",
+  "legs": "idle_crouching_aiming",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 93,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "mk18_reload_prone": {
+  "frames": 116,
+  "seconds": 3.833,
+  "loop": false,
+  "weapon": "mk18",
+  "legs": "prone_idle",
+  "events": [
+   {
+    "frame": 0,
+    "event": "bolt_back"
+   },
+   {
+    "frame": 47,
+    "event": "mag_out"
+   },
+   {
+    "frame": 54,
+    "event": "mag_in_hand"
+   },
+   {
+    "frame": 81,
+    "event": "mag_seated"
+   },
+   {
+    "frame": 93,
+    "event": "bolt_release"
+   }
+  ]
+ },
+ "pkm_reload": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkm",
+  "legs": "idle_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "pkm_reload_crouch": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkm",
+  "legs": "idle_crouching_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "pkm_reload_prone": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkm",
+  "legs": "prone_idle",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "pkp_reload": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkp",
+  "legs": "idle_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "pkp_reload_crouch": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkp",
+  "legs": "idle_crouching_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "pkp_reload_prone": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "pkp",
+  "legs": "prone_idle",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "m249_reload": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "m249",
+  "legs": "idle_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "m249_reload_crouch": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "m249",
+  "legs": "idle_crouching_aiming",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "m249_reload_prone": {
+  "frames": 240,
+  "seconds": 7.967,
+  "loop": false,
+  "weapon": "m249",
+  "legs": "prone_idle",
+  "belt_slack": [
+   [
+    0,
+    0.0
+   ],
+   [
+    62,
+    0.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    143,
+    1.0
+   ],
+   [
+    153,
+    0.0
+   ]
+  ],
+  "events": [
+   {
+    "frame": 48,
+    "event": "cover_open"
+   },
+   {
+    "frame": 94,
+    "event": "ammo_out"
+   },
+   {
+    "frame": 103,
+    "event": "ammo_in_hand"
+   },
+   {
+    "frame": 134,
+    "event": "ammo_seated"
+   },
+   {
+    "frame": 153,
+    "event": "belt_laid"
+   },
+   {
+    "frame": 174,
+    "event": "cover_closed"
+   },
+   {
+    "frame": 207,
+    "event": "bolt_back"
+   }
+  ]
+ },
+ "taking_cover_left": {
+  "frames": 69,
+  "seconds": 2.267,
+  "loop": true,
+  "from": "taking_cover_right",
+  "mirrored": true
+ },
+ "prone_roll_left": {
+  "frames": 99,
+  "seconds": 3.267,
+  "loop": false,
+  "from": "prone_roll_right",
+  "mirrored": true
+ },
+ "crawl_forward_in_prone": {
+  "frames": 30,
+  "seconds": 0.967,
+  "loop": true,
+  "from": "crawl_backwards_in_prone",
+  "reversed": true,
+  "speed": 0.467,
+  "direction": [
+   0.0,
+   -1.0
+  ]
+ },
+ "prone_forward_start": {
+  "frames": 38,
+  "seconds": 1.233,
+  "loop": false,
+  "from": "prone_backwards_stop",
+  "reversed": true
+ }
+}

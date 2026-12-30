@@ -1,11 +1,16 @@
 ## Reanudación vigente — edificios, 27/12/2026
 
 - Agentes de auditoría listos, sin usar todavía: cinco auditores y cuatro verificadores (doc 27). Se lanzan cuando el usuario pida un tema.
-- Hecha JUG-338 (D652): rejas del BMP-2M y jaulas antidrones. Falta que el usuario la apruebe. Sin subir a GitHub.
-- Hecha JUG-337 (D651): daño realista y textura del Bradley. Falta que el usuario la apruebe. Sin subir a GitHub.
-- Hecha JUG-336 (D650): blindaje BUSK y rejas en el Bradley. Falta que el usuario la apruebe. Sin subir a GitHub.
-- Hecha JUG-335 (D649): luz volumétrica. Aprobada. Sin subir a GitHub.
-- Hecha JUG-334 (D648): borde del piso tapado por el montículo y piso que se rompe. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-347 (D654): cobertura a los dos lados, arrastre hacia adelante, granadas con el fusil en la izquierda, cinta que se dobla y vaina que cae, en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-346 (D654): recargas de las nueve armas, tobera del Carl Gustaf según el manual y codos sobre el piso, en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-345 (D654): agarre real de las nueve armas y animaciones de RPG-7 y Carl Gustaf en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-344 (D654): mochilas con movimiento propio y nueve armas en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-339 (D653): el blindaje añadido protege. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Hecha JUG-338 (D652): rejas del BMP-2M y jaulas antidrones. Falta que el usuario la apruebe. Subida (b765109).
+- Hecha JUG-337 (D651): daño realista y textura del Bradley. Falta que el usuario la apruebe. Subida (b765109).
+- Hecha JUG-336 (D650): blindaje BUSK y rejas en el Bradley. Falta que el usuario la apruebe. Subida (b765109).
+- Hecha JUG-335 (D649): luz volumétrica. Aprobada. Subida (b765109).
+- Hecha JUG-334 (D648): borde del piso tapado por el montículo y piso que se rompe. Falta que el usuario la apruebe. Subida (b765109).
 - Hecha JUG-333 (D647): montículos de escombro en las casas. Aprobada. Subida a GitHub el 29/12/2026.
 - Hecha JUG-332 (D646): la explosión deshace ramas y hojas. Falta que el usuario la apruebe. Subida a GitHub el 29/12/2026.
 - Hecha JUG-331 (D645): humo residual corto, árboles caídos sin hojas y hojas que se van. Falta que el usuario la apruebe. Subida a GitHub el 29/12/2026.

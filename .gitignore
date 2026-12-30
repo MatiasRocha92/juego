@@ -38,3 +38,9 @@ __pycache__/
 /native/.sconsign.dblite
 /game/native/*.a
 /game/native/~*
+
+# Soldados nuevos: animaciones de Mixamo (se pueden usar en el juego, no repartir sueltas) y equipo regenerable de más de 100 MB
+/animaciones/
+/assets/characters/soldiers_v2/source/soldier_anims.blend
+/assets/characters/soldiers_v2/source/soldier_gear.blend
+/assets/characters/soldiers_v2/anims/

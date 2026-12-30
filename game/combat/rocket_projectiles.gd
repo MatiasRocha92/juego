@@ -29,6 +29,8 @@ const HIT_MASK: int = 1 | 2 | (1 << 6) | (1 << 7) | (1 << 9)
 const WALL_MASK: int = 1 | (1 << 6)
 const MAX_ROCKETS: int = 32
 const MAX_GRAZES: int = 2
+## Lo que queda en el suelo un cohete que no detonó.
+const DUD_SECONDS: float = 60.0
 ## Al patinar conserva esto de la velocidad a lo largo de la superficie y rebota esto de la normal.
 const GRAZE_KEEP: float = 0.65
 const GRAZE_BOUNCE: float = 0.15
@@ -69,6 +71,7 @@ var wind_varies: bool = true
 var fired_count: int = 0
 var detonation_count: int = 0
 var graze_count: int = 0
+var screen_count: int = 0
 var self_destruct_count: int = 0
 var last_result: Dictionary = {}
 var last_backblast: Array[Dictionary] = []
@@ -220,6 +223,13 @@ func _physics_process(delta: float) -> void:
 			own.append(r.exclude)
 		_ray.exclude = own
 		var hit := space.intersect_ray(_ray)
+		# JUG-339: antes de la chapa puede haber una reja o una jaula.
+		var screen := VehicleArmorKit.screen_hit(from, hit.get("position", r.position), r.definition.armor.caliber_mm * 0.0005, r.exclude) \
+			if r.definition.armor != null else {}
+		if not screen.is_empty():
+			_hit_screen(r, screen, space)
+			_remove(i)
+			continue
 		if not hit.is_empty():
 			if _impact(r, hit):
 				_remove(i)
@@ -278,6 +288,52 @@ func _impact(r: Rocket, hit: Dictionary) -> bool:
 	_detonate(r, point, normal, result)
 	last_impact_usec = Time.get_ticks_usec() - t0
 	return true
+
+
+## Toca una reja o una jaula: la aplasta sin detonar, o detona ahí y el chorro sigue hasta la chapa.
+func _hit_screen(r: Rocket, screen: Dictionary, space: PhysicsDirectSpaceState3D) -> void:
+	var t0 := Time.get_ticks_usec()
+	var direction := r.velocity.normalized()
+	var point: Vector3 = screen["point"]
+	var kit: VehicleArmorKit = screen["kit"]
+	kit.punch(screen)
+	screen_count += 1
+	if VehicleArmorKit.screen_stops(screen, r.definition.armor, _rng):
+		last_result = {"outcome_name": "la reja lo aplastó: no detonó", "screen": true, "dud": true, "detonation_point": point,
+			"flight_s": r.age, "travelled_m": r.travelled}
+		_drop_dud(r, point, direction)
+		last_impact_usec = Time.get_ticks_usec() - t0
+		return
+	var result := VehicleArmorKit.jet(space, _ray, screen, direction, r.definition.armor, r.travelled, r.source_id)
+	if result.is_empty():
+		result["outcome_name"] = "detonó en la reja"
+	result["screen"] = true
+	_detonate(r, point, -direction, result)
+	last_impact_usec = Time.get_ticks_usec() - t0
+
+
+## El cohete aplastado rebota y cae al suelo.
+func _drop_dud(r: Rocket, point: Vector3, direction: Vector3) -> void:
+	var body := RigidBody3D.new()
+	body.name = "RocketDud"
+	body.collision_layer = 0
+	body.collision_mask = VehiclePartVisuals.DEBRIS_MASK
+	body.mass = 2.2
+	var visual := MeshInstance3D.new()
+	visual.mesh = _body_mesh
+	visual.rotation.x = PI * 0.5
+	body.add_child(visual)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.09, 0.09, 0.95)
+	shape.shape = box
+	body.add_child(shape)
+	add_child(body)
+	var at := point - direction * 0.45
+	body.look_at_from_position(at, at + direction, Vector3.UP if absf(direction.y) < 0.95 else Vector3.RIGHT)
+	body.linear_velocity = -direction * _rng.randf_range(1.5, 4.0) + Vector3(_rng.randf_range(-1.5, 1.5), 1.0, _rng.randf_range(-1.5, 1.5))
+	body.angular_velocity = Vector3(_rng.randf_range(-7, 7), _rng.randf_range(-7, 7), _rng.randf_range(-7, 7))
+	get_tree().create_timer(DUD_SECONDS, false, true).timeout.connect(body.queue_free)
 
 
 func _detonate(r: Rocket, point: Vector3, normal: Vector3, result: Dictionary) -> void:

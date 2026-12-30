@@ -2,6 +2,20 @@
 
 Archivo de `docs/ESTADO.md`, sin cambios en el texto. Consultar con Grep por tarjeta (JUG-…) o decisión (D…); no hace falta leerlo entero.
 
+## Avance histórico — escalón del montículo y piso que se rompe (JUG-334), D648, 30/12/2026
+
+- **Hito y tarjeta activos:** destrucción de casas; [JUG-334](../tareas/JUG-334.md).
+- **Última entrega comprobada:** el montículo que sale de la casa tapa el borde del piso; un impacto directo abre un cráter de tierra en el piso de la planta baja, y rompe el borde de cemento donde no hay pared.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt.
+- **Escena principal y comando:** mapa `laboratorio_destruccion`; `Godot --path . --script res://logs/jug334/piso.gd`.
+- **Implementado y validado:** `HouseFloor`, `RubblePile._over_ledges`, guardado y navegación del cráter.
+- **Pruebas ejecutadas y resultado:** sin fallos: rubble_piles (24), structures, craters, building_entry, map_editor, debris_look, house_models, building, two_storey, trench_shelters, explosions, smooth_blasts, native_code, cellar_damage. Suite completa no corrida.
+- **Evidencia:** capturas en `logs/jug334/`; derrumbe de 5 casas: media 102 FPS, 10 % peor 53, igual que antes; abrir el piso, 3,3 ms por paso como mucho.
+- **Limitaciones conocidas:** un proyectil que pega en el techo no llega al piso. Sin probar: batalla con soldados cruzando el cráter, vehículos.
+- **Decisiones nuevas:** D648.
+- **Próximo incremento concreto:** el que elija el usuario (`CONTINUAR.md`).
+- **Punto de reanudación y archivos relevantes:** `game/destruction/house_floor.gd`, `rubble_pile.gd`, `structure_service.gd`.
+
 ## Avance histórico — montículos de escombro (JUG-333), D647, 29/12/2026
 
 Hito y tarjeta activos: destrucción y rendimiento; [JUG-333](../tareas/JUG-333.md), falta que el usuario la apruebe.

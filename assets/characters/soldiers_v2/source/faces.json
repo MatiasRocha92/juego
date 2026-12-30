@@ -1,0 +1,313 @@
+{
+ "blue_regular": [
+  {
+   "seed": 1,
+   "parts": [
+    "face_01"
+   ],
+   "hair": "brown",
+   "eyes": "sky",
+   "beard": null,
+   "cover": null
+  },
+  {
+   "seed": 2,
+   "parts": [
+    "face_02",
+    "cover_02"
+   ],
+   "hair": "light",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  },
+  {
+   "seed": 3,
+   "parts": [
+    "face_03",
+    "beard_03"
+   ],
+   "hair": "light",
+   "eyes": "blue",
+   "beard": "short",
+   "cover": null
+  },
+  {
+   "seed": 4,
+   "parts": [
+    "face_04",
+    "cover_04"
+   ],
+   "hair": "dark",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  },
+  {
+   "seed": 5,
+   "parts": [
+    "face_05",
+    "beard_05"
+   ],
+   "hair": "light",
+   "eyes": "grey",
+   "beard": "moustache",
+   "cover": null
+  },
+  {
+   "seed": 6,
+   "parts": [
+    "face_06"
+   ],
+   "hair": "brown",
+   "eyes": "brown",
+   "beard": null,
+   "cover": null
+  },
+  {
+   "seed": 7,
+   "parts": [
+    "face_07",
+    "cover_07"
+   ],
+   "hair": "brown",
+   "eyes": "brown",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 8,
+   "parts": [
+    "face_08",
+    "cover_08"
+   ],
+   "hair": "blond",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  }
+ ],
+ "red_regular": [
+  {
+   "seed": 11,
+   "parts": [
+    "face_11"
+   ],
+   "hair": "brown",
+   "eyes": "sky",
+   "beard": null,
+   "cover": null
+  },
+  {
+   "seed": 12,
+   "parts": [
+    "face_12",
+    "cover_12"
+   ],
+   "hair": "blond",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  },
+  {
+   "seed": 13,
+   "parts": [
+    "face_13"
+   ],
+   "hair": "dark",
+   "eyes": "sky",
+   "beard": null,
+   "cover": null
+  },
+  {
+   "seed": 14,
+   "parts": [
+    "face_14",
+    "cover_14"
+   ],
+   "hair": "light",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  },
+  {
+   "seed": 15,
+   "parts": [
+    "face_15",
+    "beard_15"
+   ],
+   "hair": "light",
+   "eyes": "brown",
+   "beard": "short",
+   "cover": null
+  },
+  {
+   "seed": 16,
+   "parts": [
+    "face_16",
+    "cover_16"
+   ],
+   "hair": "dark",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 17,
+   "parts": [
+    "face_17"
+   ],
+   "hair": "red",
+   "eyes": "sky",
+   "beard": null,
+   "cover": null
+  },
+  {
+   "seed": 18,
+   "parts": [
+    "face_18",
+    "cover_18"
+   ],
+   "hair": "grey",
+   "eyes": "brown",
+   "beard": null,
+   "cover": "half"
+  }
+ ],
+ "blue_sof": [
+  {
+   "seed": 21,
+   "parts": [
+    "face_21",
+    "beard_21"
+   ],
+   "hair": "light",
+   "eyes": "sky",
+   "beard": "full",
+   "cover": null
+  },
+  {
+   "seed": 22,
+   "parts": [
+    "face_22",
+    "beard_22"
+   ],
+   "hair": "dark",
+   "eyes": "brown",
+   "beard": "long",
+   "cover": null
+  },
+  {
+   "seed": 23,
+   "parts": [
+    "face_23",
+    "beard_23"
+   ],
+   "hair": "grey",
+   "eyes": "sky",
+   "beard": "full",
+   "cover": null
+  },
+  {
+   "seed": 24,
+   "parts": [
+    "face_24",
+    "beard_24"
+   ],
+   "hair": "brown",
+   "eyes": "green",
+   "beard": "short",
+   "cover": null
+  },
+  {
+   "seed": 25,
+   "parts": [
+    "face_25",
+    "beard_25"
+   ],
+   "hair": "brown",
+   "eyes": "sky",
+   "beard": "goatee",
+   "cover": null
+  },
+  {
+   "seed": 26,
+   "parts": [
+    "face_26",
+    "cover_26"
+   ],
+   "hair": "light",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "half"
+  }
+ ],
+ "red_sof": [
+  {
+   "seed": 31,
+   "parts": [
+    "face_31",
+    "cover_31"
+   ],
+   "hair": "grey",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 32,
+   "parts": [
+    "face_32",
+    "cover_32"
+   ],
+   "hair": "brown",
+   "eyes": "brown",
+   "beard": null,
+   "cover": "shemagh"
+  },
+  {
+   "seed": 33,
+   "parts": [
+    "face_33",
+    "cover_33"
+   ],
+   "hair": "grey",
+   "eyes": "grey",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 34,
+   "parts": [
+    "face_34",
+    "cover_34"
+   ],
+   "hair": "blond",
+   "eyes": "sky",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 35,
+   "parts": [
+    "face_35",
+    "cover_35"
+   ],
+   "hair": "dark",
+   "eyes": "grey",
+   "beard": null,
+   "cover": "full"
+  },
+  {
+   "seed": 36,
+   "parts": [
+    "face_36",
+    "beard_36"
+   ],
+   "hair": "light",
+   "eyes": "sky",
+   "beard": "full",
+   "cover": null
+  }
+ ]
+}

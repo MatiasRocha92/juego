@@ -1,4 +1,18 @@
-## Avance vigente — rejas del BMP-2M y jaulas antidrones (JUG-338), D652, 30/12/2026
+## Avance vigente — el blindaje añadido protege (JUG-339), D653, 30/12/2026
+
+- **Hito y tarjeta activos:** vehículos; [JUG-339](tareas/JUG-339.md), falta que el usuario la apruebe.
+- **Última entrega comprobada:** rejas y jaulas frenan cohetes, se rompen y se desprenden; los ladrillos explotan y dejan hollín.
+- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt.
+- **Escena principal y comando:** laboratorio de vehículos; `Godot --path . --script res://logs/jug339/uno.gd -- <carpeta> bradley_m3a3`.
+- **Implementado y validado:** `screen_hit`, `jet`, `brick_hit`, paneles y hollín en `VehicleArmorKit`.
+- **Pruebas ejecutadas y resultado:** 17 suites sin fallos (detalle en la tarjeta). Suite completa no corrida.
+- **Evidencia:** capturas y medidas en `logs/jug339/`.
+- **Limitaciones conocidas:** sin drones; el mortero no detona en la jaula; el ladrillo no hiere a la infantería.
+- **Decisiones nuevas:** D653.
+- **Próximo incremento concreto:** el que pida el usuario.
+- **Punto de reanudación y archivos relevantes:** `game/units/vehicles/vehicle_armor_kit.gd`, `game/combat/{rocket,missile}_projectiles.gd`.
+
+## Avance histórico — rejas del BMP-2M y jaulas antidrones (JUG-338), D652, 30/12/2026
 
 - **Hito y tarjeta activos:** modelos de vehículos; [JUG-338](tareas/JUG-338.md), falta que el usuario la apruebe.
 - **Última entrega comprobada:** BMP-2M con rejas en costados y puertas; BMP-2M y Bradley con jaula antidrones en la torreta.
@@ -53,17 +67,3 @@
 - **Decisiones nuevas:** D649.
 - **Próximo incremento concreto:** faros de vehículos y linternas, si el usuario los quiere.
 - **Punto de reanudación y archivos relevantes:** `game/world/light_shafts.gd`, `light_shafts.gdshader`, `game/effects/smoke_haze.gdshaderinc`.
-
-## Avance histórico — escalón del montículo y piso que se rompe (JUG-334), D648, 30/12/2026
-
-- **Hito y tarjeta activos:** destrucción de casas; [JUG-334](tareas/JUG-334.md).
-- **Última entrega comprobada:** el montículo que sale de la casa tapa el borde del piso; un impacto directo abre un cráter de tierra en el piso de la planta baja, y rompe el borde de cemento donde no hay pared.
-- **Versión / renderer / backend:** Godot 4.7.2, Forward+, Jolt.
-- **Escena principal y comando:** mapa `laboratorio_destruccion`; `Godot --path . --script res://logs/jug334/piso.gd`.
-- **Implementado y validado:** `HouseFloor`, `RubblePile._over_ledges`, guardado y navegación del cráter.
-- **Pruebas ejecutadas y resultado:** sin fallos: rubble_piles (24), structures, craters, building_entry, map_editor, debris_look, house_models, building, two_storey, trench_shelters, explosions, smooth_blasts, native_code, cellar_damage. Suite completa no corrida.
-- **Evidencia:** capturas en `logs/jug334/`; derrumbe de 5 casas: media 102 FPS, 10 % peor 53, igual que antes; abrir el piso, 3,3 ms por paso como mucho.
-- **Limitaciones conocidas:** un proyectil que pega en el techo no llega al piso. Sin probar: batalla con soldados cruzando el cráter, vehículos.
-- **Decisiones nuevas:** D648.
-- **Próximo incremento concreto:** el que elija el usuario (`CONTINUAR.md`).
-- **Punto de reanudación y archivos relevantes:** `game/destruction/house_floor.gd`, `rubble_pile.gd`, `structure_service.gd`.

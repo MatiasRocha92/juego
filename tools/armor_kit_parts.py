@@ -1,7 +1,8 @@
 """Piezas comunes de los blindajes añadidos (JUG-336 a JUG-338): barras, rejas, mallas, ladrillos y chapas.
 
 Lo importan build_bradley_armor_kit.py y build_bmp2m_armor_kit.py. Medidas en ejes de Godot (metros; frente −Z, arriba +Y).
-La segunda UV («Piece») lleva el número de cada pieza que se puede soltar (VehicleArmorKit).
+La segunda UV («Piece») lleva en x el número de cada pieza que se puede soltar y en y el del panel calado que puede
+desprenderse entero (`Part.panel`; 0: fijo). Lo lee VehicleArmorKit.
 """
 import math
 import os
@@ -31,6 +32,7 @@ class Part:
         self.piece_uv = self.bm.loops.layers.uv.new("Piece")
         self.piece = 0       # pieza de lo que se agrega ahora
         self.last = 0
+        self.panel = 0       # panel de lo que se agrega ahora (JUG-339)
 
     def next_piece(self):
         self.last += 1
@@ -51,7 +53,7 @@ class Part:
                 f.normal_flip()
             for l in f.loops:
                 l[self.uv].uv = UV[key]
-                l[self.piece_uv].uv = ((self.piece + 0.5) / 2048, 0.5)
+                l[self.piece_uv].uv = ((self.piece + 0.5) / 2048, (self.panel + 0.5) / 64)
 
     def slab(self, c, u, v, n, w, h, d, key, inset=0.0):
         """Caja apoyada en `c` (centro de la base), ancho `w` en u, alto `h` en v, sale `d` en n; `inset`: bisel de arriba."""

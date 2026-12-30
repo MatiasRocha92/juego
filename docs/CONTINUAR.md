@@ -6,11 +6,12 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 
 ## Dónde estamos
 
-- Última tarjeta hecha: **JUG-338 (D652)**, rejas del BMP-2M y jaulas antidrones en el BMP-2M y el Bradley (solo se ven). Falta que el usuario la apruebe. Sin subir a GitHub. Libres: JUG-339 y D653.
-- JUG-337 (D651), daño realista (sin rasgado, agujeros por calibre, ladrillos y rejas que ceden solo con explosiones) y textura del Bradley. Falta que el usuario la apruebe. Sin subir a GitHub.
-- JUG-336 (D650), blindaje BUSK y rejas en el Bradley (solo se ve). Falta que el usuario la apruebe. Sin subir a GitHub. Ofrecido: que proteja de verdad.
-- JUG-335 (D649), luz volumétrica: aprobada. Sin subir a GitHub. Ofrecido: faros y linternas.
-- JUG-334 (D648), el montículo tapa el borde del piso y el piso de la casa se rompe con un impacto directo. Falta que el usuario la apruebe. Sin subir a GitHub.
+- Última tarjeta hecha: **JUG-339 (D653)**, rejas, jaulas y ladrillos protegen, se desprenden o explotan, y dejan hollín. Falta que el usuario la apruebe. Sin subir a GitHub. Libres: JUG-348 y D655.
+- JUG-338 (D652), rejas del BMP-2M y jaulas antidrones en el BMP-2M y el Bradley (solo se ven). Falta que el usuario la apruebe. Subida (b765109).
+- JUG-337 (D651), daño realista (sin rasgado, agujeros por calibre, ladrillos y rejas que ceden solo con explosiones) y textura del Bradley. Falta que el usuario la apruebe. Subida (b765109).
+- JUG-336 (D650), blindaje BUSK y rejas en el Bradley (solo se ve). Falta que el usuario la apruebe. Subida (b765109). Ofrecido: que proteja de verdad.
+- JUG-335 (D649), luz volumétrica: aprobada. Subida (b765109). Ofrecido: faros y linternas.
+- JUG-334 (D648), el montículo tapa el borde del piso y el piso de la casa se rompe con un impacto directo. Falta que el usuario la apruebe. Subida (b765109).
 - JUG-333 (D647), montículos de escombro contra las paredes y la mitad de los trozos sueltos: aprobada.
 - JUG-332 (D646), la explosión deshace ramas y se lleva las hojas de lo que arranca. Falta que el usuario la apruebe.
 - JUG-331 (D645), humo residual corto, árboles caídos sin hojas y hojas que se van (placa de 15 a 5 ms tras la salva). Falta que el usuario la apruebe. Ofrecido: humo a menor resolución y pedazos de árbol dibujados juntos.
@@ -30,6 +31,7 @@ Resumen corto para arrancar sin releer todo. Se reescribe al cerrar cada convers
 
 ## Qué sigue
 
+0. **Pedido vigente (30/12/2026): rehacer los soldados de cero** (D654, `docs/tareas/JUG-340.md`), sin reutilizar nada de los viejos y sin banderas. Manda `nuevos-soldados/code.txt` (ya se puede leer). Fases 1 y 2 hechas y rehechas con más realismo (`docs/tareas/JUG-342.md` y `JUG-343.md`: 28 caras por semilla, tela simulada, 73 clips; sin límite de triángulos por pedido del usuario); caras aprobadas. Mochilas con física y Fase 3 (nueve armas) hechas en `docs/tareas/JUG-344.md`; agarre con dedos y 22 clips de RPG y Carl Gustaf en `JUG-345.md`; recargas de las nueve armas con piezas que se mueven en `JUG-346.md` (los lanzacohetes nunca se lanzan cuerpo a tierra); cobertura a los dos lados, cuerpo a tierra y granadas en `JUG-347.md`; falta que las apruebe; no seguir con la 4 (exportar a Godot) hasta que confirme. No subir `soldier_gear.blend` (supera 100 MB). Investigación: `docs/28-soldados-equipo-y-fisicas.md`. Dejar `nuevos-soldados/` y `animaciones/` fuera de los commits.
 1. Rendimiento, por decidir con el usuario: lo que tarda la placa (9,5 ms sin explosiones, 13 en la salva), seguir con las salvas (`detonate`, hasta 21 ms) o batalla en mapas grandes: turnos de paso (`traffic_coordinator.gd`, 13,8 s de congelamiento), puertas (`door_breaching.gd`), rótulo de piezas (`map_lab.gd`), punto navegable más cercano (`locomotion.gd`); árboles rotos y pasto lejano.
 2. Bloque de paneles de 5 pisos y 2 secciones, primero por fuera (doc 26, sección 7). Después: bloque de ladrillo, 9 pisos, entorno, pueblo, granja, fábrica y estación.
 3. Ofrecido, sin respuesta: que los soldados se refugien solos ante la artillería (con interruptor por escuadrón); auditoría de licencias; modelo de excavadora.

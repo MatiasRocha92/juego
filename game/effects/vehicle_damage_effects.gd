@@ -174,6 +174,8 @@ const SHOT_BACK_M: float = 3.0
 const SHOT_AHEAD_M: float = 1.2
 ## JUG-235: hasta dónde (m, sobre la normal) una chapa visible delante tapa el punto elegido.
 const SURFACE_COVER_M: float = 0.6
+## Coseno desde el que un tiro llega «de frente» a la chapa (unos 20°).
+const HEAD_ON_COS: float = 0.94
 const SCORCH_FADE_M: float = 220.0
 
 ## JUG-229: tamaño de las marcas (m). Agujero: lado del decal por mm de calibre (el hueco ocupa ~9 % del lado:
@@ -375,6 +377,7 @@ var penetrations: int = 0
 var impacts: int = 0
 var exits: int = 0
 var heat_jets: int = 0
+var era_bursts: int = 0
 
 
 class Fire:
@@ -1304,6 +1307,29 @@ func heat_jet(point: Vector3, normal: Vector3, dir: Vector3, standoff_m: float, 
 			fluid.add_hot_smoke(at + n * 0.5 + out * 0.8, 0.7, 0.3, 1.0, 1.2, out * 5.0)
 
 
+## JUG-339: explota un ladrillo reactivo en `at` (mundo) hacia `normal`: fogonazo corto, chispas, pedazos de la caja y una
+## bocanada negra. Sin marca: el hollín lo pone VehicleArmorKit.
+func era_burst(at: Vector3, normal: Vector3) -> void:
+	if not enabled or not is_inside_tree():
+		return
+	era_bursts += 1
+	var n := _unit(normal, Vector3.UP)
+	var fx := _impact_nodes()
+	var floor_y := _impact_floor(at)
+	fx.fireball(at + n * 0.15, 1.5, 0.09, 1.0, 1.3, _rng.randf_range(0.0, 100.0))
+	fx.fireball(at + n * 0.6, 1.0, 0.2, 0.9, 0.7, _rng.randf_range(0.0, 100.0), 0.03)
+	_flash_light(at + n * 0.9, PHOTO_LIGHT_ENERGY * 2.0, PHOTO_LIGHT_RANGE_M * 1.4)
+	_impact_sparks(at, n, n, 0.9, 0.0, 60, 32.0, floor_y)
+	_impact_frags(at, n, n, 0.8, 26, floor_y)
+	for k in 14:
+		var s := (n + _random_unit() * 0.8).normalized()
+		var life := _rng.randf_range(0.4, 1.1)
+		_embers.add(at, s * _rng.randf_range(4.0, 16.0), life, _rng.randf_range(0.03, 0.06), Color(1.0, 0.6, 0.25, 1.0), life)
+	var fluid := _fluid_at(at, true)
+	if fluid != null:
+		fluid.add_hot_smoke(at + n * 0.5, 0.75, 0.3, 1.7, 1.3, n * 4.0 + Vector3.UP)
+
+
 ## Estallido de un HE de 25 o 30 mm contra la chapa.
 ## JUG-313 (dibujos/explosion-25mm-30mm-HE.png): el fogonazo y las chispas blancas son los de HeBurstFx (los mismos que en
 ## el suelo, con las formas de la chapa); quedan los glóbulos que arden, las esquirlas y la bocanada.
@@ -1569,6 +1595,11 @@ func _visible_surface(vehicle: Node3D, point: Vector3, normal: Vector3, dir: Vec
 	elif normal.dot(dir) <= 0.0:
 		var hits := surface.crossings(point - dir * SHOT_BACK_M, point + dir * SHOT_AHEAD_M)
 		found = hits[0] if not hits.is_empty() else {}
+		# JUG-339: con el tiro casi de frente, lo que podría taparlo está en la misma línea que ya se recorrió.
+		if not found.is_empty() and -dir.dot(found["normal"]) > HEAD_ON_COS:
+			_surface_key = key
+			_surface_last = found
+			return found.duplicate()
 	else:
 		var out := surface.crossings(point - dir * SHOT_AHEAD_M, point + dir * SHOT_BACK_M)
 		if not out.is_empty():

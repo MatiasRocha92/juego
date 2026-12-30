@@ -315,6 +315,16 @@ func _test_armor() -> void:
 		kit.flush()
 		check(kit.bars_cut > 0 and (kit.linked["OpenCage"] as MeshInstance3D).mesh.get_faces().size() == cage.get_faces().size(), "un cohete al costado corta barras (%d) y no la jaula" % kit.bars_cut)
 		kit.restore()
+		# JUG-339: el cohete que toca la reja del costado detona ahí y el chorro llega más débil.
+		var xf := v.global_transform
+		var screen := VehicleArmorKit.screen_hit(xf * Vector3(-6.0, 1.2, 0.0), xf * Vector3(-1.0, 1.2, 0.0), 0.046)
+		check(not screen.is_empty() and screen["kit"] == kit, "un cohete de costado toca la reja")
+		if not screen.is_empty():
+			var ray := PhysicsRayQueryParameters3D.new()
+			ray.collision_mask = RocketProjectiles.HIT_MASK
+			var rpg := ArmorPenetration.for_weapon("rpg7_pg7vl")
+			var through := VehicleArmorKit.jet(v.get_world_3d().direct_space_state, ray, screen, xf.basis * Vector3.RIGHT, rpg, 60.0, "T")
+			check(through.has("penetration_mm") and float(through["penetration_mm"]) < rpg.penetration_near_mm * 1.0, "el chorro pierde fuerza (%d de %d mm)" % [int(through.get("penetration_mm", 0)), int(rpg.penetration_near_mm)])
 	for p: VehicleDamageLayout.ExternalPart in v.damage_model.layout.external_parts:
 		check(int(v.part_visuals.triangle_counts.get(p.id, 0)) > 0, "%s tiene su parte de la malla (%d)" % [p.id, v.part_visuals.triangle_counts.get(p.id, 0)])
 	await _close()

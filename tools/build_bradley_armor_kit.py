@@ -87,11 +87,14 @@ def main():
 
     # ---- rejas: parte trasera de la torreta y esquinas traseras del casco (la rampa queda libre para abrirse)
     ring = [(-1.22, 1.32), (-1.22, 2.02), (-0.78, 2.56), (0.84, 2.56), (1.36, 2.12), (1.58, 1.44)]
+    open_turret.panel = 1
     fence(open_turret, ring, 2.10, 2.70)
     for (x, z), (ix, iz) in zip(ring, [(-0.85, 1.32), (-0.80, 1.80), (-0.55, 2.0), (0.55, 2.0), (0.95, 1.80), (1.15, 1.44)]):
         for y in (2.25, 2.46):
             open_turret.bar(Vector((x, y, z)), Vector((ix, y, iz)), Y, 0.025, 0.025, "tile_b")
+    open_turret.panel = 0
     for s in (-1, 1):
+        open_hull.panel = 1 if s < 0 else 2
         fence(open_hull, [(s * 0.99, 3.52), (s * 1.74, 3.52), (s * 1.74, 3.06)], 0.80, 1.85)
         for y in (0.95, 1.45):
             for x in (1.05, 1.5):
@@ -133,17 +136,16 @@ def main():
     x0, x1, z0, z1, high = -1.38, 1.62, -0.50, 2.70, 3.62
     roof = [Vector((x0, high + 0.10, z0)), Vector((x1, high + 0.10, z0)), Vector((x1, high, z1)), Vector((x0, high, z1))]
     low = [Vector((x0 - 0.16, 2.98, z0 + 0.25)), Vector((x1 + 0.16, 2.98, z0 + 0.25)), Vector((x1 + 0.16, 2.88, z1 + 0.16)), Vector((x0 - 0.16, 2.88, z1 + 0.16))]
+    cage.panel = 1           # techo; si se cae, caen los faldones que cuelgan de él (VehicleArmorKit)
     kit.tube(cage, roof + roof[:1], 0.035)
-    kit.tube(cage, [roof[0], low[0], low[3], low[2], low[1], roof[1]], 0.03)
-    for i in (2, 3):
-        kit.tube(cage, [roof[i], low[i]])
     for t in (1 / 3, 2 / 3):
         kit.tube(cage, [roof[0].lerp(roof[3], t), roof[1].lerp(roof[2], t)], 0.025)
     kit.tube(cage, [roof[0].lerp(roof[1], 0.5), roof[3].lerp(roof[2], 0.5)], 0.025)
     kit.net(cage, *roof)
-    kit.net(cage, roof[0], roof[3], low[3], low[0])
-    kit.net(cage, roof[1], roof[2], low[2], low[1])
-    kit.net(cage, roof[3], roof[2], low[2], low[3])
+    for cage.panel, (a, b) in ((2, (0, 3)), (3, (1, 2)), (4, (3, 2))):
+        kit.net(cage, roof[a], roof[b], low[b], low[a])
+        kit.tube(cage, [roof[a], low[a], low[b], roof[b]], 0.03)
+    cage.panel = 0
     feet = [kit.top(turret_tree, -0.60, 0.02), kit.top(turret_tree, 0.98, -0.02), Vector((0.84, 2.70, 2.56)), Vector((-0.78, 2.70, 2.56))]
     for foot, (x, z) in zip(feet, ((x0 + 0.15, z0 + 0.2), (x1 - 0.15, z0 + 0.2), (x1 - 0.2, z1 - 0.05), (x0 + 0.2, z1 - 0.05))):
         head = Vector((x, high + 0.09 * (z1 - z) / (z1 - z0), z))

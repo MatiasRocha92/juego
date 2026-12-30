@@ -391,6 +391,7 @@ func _test_external_parts() -> void:
 	check(kit.bars_cut > 0 and bent > 0.08 and bent < 0.42, "la reja se dobla (%.2f m) y se corta (%d tramos)" % [bent, kit.bars_cut])
 	v.part_visuals.restore_all()
 	check(kit.bricks_left("plate_left_rear") == bricks and fence.mesh == whole, "al reparar vuelve todo")
+	await _armor_protects(v)
 	# El hueco mide lo que el proyectil.
 	check(absf(VehicleDamageEffects.hole_diameter(30.0) - 0.0345) < 0.001 and absf(VehicleDamageEffects.hole_diameter(152.0) - 0.175) < 0.002,
 		"el agujero es del tamaño del proyectil (30 mm: %.1f cm; misil de 152 mm: %.1f cm)" % [VehicleDamageEffects.hole_diameter(30.0) * 100.0, VehicleDamageEffects.hole_diameter(152.0) * 100.0])
@@ -770,6 +771,68 @@ func _test_exit_through() -> void:
 
 
 ## Vuelo del cohete sin colisiones: velocidades, alcance y deriva con viento cruzado.
+## JUG-339: los ladrillos explotan y paran el chorro; las rejas y jaulas aplastan cohetes o los hacen detonar lejos; los
+## paneles se desprenden.
+func _armor_protects(v: TrackedVehicle) -> void:
+	var model := v.damage_model
+	var kit := v.armor_kit
+	model.dev_restore()
+	kit.restore()
+	var at := Vector3(-1.72, 1.3, 1.6)
+	var mesh := kit.linked["plate_left_rear"] as MeshInstance3D
+	var total := kit.bricks_left("plate_left_rear")
+	var stopped := 0
+	for i in 10:
+		kit.restore()
+		var r := _hit(v, PG7V.armor, at, Vector3.RIGHT, Vector3.LEFT, 50.0)
+		stopped += 1 if bool(r.get("brick", false)) and int(r["outcome"]) == VehicleDamageModel.Outcome.STOPPED else 0
+	check(stopped == 10, "un ladrillo para el cohete PG-7V (%d de 10)" % stopped)
+	check(kit.bricks_burst == 1 and kit.bricks_left("plate_left_rear") == total - 1, "explota un solo ladrillo")
+	var t0 := Time.get_ticks_usec()
+	kit.flush()
+	var spent := Time.get_ticks_usec() - t0
+	var colors: Variant = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var darkest := 1.0
+	var clean := 0.0
+	if colors != null:
+		for c: Color in colors:
+			darkest = minf(darkest, c.r)
+			clean = maxf(clean, c.r)
+	check(darkest < 0.2 and clean > 0.95, "los de alrededor quedan con hollín y los lejanos limpios (%.2f a %.2f; %d µs)" % [darkest, clean, spent])
+	var again := _hit(v, PG7V.armor, at, Vector3.RIGHT, Vector3.LEFT, 50.0)
+	check(not again.has("brick") and int(again["outcome"]) == VehicleDamageModel.Outcome.PENETRATED, "en el hueco ya no hay ladrillo: el segundo perfora")
+	model.dev_restore()
+	kit.restore()
+	var tow: ArmorPenetration = load("res://content/definitions/vehicles/armor/ammo_tow2a_heat.tres")
+	var tandem := _hit(v, tow, at, Vector3.RIGHT, Vector3.LEFT, 200.0)
+	check(bool(tandem.get("brick", false)) and int(tandem["outcome"]) == VehicleDamageModel.Outcome.PENETRATED, "el misil en tándem gasta el ladrillo y perfora igual")
+	model.dev_restore()
+	kit.restore()
+	# Jaula: la barra del camino lo toca; donde ya no hay barras, pasa.
+	var xf := v.global_transform
+	var from := xf * Vector3(0.4, 8.0, 1.2)
+	var to := xf * Vector3(0.4, 3.0, 1.2)
+	var screen := VehicleArmorKit.screen_hit(from, to, 0.046)
+	check(not screen.is_empty() and screen["kit"] == kit and VehicleArmorKit.screen_hit(from, to, 0.046, v.get_rid()).is_empty(), "la jaula toca lo que viene de arriba, menos lo que tira el propio vehículo")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var light := 0
+	var heavy := 0
+	var slat := {"part": null}
+	for part in kit._parts:
+		if part.instance.name == &"OpenTurret":
+			slat["part"] = part
+	for i in 400:
+		light += 1 if VehicleArmorKit.screen_stops(slat, PG7V.armor, rng) else 0
+		heavy += 1 if VehicleArmorKit.screen_stops(slat, tow, rng) else 0
+	check(light > 195 and light < 245 and heavy < 48, "la reja aplasta más de la mitad de los cohetes (%d de 400) y casi ningún misil pesado (%d)" % [light, heavy])
+	kit.apply_blast(xf * Vector3(0.4, 4.1, 1.2), 3.0)
+	kit.flush()
+	check(kit.panels_lost == 4 and VehicleArmorKit.screen_hit(from, to, 0.046).is_empty(), "una explosión encima arranca la jaula entera (%d paños) y ya no protege" % kit.panels_lost)
+	kit.restore()
+	check(not VehicleArmorKit.screen_hit(from, to, 0.046).is_empty(), "al reparar vuelve la jaula")
+
+
 func _rocket_run(definition: RocketDefinition, wind: Vector3, until_z: float) -> RocketProjectiles.Rocket:
 	var r := RocketProjectiles.Rocket.new()
 	r.definition = definition
@@ -849,6 +912,7 @@ func _test_rocket_vehicle() -> void:
 	await _frames(30)
 	var probe := _probe(lab, v)
 	v.damage_model.reseed(7)
+	_strip_bricks(v)
 	var xf := v.global_transform
 	var target := xf * Vector3(-1.72, 1.4, 0.2)
 	var from := target + xf.basis * Vector3(-100.0, 0.0, 0.0)
@@ -875,6 +939,12 @@ func _test_rocket_vehicle() -> void:
 	await _close(lab)
 
 
+## JUG-339: deja la chapa sola, sin ladrillos (para probar el chorro contra el casco).
+func _strip_bricks(v: TrackedVehicle) -> void:
+	for piece in v.armor_kit.pieces:
+		v.armor_kit.drop_all(String(piece.name), Vector3.LEFT)
+
+
 func _test_rocket_graze() -> void:
 	var lab := await _open_lab()
 	var v := lab.vehicle
@@ -889,6 +959,7 @@ func _test_rocket_graze() -> void:
 			failed += 1
 	check(failed == 5, "a 75° de la normal la espoleta no inicia: patina sin daño adentro (%d de 5)" % failed)
 	v.damage_model.dev_restore()
+	_strip_bricks(v)
 	var square := _hit(v, HEAT_VL, Vector3(-1.72, 1.4, 0.2), Vector3(cos(deg_to_rad(30.0)), 0.0, -sin(deg_to_rad(30.0))), Vector3.LEFT, 100.0)
 	check(square["outcome"] == VehicleDamageModel.Outcome.PENETRATED, "a 30° inicia y perfora (%s)" % square["outcome_name"])
 	# En vuelo: rasante sobre el suelo, patina y sigue.

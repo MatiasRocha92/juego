@@ -66,13 +66,16 @@ def main():
         edges = [-2.55, -1.60, -0.65, 0.30, 1.25, 2.20, 3.15]
         for i, (a, b) in enumerate(zip(edges, edges[1:])):
             y1 = 1.50 if i == 0 else 1.72
+            sides.panel = 1 + i + (7 if s > 0 else 0)
             fence(sides, [(x, a + 0.02), (x, b - 0.02)], 0.74, y1)
             for z in (a + 0.12, b - 0.12):          # brazos hasta el casco
                 sides.bar(Vector((x, 0.98, z)), Vector((s * 1.62, 0.98, z)), Y, 0.035, 0.035, "tile_b")
                 sides.bar(Vector((x, y1 - 0.12, z)), Vector((s * (1.45 if i else 1.55), min(y1 - 0.12, 1.50 if i else 1.30), z)), Y, 0.03, 0.03, "tile_b")
+        sides.panel = 7 if s < 0 else 14
         fence(sides, [(x, -2.57), (s * 1.66, -2.95)], 0.90, 1.42)      # vuelta hacia la proa
         # ---- atrás: cada puerta lleva la suya y se abre con ella
         d = doors[s]
+        d.panel = 1
         fence(d, [(s * 0.10, 3.70), (s * 0.98, 3.70)], 0.76, 1.58)
         for y in (0.95, 1.40):
             for px in (0.2, 0.88):
@@ -85,20 +88,27 @@ def main():
     R = lambda z: Vector((0, ridge, z))
     L = lambda s, z: Vector((s * w, low, z))
     for s in (-1, 1):
+        cage.panel = 1       # techo
         kit.tube(cage, [R(0.36), R(z1), E(s, z1), E(s, z0), E(s, z0).lerp(R(z0), 1 - 0.28 / w), Vector((s * 0.28, 0, 0)) + Y * (ridge - (ridge - eave) * 0.28 / w) + Z * 0.36, R(0.36)], 0.035)
-        kit.tube(cage, [E(s, z0), L(s, z0), L(s, z1), E(s, z1)], 0.035)
         kit.net(cage, E(s, z0), E(s, z1), R(z1), R(z0), hole=slot)
+        for t in (0.33, 0.67):
+            kit.tube(cage, [E(s, z0 + (z1 - z0) * t), R(z0 + (z1 - z0) * t)], 0.025)
+        cage.panel = 2 if s < 0 else 3
+        kit.tube(cage, [E(s, z0), L(s, z0), L(s, z1), E(s, z1)], 0.035)
         kit.net(cage, E(s, z0), E(s, z1), L(s, z1), L(s, z0))
         for t in (0.33, 0.67):
             z = z0 + (z1 - z0) * t
-            kit.tube(cage, [L(s, z), E(s, z), R(z)], 0.025)
+            kit.tube(cage, [L(s, z), E(s, z)], 0.025)
         kit.tube(cage, [L(s, z0), L(s, z0 + 1.02) + Y * (eave - low)], 0.02)       # riostra
+        cage.panel = 0
         # parantes: del techo de la torreta a la pared
         for fx, fz, hz in ((0.62, 0.35, 0.72), (0.60, 1.62, 1.90)):
             foot = kit.top(turret_tree, s * fx, fz)
             kit.tube(cage, [foot, L(s, hz) + Y * 0.02], 0.045)
+    cage.panel = 4
     kit.tube(cage, [L(-1, z1), L(1, z1)], 0.035)
     kit.net(cage, L(-1, z1), L(1, z1), E(1, z1), E(-1, z1))
+    cage.panel = 1
     kit.net(cage, E(-1, z1), E(1, z1), R(z1) + X * 0.02, R(z1) - X * 0.02, 0.17)
 
     made = kit.export([sides, doors[-1], doors[1], cage], "")
