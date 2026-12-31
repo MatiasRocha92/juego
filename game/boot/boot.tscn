@@ -297,6 +297,13 @@ size_flags_horizontal = 3
 text = "Vehículos"
 alignment = 0
 
+[node name="OpenSoldierLabButton" type="Button" parent="Layout/Scroll/Center/Content/LabsFold/LabsBox/LabsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Soldados nuevos"
+alignment = 0
+
 [node name="BottomGap" type="Control" parent="Layout/Scroll/Center/Content"]
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2

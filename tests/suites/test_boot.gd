@@ -43,7 +43,8 @@ func run() -> void:
 			labs.append(node.name)
 	check(labs == (["OpenFieldLabButton", "OpenPostureLabButton", "OpenMedicalLabButton", "OpenWeaponSpaceButton",
 			"OpenHouseLabButton", "OpenVaultLabButton", "OpenTwoStoreyLabButton", "OpenProceduralLabButton",
-			"OpenCraterLabButton", "OpenDestructionLabButton", "OpenExplosionLabButton", "OpenVehicleLabButton"] as Array[String]),
+			"OpenCraterLabButton", "OpenDestructionLabButton", "OpenExplosionLabButton", "OpenVehicleLabButton",
+			"OpenSoldierLabButton"] as Array[String]),
 		"la solapa tiene los 12 laboratorios (campo, posturas, heridos, fusil, casa, saltos, dos plantas, casa generada, cráteres, destrucción, explosiones, vehículos) %s" % [labs])
 	check(buttons.size() == labs.size() + 3, "no hay otros botones en el menú %s" % [buttons])
 	var lab_scenes: Dictionary = boot.LAB_SCENES

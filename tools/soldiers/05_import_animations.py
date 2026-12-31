@@ -23,7 +23,9 @@ for a, b in SIDE.items():
     MAP[a + "_L"], MAP[a + "_R"] = "Left" + b, "Right" + b
 ALIGN = {"upperarm", "forearm", "hand", "thigh", "shin"}  # reposo distinto (T contra A): se iguala la dirección del hueso
 LOOPS = {"jump_loop", "administering_cpr", "receiving_cpr", "rifle_aiming_idle", "firing_rifle", "prone_idle", "prone_firing_rifle", "fallen_idle", "taking_cover_right"}
-RENAME = {"taking_cover_idle": "taking_cover_right", "prone_roll": "prone_roll_right"}     # el otro lado lo arma 06_weapon_animations.py
+RENAME = {"taking_cover_idle": "taking_cover_right", "prone_roll": "prone_roll_right", "emerging": "leave_cover_left"}     # el otro lado lo arma 06_weapon_animations.py
+TRAVEL = {"start_walking", "idle_to_running", "rifle_start_run", "running_to_stop", "leave_cover_left"}      # arrancar y frenar: el recorrido va aparte (`path`) para que lo mueva el juego
+RISE = {"stand_up", "standing_up"}                                                                    # se enlazan con cualquier caída desde el cuadro `rise`
 NEXT = {"upperarm": "ForeArm", "forearm": "Hand", "hand": "HandMiddle1", "thigh": "Leg", "shin": "Foot"}
 
 
@@ -134,12 +136,37 @@ def convert(path, rig, order):
     n = len(hips)
     dur = (n - 1) / 30
     travel = Vector((hips[-1].x - hips[0].x, hips[-1].y - hips[0].y, 0))
-    moving = name.split("_")[0] in ("crawl", "moving", "walk", "run", "sprint", "walking", "strafe") or name in ("rifle_run", "reload")   # reload recarga caminando
+    moving = name.split("_")[0] in ("crawl", "moving", "walk", "run", "sprint", "walking", "strafe") or name in ("rifle_run", "reload", "crouch_strafe_run_left")   # reload recarga caminando
     if moving:
         hips = [h - travel * (i / (n - 1)) for i, h in enumerate(hips)]
     start = Vector((hips[0].x, hips[0].y, 0))
     if start.length > .15 and "cpr" not in name:         # algunos clips arrancan corridos; la RCP guarda la distancia entre los dos
         hips = [h - start for h in hips]
+    path = None
+    if name in TRAVEL:
+        k = np.exp(-.5 * (np.arange(-12, 13) / 4.) ** 2); k /= k.sum()
+        xy = np.array([(h.x, h.y) for h in hips])
+        ext = np.concatenate([xy[:1] + (xy[:1] - xy[12:0:-1]), xy, xy[-1:] + (xy[-1:] - xy[-2:-14:-1])])      # sigue la velocidad de las puntas
+        path = np.stack([np.convolve(ext[:, i], k, "valid") for i in (0, 1)], 1); path -= path[0]
+        hips = [h - Vector((p[0], p[1], 0)) for h, p in zip(hips, path)]
+    if ((moving and name != "reload") or name.startswith("idle_") and name != "idle_to_running" or name == "idle" or name in LOOPS) and n > 12:      # bucle: el final llega justo al principio
+        K = min(8, n // 3)
+        for i in range(K + 1):
+            f = n - 1 - K + i; w = (i / K) ** 2 * (3 - 2 * i / K)
+            hips[f] = hips[f] + (hips[0] - hips[n - 1]) * w if i < K else hips[0].copy()
+        for t in order:
+            fix = rot[t][n - 1].inverted() @ rot[t][0]
+            if fix.w < 0:
+                fix.negate()
+            for i in range(K + 1):
+                w = (i / K) ** 2 * (3 - 2 * i / K)
+                q = rot[t][n - 1 - K + i] @ Quaternion().slerp(fix, w)
+                rot[t][n - 1 - K + i] = q
+        for f in range(n - 1 - K, n):
+            for t in order:
+                par = rig.data.bones[t].parent.name
+                pw, p0 = (worlds[f][par], T0[par]) if par in worlds[f] else (rig.data.bones[par].matrix_local.to_quaternion(),) * 2
+                worlds[f][t] = pw @ (p0.inverted() @ T0[t]) @ rot[t][f]
     lift = ground_knees(rig, name, T0, worlds, hips, rot)
     inv = T0["pelvis"].inverted()
     a = bpy.data.actions.new(name); a.use_fake_user = True
@@ -163,7 +190,12 @@ def convert(path, rig, order):
     for o in new:
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.actions.remove(act)
-    info = {"frames": n, "seconds": round(dur, 3), "loop": (moving and name != "reload") or name.startswith("idle") or name in LOOPS}
+    info = {"frames": n, "seconds": round(dur, 3), "loop": (moving and name != "reload") or name.startswith("idle") and name != "idle_to_running" or name in LOOPS}
+    if path is not None:
+        info["path"] = [[round(float(x), 3), round(float(-y), 3)] for x, y in path]                 # en ejes de Godot: x, z
+    if name in RISE:
+        z = [(hips[i] + worlds[i]["spine_01"] @ Vector((0, .35, 0))).z for i in range(n)]
+        info["rise"] = max(0, next(i for i in range(n) if z[i] > z[0] + .05) - 6)
     if lift > .005:
         info["knee_lift"] = round(lift, 3)
     if name == "braced_hang_to_crouch":                 # salir de la trinchera: cuánto sube y avanza la cadera en el clip

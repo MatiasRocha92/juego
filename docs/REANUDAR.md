@@ -1,6 +1,10 @@
 ## Reanudación vigente — edificios, 27/12/2026
 
 - Agentes de auditoría listos, sin usar todavía: cinco auditores y cuatro verificadores (doc 27). Se lanzan cuando el usuario pida un tema.
+- Hecha JUG-351 (D658): física de los soldados nuevos. Sin subir.
+- Hecha JUG-350 (D657): antitanque con dos armas. Sin subir.
+- Hecha JUG-349 (D656): animaciones corregidas y completas, `SoldierV2.get_up()`. Sin subir.
+- Hecha JUG-348 (D655): soldados nuevos en Godot (`SoldierV2`, laboratorio «Soldados nuevos»). Sigue la Parte B y conectarlos a la partida. Sin subir.
 - Hecha JUG-347 (D654): cobertura a los dos lados, arrastre hacia adelante, granadas con el fusil en la izquierda, cinta que se dobla y vaina que cae, en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
 - Hecha JUG-346 (D654): recargas de las nueve armas, tobera del Carl Gustaf según el manual y codos sobre el piso, en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.
 - Hecha JUG-345 (D654): agarre real de las nueve armas y animaciones de RPG-7 y Carl Gustaf en Blender. Falta que el usuario la apruebe. Sin subir a GitHub.

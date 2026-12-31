@@ -14,6 +14,7 @@ const LAB_VAULT_PATH: String = "res://content/maps/labs/lab_vault.tscn"
 const LAB_TWO_STOREY_PATH: String = "res://content/maps/labs/lab_two_storey.tscn"
 const LAB_PROCEDURAL_PATH: String = "res://content/maps/labs/lab_procedural.tscn"
 const LAB_VEHICLE_PATH: String = "res://content/maps/labs/lab_vehicle.tscn"
+const LAB_SOLDIERS_PATH: String = "res://content/maps/labs/lab_soldiers.tscn"
 const MAP_EDITOR_PATH: String = "res://content/maps/editor/map_editor.tscn"
 ## Lo crea S-1; mientras no exista, la tarjeta se ve deshabilitada con «Próximamente» (D415).
 const SOUND_LAB_PATH: String = "res://content/maps/labs/lab_sound.tscn"
@@ -36,6 +37,7 @@ const LAB_SCENES: Dictionary = {
 	"OpenDestructionLabButton": MapLab.PLAY_SCENE_PATH,
 	"OpenExplosionLabButton": MapLab.PLAY_SCENE_PATH,
 	"OpenVehicleLabButton": LAB_VEHICLE_PATH,
+	"OpenSoldierLabButton": LAB_SOLDIERS_PATH,
 }
 
 ## Ayuda al pasar el mouse: qué prueba cada laboratorio, sus teclas y su tarjeta de origen.
@@ -53,6 +55,7 @@ const LAB_TIPS: Dictionary = {
 	"OpenExplosionLabButton": "Explosiones con onda, humo y esquirlas.\nTeclas: F7 tira un 155 mm en el cursor, U pone cámara lenta (JUG-120).",
 	"OpenVehicleLabButton": "Un Bradley con suspensión, torreta y orugas que se cortan con explosiones.
 Teclas: WASD manejar, mouse apuntar, clic explosión, R reparar, C cámara (JUG-211).",
+	"OpenSoldierLabButton": "Los 16 soldados nuevos con sus armas, caras y animaciones. Todavía no pelean (JUG-348).\nBotón derecho girar, rueda acercar, WASD mover.",
 }
 
 var _measuring: bool = false

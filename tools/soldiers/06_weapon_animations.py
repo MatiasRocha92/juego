@@ -22,14 +22,25 @@ RH, LH = K.Hand(rig, "_R", glove), K.Hand(rig, "_L", glove)
 AXIS = {"rpg7": V((0, 0, .12134)), "carl_gustaf": V((0, 0, .08575))}
 
 
-def lerp(A, B, t):
+MEM, CALL = {}, [0]                                                           # lado por el que gira cada mezcla: se mantiene en todo el clip
+
+
+def lerp(A, B, t, key=None):
     a, qa, _ = A.decompose(); b, qb, _ = B.decompose()
-    return Matrix.LocRotScale(a.lerp(b, t), qa.slerp(qb, t), None)
+    d = qa.inverted() @ qb
+    if d.dot(MEM[key]) < 0 if key in MEM else d.w < 0:
+        d.negate()
+    if key:
+        MEM[key] = d.copy()
+    v = V((d.x, d.y, d.z)); L = v.length
+    q = qa @ Quaternion(v / L, 2 * math.atan2(L, d.w) * t) if L > 1e-7 else qa
+    return Matrix.LocRotScale(a.lerp(b, t), q, None)
 
 
 def track(keys, f):
     """keys: [(cuadro, matriz, función o dict de dedos)]; mezcla suave entre las dos que rodean a f."""
     val = lambda k: k[1]() if callable(k[1]) else k[1]
+    CALL[0] += 1; call = CALL[0]
     if f <= keys[0][0]:
         return val(keys[0])
     for a, b in zip(keys, keys[1:]):
@@ -44,7 +55,7 @@ def track(keys, f):
                 return A + (B - A) * t
             if isinstance(A, Vector):
                 return A.lerp(B, t)
-            return lerp(A, B, t)
+            return lerp(A, B, t, (call, a[0], b[0], len(keys)))
     return val(keys[-1])
 
 
@@ -82,15 +93,21 @@ def bake(name, base, n, step, loop=False, speed=None, events=None, props=True, e
     act, last = bpy.data.actions[base], bpy.data.actions[base].frame_range[1]
     body = K.Body(rig)
     G = GUN.copy(); Gi = G.inverted()
+    poses = []; MEM.clear()
     rows, worst, locs = {b: [] for b in body.names}, 0., {b: [] for b in ("pelvis", "prop_weapon", "prop_round", "prop_breech", "prop_bolt")}
     for f in range(n):
-        t = f % last if loop is not True else f * last / (n - 1)
+        t = f * last / (n - 1) if loop is True else f if n <= last + 1 else f % last
+        CALL[0] = 0
         body.read(act, t)
         W, S, B, T = (*step(body, f), I)[:4]
         if not props:
             W = body.world["hand_R"] @ G
         body.local["prop_weapon"] = body.world["hand_R"].inverted() @ (W @ Gi)
         body.local["prop_round"], body.local["prop_breech"], body.local["prop_bolt"] = G @ S @ Gi, G @ B @ Gi, G @ T @ Gi
+        poses.append(dict(body.local))
+    if props:
+        K.calm(body, poses, loop is True)
+    for body.local in poses:
         for b in body.names:
             q = body.local[b].to_quaternion()
             if rows[b] and rows[b][-1].dot(q) < 0:
@@ -181,7 +198,7 @@ for WEAPON, tag in (("rpg7", "rpg"), ("carl_gustaf", "cg")):
 
     def aimed(body, f, breathe=1., tilt=0.):
         w = math.sin(2 * math.pi * f / 63) * .0012 * breathe
-        W = K.shoulder(body, WEAPON, tilt=tilt)
+        W = K.shoulder(body, WEAPON, tilt=tilt, key=base)
         return Matrix.Translation((w * .5, 0, w)) @ W
 
     def carried(body, f):
@@ -367,7 +384,7 @@ for WEAPON in (*RIFLES, *MGS):
             """Pose de puntería de la que sale y a la que vuelve."""
             if prone:
                 return K.level(body.world["hand_R"] @ mat(H.d["mocap_gun"]), WEAPON)
-            return H.aim(body, WEAPON)
+            return H.aim(body, WEAPON, base)
 
         def lower(body, up, big):
             if prone:                                                        # tendido no hay lugar abajo: el arma se acuesta y el cargador mira a la izquierda
@@ -379,7 +396,7 @@ for WEAPON in (*RIFLES, *MGS):
         def pouch(body):
             """De dónde sale el repuesto: bolsillo del pecho o, tendido y con la caja, el costado izquierdo."""
             C = body.world["chest"] @ body.rest["chest"].inverted()
-            p = C @ (V((.175, -.115, 1.20)) if prone else V((.095, -.215, 1.175)) if WEAPON in RIFLES else V((.225, -.10, 1.10)))
+            p = C @ (V((.215, -.125, 1.12)) if prone else V((.095, -.215, 1.175)) if WEAPON in RIFLES else V((.225, -.10, 1.10)))
             if prone:
                 p.z = max(p.z, .13)
             d = (C.to_3x3() @ V((0, -1, 0))) if not prone else V((.35, -1, 0))
@@ -392,6 +409,13 @@ for WEAPON in (*RIFLES, *MGS):
             look(body, see)
             body.set_rot("neck", nk.slerp(body.world["neck"].to_quaternion(), h).to_matrix()); q = body.world["head"].to_quaternion()
             body.set_rot("head", hd.slerp(q, h).to_matrix())
+
+        def around(M, f, a, b, c, d):
+            """Tendido, la mano rodea el hombro por afuera al ir y venir del bolsillo: si pasa por debajo, el brazo se da vuelta."""
+            if prone:
+                for p, q in ((a, b), (c, d)):
+                    if p < f < q:
+                        M.translation.x += .24 * math.sin(math.pi * (f - p) / (q - p)) ** 2
 
         def begin(body, f, n, big):
             lean = track([(0, 0.), (14, 1.), (n - 18, 1.), (n - 2, 0.)], f)
@@ -419,6 +443,7 @@ for WEAPON in (*RIFLES, *MGS):
                 p, d = pouch(body)
                 PM = Matrix.Translation(p) @ facing(d) @ Matrix.Translation(-core)
                 Md = track([(0, W), (24, W), (30, lambda: W @ out(.5)), (36, lambda: W @ out(1)), (47, PM), (55, PM), (69, lambda: W @ out(1)), (75, lambda: W @ out(.5)), (81, lambda: W @ I)], f)
+                around(Md, f, 36, 47, 55, 69)
                 turn_head(body, h, W @ V((0, -.12, -.02)), nk, hd)
                 if ak:
                     L = track([(0, lambda: W @ GL), (9, lambda: W @ GL), (22, lambda: Md @ gP[0]), (84, lambda: Md @ gP[0]), (97, lambda: W @ GL)], f)
@@ -454,6 +479,7 @@ for WEAPON in (*RIFLES, *MGS):
                 hold_ = min(ang, 36)                                          # la mano la levanta y la suelta; termina de caer sola
                 lid = lambda: W @ Matrix.Translation(about(pin, Matrix.Rotation(math.radians(hold_), 4, "X")) @ c0 - c0) @ about(c0, Matrix.Rotation(math.radians(hold_ * .35), 4, "X")) @ gC[0]
                 Md = track([(0, W), (64, W), (71, lambda: W @ out(.5)), (79, lambda: W @ out(1)), (94, PM), (104, PM), (120, lambda: W @ out(1)), (127, lambda: W @ out(.5)), (134, lambda: W @ I)], f)
+                around(Md, f, 79, 94, 104, 120)
                 turn_head(body, h, W @ V((0, -.12, .02)), nk, hd)
                 L = track([(0, lambda: W @ GL), (12, lambda: W @ GL), (27, lid), (47, lid), (62, lambda: Md @ gP[0]), (137, lambda: Md @ gP[0]), (150, lid), (162, lid), (177, lambda: W @ GL)], f)
                 fl = track([(0, FL), (12, FL), (17, flat(LH)), (24, flat(LH)), (28, gC[1]), (46, gC[1]), (51, flat(LH)), (59, flat(LH)), (63, gP[1]), (136, gP[1]), (141, flat(LH)), (147, flat(LH)), (151, flat(LH, 10)), (170, flat(LH, 10)), (178, FL)], f)
@@ -468,6 +494,40 @@ for WEAPON in (*RIFLES, *MGS):
                 put_hands(body, W, R, L, fr, fl, "%s_reload%s@%d" % (WEAPON, st, f))
                 return W, W.inverted() @ Md, B, T
             bake("%s_reload%s" % (WEAPON, st), base, n, reload, events=[{"frame": 48, "event": "cover_open"}, {"frame": 94, "event": "ammo_out"}, {"frame": 103, "event": "ammo_in_hand"}, {"frame": 134, "event": "ammo_seated"}, {"frame": 153, "event": "belt_laid"}, {"frame": 174, "event": "cover_closed"}, {"frame": 207, "event": "bolt_back"}], extra={"belt_slack": SLACK})
+
+# ---------------------------------------------------------------- guardar en la espalda y sacar (JUG-350)
+SLING = json.load(open(os.path.join(src, "slings.json")))
+SWITCH, HUNG = 44, 27                                                         # duración y cuadro en el que el arma queda colgada
+gA = H.g["ak74m"]
+for WEAPON in ("ak74m", "ak105", "mk18", "rpg7", "carl_gustaf"):
+    g = H.g[WEAPON]; GUN = H.gun_from_hand(WEAPON); GR, GL = mat(g["right"]), mat(g["left"])
+    big = WEAPON in AXIS
+    tag = {"rpg7": "rpg", "carl_gustaf": "cg"}.get(WEAPON, WEAPON); A = AXIS.get(WEAPON)
+    q = SLING[WEAPON]; SLOT = Matrix((q[:4], q[4:8], q[8:], (0, 0, 0, 1)))
+    safe, FL = dict(g["fingers_R"], **g["index_safe"]), g["fingers_L"]
+    side = -1 if big else 1                                                   # el lanzacohetes lo cuelga la derecha; el fusil, la izquierda
+    for st, base in (("", "idle"), ("_crouch", "idle_crouching")):
+        def stow(body, f, back=False):
+            k = SWITCH - 1 - f if back else f
+            W0 = body.world["hand_R"] @ mat(H.d["mocap_gun"])
+            NR, NL = W0 @ mat(gA["right"]), W0 @ mat(gA["left"])               # manos vacías al frente: igual para todas las armas, así se encadenan
+            if big:
+                nk, hd = body.world["neck"].to_quaternion(), body.world["head"].to_quaternion()
+                W0 = carried(body, f); h = track([(0, 1.), (12, 0.)], k)
+                body.set_rot("neck", nk.slerp(body.world["neck"].to_quaternion(), h).to_matrix()); q = body.world["head"].to_quaternion()
+                body.set_rot("head", hd.slerp(q, h).to_matrix())
+            C = body.world["chest"] @ body.rest["chest"].inverted()
+            put = lambda x, y, dz, lean: C @ Matrix.Translation((x * side, y, SLOT.translation.z + dz)) @ Matrix.Rotation(math.radians(lean), 4, "X") @ SLOT.to_3x3().to_4x4()
+            W = track([(0, W0), (10, put(.34, -.26, .06, 14)), (19, put(.40, .02, .14, 0)), (HUNG, C @ SLOT)], k)
+            out_ = lerp(W @ (GR if big else GL), NR if big else NL, .5); out_.translation = C @ V((.38 * side, -.12, 1.52))      # vacía, vuelve por encima del hombro
+            hold_, free = [(0, lambda: W @ (GR if big else GL)), (HUNG + 1, lambda: W @ (GR if big else GL)), (HUNG + 8, out_), (SWITCH - 1, NR if big else NL)], [(0, lambda: W @ (GL if big else GR)), (2, lambda: W @ (GL if big else GR)), (11, NL if big else NR)]
+            fh = [(0, safe if big else FL), (HUNG, safe if big else FL), (HUNG + 4, flat(RH if big else LH, 12)), (SWITCH - 1, flat(RH if big else LH, 20))]
+            ff = [(0, FL if big else safe), (1, FL if big else safe), (5, flat(LH if big else RH, 12)), (11, flat(LH if big else RH, 20))]
+            R, L, fr, fl = (track(hold_, k), track(free, k), track(fh, k), track(ff, k)) if big else (track(free, k), track(hold_, k), track(ff, k), track(fh, k))
+            put_hands(body, W, R, L, fr, fl, "%s_stow%s@%d" % (tag, st, f))
+            return W, I, I
+        bake("%s_stow%s" % (tag, st), base, SWITCH, stow, events=[{"frame": HUNG, "event": "stowed"}])
+        bake("%s_draw%s" % (tag, st), base, SWITCH, lambda body, f: stow(body, f, True), events=[{"frame": SWITCH - 1 - HUNG, "event": "drawn"}])
 
 # ---------------------------------------------------------------- lo que faltaba en las capturas: el otro lado y el arrastre hacia adelante
 SWAP = lambda n: n[:-1] + ("R" if n[-1] == "L" else "L") if n.endswith(("_L", "_R")) else n
@@ -489,8 +549,29 @@ def mirror(body, f):
     return I, I, I
 
 
+def mirror_aim(body, f):
+    """Espejo en el que el cañón también apunta al otro lado, con el arma siempre a la derecha."""
+    mg, ml = mat(H.d["mocap_gun"]), mat(H.d["mocap_left"])
+    R = (body.world["hand_R"] @ mg).to_3x3()
+    mirror(body, f)
+    y = R.col[1]; z = R.col[2]
+    y, z = V((-y.x, y.y, y.z)), V((-z.x, z.y, z.z))
+    x = y.cross(z).normalized()
+    W = Matrix.Translation((body.world["hand_R"] @ mg).to_translation()) @ Matrix((x, y, x.cross(y))).transposed().to_4x4()
+    body.arm("_R", W @ mg.inverted()); body.arm("_L", W @ ml)
+    return I, I, I
+
+
 WEAPON = "ak74m"; GUN = H.gun_from_hand(WEAPON)
 bake("taking_cover_left", "taking_cover_right", table["taking_cover_right"]["frames"], mirror, True, props=False, extra={"mirrored": True})
+for name, base, loop in (("crouch_strafe_run_right", "crouch_strafe_run_left", True), ("leave_cover_right", "leave_cover_left", False)):
+    e = {k: v for k, v in table[base].items() if k in ("speed", "path")}
+    e["mirrored"] = True
+    if "path" in e:
+        e["path"] = [[-x, z] for x, z in e["path"]]
+    if loop:
+        d = table[base]["direction"]; e["direction"] = [-d[0], d[1]]
+    bake(name, base, table[base]["frames"], mirror_aim, loop, props=False, extra=e)
 bake("prone_roll_left", "prone_roll_right", table["prone_roll_right"]["frames"], mirror, props=False, extra={"mirrored": True})
 for name, base, loop in (("crawl_forward_in_prone", "crawl_backwards_in_prone", True), ("prone_forward_start", "prone_backwards_stop", False)):
     n = table[base]["frames"]; act = bpy.data.actions[base]
@@ -505,7 +586,7 @@ for name, base, loop in (("crawl_forward_in_prone", "crawl_backwards_in_prone", 
 for n, f0, f1 in (("toss_grenade", 20, 56), ("throw_grenade", 20, 60)):
     table[n]["events"] = [{"frame": f0, "event": "grenade_in_hand"}, {"frame": f1, "event": "grenade_release"}]
 
-DERIVED = ("taking_cover_left", "prone_roll_left", "crawl_forward_in_prone", "prone_forward_start")
+DERIVED = ("crouch_strafe_run_right", "leave_cover_right", "taking_cover_left", "prone_roll_left", "crawl_forward_in_prone", "prone_forward_start")
 far = {}
 for n, r, l in missing:
     k = n.split("@")[0]

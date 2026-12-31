@@ -7,6 +7,7 @@ import math
 import os
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -274,10 +275,12 @@ class Body:
         self.rel = {n: (self.rest[p].inverted() @ self.rest[n] if p else self.rest[n]) for n, p in self.parent.items()}
         self.kids = {n: [m for m in self.names if self.parent[m] == n] for n in self.names}
         self.local = {n: Matrix.Identity(4) for n in self.names}
-        self.world = {}
+        self.world, self.mem = {}, {}
 
     def read(self, action, frame):
         """Pose de un clip en un cuadro (admite fracciones)."""
+        if frame == 0:
+            self.mem = {}
         self.local = {n: Matrix.Identity(4) for n in self.names}
         for path, idx in curves(action):
             n = path.split('"')[1]
@@ -349,8 +352,18 @@ class Body:
         self.twist = math.degrees(tw)
         new = {up: R1.to_quaternion(), fo: R2.to_quaternion(), ha: H.to_quaternion()}
         for n in (up, fo, ha):
-            self.set_rot(n, old[n].slerp(new[n], amount).to_matrix() if amount < 1 else new[n].to_matrix())
+            self.set_rot(n, self.mix(n, old[n], new[n], amount).to_matrix() if amount < 1 else new[n].to_matrix())
         return E
+
+    def mix(self, key, a, b, t):
+        """Mezcla de giros que no cambia de lado entre un cuadro y el siguiente, aunque estén a casi 180°."""
+        d = a.inverted() @ b
+        old = self.mem.get(key)
+        if d.dot(old) < 0 if old else d.w < 0:
+            d.negate()
+        self.mem[key] = d
+        v = V((d.x, d.y, d.z)); L = v.length
+        return a @ Quaternion(v / L, 2 * math.atan2(L, d.w) * t) if L > 1e-7 else a.copy()
 
     def shrug(self, s, T, most=20):
         """El hombro se adelanta (clavícula) cuando a la mano le faltan centímetros."""
@@ -409,6 +422,94 @@ class Body:
             rig.pose.bones[n].matrix_basis = self.local[n]
 
 
+def blur(a, s):
+    """Suavizado en el tiempo (primer eje)."""
+    r = max(1, int(3 * s)); k = np.exp(-.5 * (np.arange(-r, r + 1) / s) ** 2); k /= k.sum()
+    p = np.concatenate([np.repeat(a[:1], r, 0), a, np.repeat(a[-1:], r, 0)])
+    return sum(k[i] * p[i:i + len(a)] for i in range(2 * r + 1))
+
+
+def calm(body, poses, loop=False, floor=.060):
+    """Brazos sin saltos (JUG-349). poses: lista de `local` de un clip entero. Las manos no se mueven de donde están.
+    De qué lado cae el codo se decide mirando todo el clip: el recorrido más corto que queda cerca de la pose, sobre el piso,
+    fuera del torso y sin retorcer la muñeca. El giro del antebrazo se sigue de cuadro en cuadro, sin dar la vuelta."""
+    n = len(poses)
+    if n < 3:
+        return poses
+    order = [i for _ in range(3) for i in range(n - 1)] if loop else list(range(n))
+    r, N = body.rest, 36
+    A3 = lambda m: np.array(m.to_3x3())
+    get = {k: [] for k in ("S_R", "S_L", "E_R", "E_L", "H_R", "H_L", "C", "W")}
+    for p in poses:
+        body.local = p; body.fk()
+        for s in ("_R", "_L"):
+            get["S" + s].append(np.array(body.pos("upperarm" + s))); get["E" + s].append(np.array(body.pos("forearm" + s))); get["H" + s].append(body.world["hand" + s].copy())
+        get["C"].append(np.array(body.world["chest"] @ r["chest"].inverted())); get["W"].append(body.world["prop_weapon"].copy())
+    Ch = np.array(get["C"])[order]
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+    dot = lambda a, b: (a * b).sum(-1)
+    new = {}
+    for s, side in (("_R", -1.), ("_L", 1.)):
+        S = np.array(get["S" + s])[order]; E0 = np.array(get["E" + s])[order]
+        T = np.array([np.array(h.to_translation()) for h in get["H" + s]])[order]; HR = np.array([A3(h) for h in get["H" + s]])[order]
+        u, e, h = (np.array(r[k + s].to_translation()) for k in ("upperarm", "forearm", "hand"))
+        a, b = np.linalg.norm(e - u), np.linalg.norm(h - e)
+        d1, d2 = unit(e - u), unit(h - e); n0 = unit(np.cross(d1, d2))
+        c1 = np.stack([d1, n0, np.cross(d1, n0)], 1).T @ A3(r["upperarm" + s]); c2 = np.stack([d2, n0, np.cross(d2, n0)], 1).T @ A3(r["forearm" + s])
+        rel = A3(r["forearm" + s]).T @ A3(r["hand" + s])
+        v = T - S; D = np.clip(np.linalg.norm(v, axis=1), .12, (a + b) * .997); v = unit(v)
+        cosu = (a * a + D * D - b * b) / (2 * a * D); hgt = a * np.sqrt(np.maximum(0, 1 - cosu ** 2))
+        ref = np.zeros_like(v)                                               # referencia que acompaña a la línea hombro-mano sin girar sobre ella
+        g = np.array([0., 0., -1.]); g = g - v[0] * g.dot(v[0]); ref[0] = unit(g) if np.linalg.norm(g) > .05 else unit(np.cross(v[0], [1., 0, 0]))
+        for i in range(1, len(v)):
+            x = ref[i - 1]
+            ax, co = np.cross(v[i - 1], v[i]), v[i - 1].dot(v[i])
+            x = x * co + np.cross(ax, x) + ax * ax.dot(x) / (1 + co) if co > -.99 else x
+            ref[i] = unit(x - v[i] * x.dot(v[i]))
+        oth = np.cross(v, ref)
+
+        def frames(phi):
+            """phi: (n, k) -> codo, giros del brazo y antebrazo, y giro que le falta a la muñeca."""
+            k = ref[:, None] * np.cos(phi)[..., None] + oth[:, None] * np.sin(phi)[..., None]
+            E = S[:, None] + v[:, None] * (a * cosu)[:, None, None] + k * hgt[:, None, None]
+            W = (S + v * D[:, None])[:, None]
+            g1, g2 = unit(E - S[:, None]), unit(W - E)
+            n1 = unit(np.cross(g1, g2))
+            R1 = np.stack([g1, n1, np.cross(g1, n1)], -1) @ c1; R2 = np.stack([g2, n1, np.cross(g2, n1)], -1) @ c2
+            Q = HR[:, None] @ np.swapaxes(R2 @ rel, -1, -2)
+            axv = np.stack([Q[..., 2, 1] - Q[..., 1, 2], Q[..., 0, 2] - Q[..., 2, 0], Q[..., 1, 0] - Q[..., 0, 1]], -1)
+            return k, E, g2, R1, R2, 2 * np.arctan2(dot(axv, g2), 1 + np.trace(Q, axis1=-2, axis2=-1))
+        cand = np.arange(N) * 2 * np.pi / N
+        k, E, g2, R1, R2, tw = frames(np.repeat(cand[None], len(v), 0))
+        k0 = E0 - S; k0 = k0 - v * dot(k0, v)[:, None]; w0 = np.clip(np.linalg.norm(k0, axis=1) / .08, 0, 1)
+        off = np.arccos(np.clip(dot(k, unit(k0)[:, None]), -1, 1))
+        inC = np.einsum("nji,nkj->nki", Ch[:, :3, :3], E - Ch[:, None, :3, 3])      # codo en el espacio del pecho en reposo
+        cost = w0[:, None] * .8 * np.minimum(off, 1.6) ** 2 + 3. * np.maximum(0, np.abs(tw) - 1.3) ** 2 + 400 * np.maximum(0, floor + .005 - E[..., 2])
+        cost += 60 * np.maximum(0, .13 - side * inC[..., 0]) * (np.abs(inC[..., 1]) < .16)
+        dphi = np.abs((cand[:, None] - cand[None] + np.pi) % (2 * np.pi) - np.pi)
+        go = 14. * dphi ** 2
+        acc = cost[0].copy(); back = np.zeros((len(v), N), int)
+        for i in range(1, len(v)):
+            dt = np.abs(tw[i - 1][:, None] - tw[i][None])
+            m = acc[:, None] + go + 6. * np.maximum(0, dt - .5) ** 2
+            back[i] = m.argmin(0); acc = m.min(0) + cost[i]
+        j = int(acc.argmin()); path = [j]
+        for i in range(len(v) - 1, 0, -1):
+            j = int(back[i][j]); path.append(j)
+        phi = blur(np.unwrap(cand[path[::-1]]), 1.6)
+        k, E, g2, R1, R2, tw = frames(phi[:, None])
+        tw = np.unwrap(tw[:, 0]); tw -= 2 * np.pi * np.round(tw.mean() / (2 * np.pi)); tw = blur(tw, 1.)
+        new[s] = [(Matrix(R1[i, 0].tolist()), Quaternion(V(g2[i, 0].tolist()), float(tw[i]) * .62).to_matrix() @ Matrix(R2[i, 0].tolist())) for i in range(len(v))]
+    first = n - 1 if loop else 0
+    for f, p in enumerate(poses):
+        body.local = p; body.fk()
+        for s in ("_R", "_L"):
+            R1, R2 = new[s][first + f]
+            body.set_rot("upperarm" + s, R1); body.set_rot("forearm" + s, R2); body.set_rot("hand" + s, get["H" + s][f].to_3x3())
+        body.local["prop_weapon"] = body.world["hand_R"].inverted() @ get["W"][f]
+    return poses
+
+
 _curves = {}
 
 
@@ -431,20 +532,29 @@ class Holds:
     def __init__(self, src):
         self.d = json.load(open(os.path.join(src, "weapons.json")))
         self.g = self.d["weapons"]
+        self.path = self.raw = self.near = self.left = None                   # pasadas del clip entero: arma, cuánto se apoya la izquierda y dónde va
+        self.w = 1.
 
     def gun_from_hand(self, name):
         """Arma en el espacio del hueso hand_R."""
         return mat(self.g[name]["right"]).inverted()
 
-    def aim(self, body, name):
-        """Arma al hombro; si la mano izquierda no llega al apoyo, el torso adelanta ese hombro."""
+    def aim(self, body, name, key=None):
+        """Arma al hombro; si la mano izquierda no llega al apoyo, el torso adelanta ese hombro. key: la postura se busca una sola vez por clip."""
+        if (name, key, "giro") in FIT:
+            return shoulder(body, name, FIT[name, key, "giro"], key=key)
         keep = dict(body.local)
         for turn in range(0, -31, -5):
             body.local = dict(keep); body.fk()
             W = shoulder(body, name, turn)
+            FIT[name, key, "giro"] = turn
             d = ((W @ mat(self.g[name]["left"])).to_translation() - body.pos("upperarm_L")).length
-            if d < .525:
+            if d < .515:
                 break
+        if key is None:
+            del FIT[name, key, "giro"]
+        else:
+            FIT[name, key] = body.fit
         return W
 
     def rifle(self, body, name, clip="", safe=None, frame=0):
@@ -457,7 +567,7 @@ class Holds:
             return self.throwing(body, name, clip, frame, W)
         aim = clip in AIMING
         if aim:
-            W = self.aim(body, name)
+            W = self.aim(body, name, clip)
             w = 1.
         if clip in PRONE:                                                     # tendido: arma nivelada, con el cargador fuera del piso y las dos manos
             W = level(W, name)
@@ -466,11 +576,22 @@ class Holds:
             W.translation.z = .08
         if clip not in PRONE:
             W = off_ground(W, name)
+        if self.path is not None:
+            W = self.path[frame]                                              # segunda pasada: recorrido del arma ya sin saltos
+        self.raw = W.copy()
         body.arm("_R", W @ mat(g["right"]), POLE["_R"] if aim else None)
         body.bend(g["fingers_R"], g["index_trigger"] if (aim if safe is None else not safe) else g["index_safe"])
         W = body.world["hand_R"] @ self.gun_from_hand(name)
+        if clip in BOTH:
+            w = 1.
+        if self.near is not None:
+            w = float(self.near[frame])
+        self.w = w
         if w > .01:
-            body.arm("_L", W @ mat(g["left"]), POLE["_L"] if aim else None, amount=w)
+            if self.left is not None:
+                body.arm("_L", self.left[frame])
+            else:
+                body.arm("_L", W @ mat(g["left"]), POLE["_L"] if aim else None, amount=w)
             body.bend({n: Quaternion().slerp(Quaternion(q), w) for n, q in g["fingers_L"].items()})
         body.off_floor()
         return W
@@ -491,10 +612,10 @@ class Holds:
         if prone:
             WL.translation.z = max(WL.translation.z, FLOOR[name])
         p, q, _ = W.decompose(); p2, q2, _ = WL.decompose()
-        W = Matrix.LocRotScale(p.lerp(p2, k), q.slerp(q2, k), None)
+        W = Matrix.LocRotScale(p.lerp(p2, k), body.mix("arma", q, q2, k), None)
         free = body.world["hand_R"].copy()
         T = W @ mat(g["right"])
-        body.arm("_R", Matrix.LocRotScale(T.to_translation().lerp(free.to_translation(), k), T.to_quaternion().slerp(free.to_quaternion(), k), None))
+        body.arm("_R", Matrix.LocRotScale(T.to_translation().lerp(free.to_translation(), k), body.mix("mano", T.to_quaternion(), free.to_quaternion(), k), None))
         ball = {n: Quaternion((1, 0, 0), math.radians({"1": 38, "2": 42, "3": 28}[n.split("_")[1]] * (.6 if n[0] == "t" else 1))) for n in g["fingers_R"] if n.endswith("_R")}
         ball.update({"index_%d_R" % i: Quaternion((1, 0, 0), math.radians(v)) for i, v in ((1, 32), (2, 40), (3, 26))})
         loose = 1 - .75 * ramp(frame, THROW_AT[clip] - 2, THROW_AT[clip] + 1)  # abre la mano al soltar la granada
@@ -516,6 +637,35 @@ class Holds:
 
 PROPS = {"rpg", "cg", "ak74m", "ak105", "mk18", "pkm", "pkp", "m249"}         # clips propios: el arma y sus piezas van en huesos
 MOVES = {"warhead": "prop_round", "mag": "prop_round", "ammo_box": "prop_round", "belt": "prop_round", "case": "prop_round", "breech": "prop_breech", "cover": "prop_breech", "bolt": "prop_bolt"}
+
+
+def ease(w):
+    """Cuánto se apoya la mano izquierda, sin soltarla ni volver a tomarla de golpe."""
+    w = np.array(w); jump = np.zeros(len(w)); jump[1:] = np.abs(np.diff(w)) > .12
+    m = np.minimum(1, blur(jump, 3.) * 4)
+    return w * (1 - m) + blur(w, 2.5) * m
+
+
+def steady(Ws, limit=22., s=2.6):
+    """Recorrido del arma sin latigazos: donde gira más de `limit` grados por cuadro, reparte el giro entre los cuadros vecinos."""
+    n = len(Ws); q = np.array([tuple(W.to_quaternion()) for W in Ws]); p = np.array([tuple(W.to_translation()) for W in Ws])
+    for i in range(1, n):
+        if q[i].dot(q[i - 1]) < 0:
+            q[i] *= -1
+    for _ in range(8):
+        turn = 2 * np.degrees(np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(1)), 0, 1)))
+        if turn.max() <= limit:
+            break
+        hot = np.zeros(n); i = np.where(turn > limit)[0]; hot[i] = 1; hot[i + 1] = 1
+        m = np.minimum(1, blur(hot, 3.) * 3); m[0] = m[-1] = 0; m = m[:, None]
+        b = blur(q, s); q = q * (1 - m) + b / np.linalg.norm(b, axis=1, keepdims=True) * m
+        q /= np.linalg.norm(q, axis=1, keepdims=True); p = p * (1 - m * .5) + blur(p, 1.2) * m * .5
+    return [Matrix.LocRotScale(V(p[i].tolist()), Quaternion(q[i].tolist()), None) for i in range(n)]
+
+
+def BONE(name, part):
+    """Hueso que mueve cada pieza del arma exportada. La vaina del Carl Gustaf va en prop_bolt, para que se oculte aparte de la granada."""
+    return "prop_bolt" if part == "case" else MOVES.get(part, "prop_weapon")
 
 
 def off_ground(W, name, gap=.035):
@@ -542,9 +692,10 @@ def level(W, name):
     return Matrix.Translation(p) @ Matrix((x, y, x.cross(y))).transposed().to_4x4()
 
 
+BOTH = {"leave_cover_left", "leave_cover_right", "crouch_strafe_run_left", "crouch_strafe_run_right", "idle_to_running", "rifle_start_run", "running_to_stop", "start_walking", "rifle_run"}      # siempre a dos manos
 AIMING = {"idle_aiming", "firing_rifle", "rifle_aiming_idle", "idle_crouching_aiming"}
-PRONE = {"prone_idle", "prone_firing_rifle", "prone_left_turn", "prone_right_turn", "prone_backwards_start", "prone_backwards_stop", "prone_forward_stop", "prone_forward_start", "crawl_backwards_in_prone", "crawl_forward_in_prone"}
-FLOOR = {"ak74m": .150, "ak105": .165, "mk18": .135, "pkm": .140, "pkp": .140, "m249": .110}      # altura mínima de la empuñadura para no enterrar el cargador
+PRONE = {"moving_backward_in_prone_position", "prone_idle", "prone_firing_rifle", "prone_left_turn", "prone_right_turn", "prone_backwards_start", "prone_backwards_stop", "prone_forward_stop", "prone_forward_start", "crawl_backwards_in_prone", "crawl_forward_in_prone"}
+FLOOR = {"ak74m": .150, "ak105": .165, "mk18": .135, "pkm": .140, "pkp": .140, "m249": .110, "rpg7": .120, "rpg7v2": .120, "carl_gustaf": .130}      # altura mínima de la empuñadura para no enterrar el cargador
 THROW = {"toss_grenade": (3, 14, 64, 80, False), "throw_grenade": (3, 11, 74, 86, True)}      # cuándo la derecha suelta el arma y cuándo la retoma
 THROW_AT = {"toss_grenade": 56, "throw_grenade": 60}
 MUZZLE = {"ak105": -.69, "mk18": -.59, "pkm": -.82, "pkp": -.82, "m249": -.70}
@@ -566,15 +717,18 @@ def head_to(body, neck_roll, neck_pitch, roll, pitch, yaw=0.):
     return body.world["head"] @ r["head"].inverted() @ EYE
 
 
-def shoulder(body, name, square=0., tilt=0.):
+FIT = {}
+
+
+def shoulder(body, name, square=0., tilt=0., key=None):
     """Arma al hombro y ojo a la mira. Busca la inclinación del cuello con la que el arma apoya en el hombro. tilt: boca hacia arriba, en grados."""
     if square:
         for b in ("spine_02", "chest"):
             body.turn(b, V((0, 0, 1)), square / 2)
     (sx, sb, sh), (cb, ch), (tf, tu) = SIGHT[name]
     S = body.pos("upperarm_R")
-    best = None
-    for nr in range(0, 41, 5):
+    best = FIT.get((name, key)) if key else None
+    for nr in () if best else range(0, 41, 5):
         for np_ in range(0, 61, 6):
             for ro in (0, 8, 16, 24):
                 eye = head_to(body, nr, np_, ro, 4)
@@ -589,5 +743,7 @@ def shoulder(body, name, square=0., tilt=0.):
                     best = (c, nr, np_, ro, dz, dx)
     eye = head_to(body, best[1], best[2], best[3], 4)
     body.fit = best
+    if key:
+        FIT[name, key] = best
     M = Matrix.Translation(eye) @ Matrix.Rotation(math.radians(-tilt), 4, "X") @ Matrix.Translation(-V((sx, sb, sh)))
     return M
